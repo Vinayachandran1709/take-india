@@ -4,6 +4,8 @@ export const SITE_CONFIG = {
   TRADE_NAME: "typein",
   LEGAL_NAME: "typein",
   OPERATOR_NAME: "Vinayachandran",
+  LEGAL_OPERATOR_NAME: "R Vinayachandran",
+  LEGAL_ADDRESS: "No 3/3, Govind Singh Street, Pulianthope, Chennai, Tamil Nadu 600012",
   EMAIL: "hello@typein.co",
   PHONE: "+91 86109 58827",
   SITE_URL: "https://typein.co",

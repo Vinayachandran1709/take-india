@@ -24,8 +24,7 @@ export function SiteFooter() {
         </nav>
       </div>
       <div className="site-container site-footer-bottom">
-        <span>© {new Date().getFullYear()} {SITE_CONFIG.TRADE_NAME}</span>
-        <span>{SITE_CONFIG.LEGAL_NAME} · Individually operated</span>
+        <p>© 2026 typein. Owned and operated by {SITE_CONFIG.LEGAL_OPERATOR_NAME} — {SITE_CONFIG.LEGAL_ADDRESS}.</p>
       </div>
     </footer>
   );
