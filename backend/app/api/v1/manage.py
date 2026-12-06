@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentClock, DatabaseSession
 from app.core.clock import require_aware_utc
+from app.core.config import get_settings
 from app.models import BatchSchedule, Booking, Customer, Merchant, Service
 from app.models.enums import BookingMode, BookingStatus
 from app.schemas.manage import ManageBookingResponse, ManageRescheduleRequest
@@ -22,7 +23,7 @@ from app.services.availability_service import (
     sunday_weekday,
 )
 from app.services.booking_service import appointment_resource
-from app.services.whatsapp_service import send_reschedule_confirmation
+from app.services.whatsapp_service import dispatch_booking_message
 
 router = APIRouter(prefix="/manage", tags=["management"])
 _TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
@@ -103,7 +104,11 @@ async def get_managed_booking(
 
 @router.post("/{token}/cancel")
 async def cancel_managed_booking(
-    token: str, db: DatabaseSession, clock: CurrentClock, response: Response
+    token: str,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    response: Response,
+    background_tasks: BackgroundTasks,
 ) -> dict[str, str]:
     _private_response(response)
     booking, service, merchant = await _get_booking_by_token(db, token, for_update=True)
@@ -114,7 +119,36 @@ async def cancel_managed_booking(
             detail="Cancellation not permitted or cutoff time passed",
         )
     booking.booking_status = BookingStatus.CANCELLED
+    customer = await db.scalar(
+        select(Customer).where(
+            Customer.id == booking.customer_id, Customer.merchant_id == merchant.id
+        )
+    )
+    when = local_datetime(booking.booking_date, booking.start_time, merchant.timezone).strftime(
+        "%d %b %Y, %I:%M %p"
+    )
     await db.commit()
+    settings = get_settings()
+    booking_url = f"{settings.public_storefront_url.rstrip('/')}/{merchant.slug}"
+    if customer is not None:
+        if booking.whatsapp_consent_at is not None:
+            background_tasks.add_task(
+                dispatch_booking_message,
+                merchant.id,
+                booking.id,
+                customer.phone_number,
+                settings.whatsapp_booking_cancelled_template,
+                (service.title, merchant.business_name, when, booking_url),
+            )
+        background_tasks.add_task(
+            dispatch_booking_message,
+            merchant.id,
+            booking.id,
+            merchant.phone_number,
+            settings.whatsapp_owner_booking_changed_template,
+            (customer.full_name, service.title, "Cancelled by customer", "https://app.typein.co/"),
+            owner_email=merchant.email,
+        )
     return {"message": "Booking cancelled"}
 
 
@@ -210,8 +244,8 @@ async def reschedule_managed_booking(
 
     booking.booking_date = payload.new_booking_date
     booking.start_time = payload.new_start_time
-    phone_number = await db.scalar(
-        select(Customer.phone_number).where(
+    customer = await db.scalar(
+        select(Customer).where(
             Customer.id == booking.customer_id,
             Customer.merchant_id == merchant.id,
         )
@@ -219,16 +253,32 @@ async def reschedule_managed_booking(
     service_title = service.title
     business_name = merchant.business_name
     new_datetime_str = new_start.strftime("%d %b %Y, %I:%M %p")
-    manage_url = f"https://typein.co/manage/{token}"
+    settings = get_settings()
+    manage_url = f"{settings.public_storefront_url.rstrip('/')}/manage/{token}"
     await db.commit()
-    if phone_number:
+    if customer is not None:
+        if booking.whatsapp_consent_at is not None:
+            background_tasks.add_task(
+                dispatch_booking_message,
+                merchant.id,
+                booking.id,
+                customer.phone_number,
+                settings.whatsapp_reschedule_confirmation_template,
+                (service_title, business_name, new_datetime_str, manage_url),
+            )
         background_tasks.add_task(
-            send_reschedule_confirmation,
-            phone_number,
-            service_title,
-            business_name,
-            new_datetime_str,
-            manage_url,
+            dispatch_booking_message,
+            merchant.id,
+            booking.id,
+            merchant.phone_number,
+            settings.whatsapp_owner_booking_changed_template,
+            (
+                customer.full_name,
+                service_title,
+                f"Rescheduled to {new_datetime_str}",
+                "https://app.typein.co/",
+            ),
+            owner_email=merchant.email,
         )
     else:
         logger.warning("WhatsApp reschedule confirmation skipped: customer phone was not found")

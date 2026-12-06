@@ -1,6 +1,6 @@
 # Meta preparation checklist
 
-This is an external preparation checklist only. Phase 1 contains no Meta or WhatsApp integration.
+This is the historical Phase 1 planning checklist. The V1 implementation and current Meta account findings are in [meta-whatsapp-handoff.md](meta-whatsapp-handoff.md).
 
 - Verify the Meta Business account and business details.
 - Start WhatsApp Business Platform setup and use a test WABA/test number where appropriate.

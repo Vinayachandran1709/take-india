@@ -10,13 +10,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentClock, DatabaseSession
+from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
 from app.models import Customer, Merchant, Service
 from app.schemas.api import BookingInitiateRequest, BookingInitiateResponse
 from app.services.billing_service import billing_summary
 from app.services.booking_service import confirm_booking_without_payment
-from app.services.whatsapp_service import send_booking_confirmation
+from app.services.whatsapp_service import dispatch_booking_message
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 logger = logging.getLogger(__name__)
@@ -24,7 +25,8 @@ logger = logging.getLogger(__name__)
 
 async def require_booking_access(db: AsyncSession, service_id: UUID, now: datetime) -> None:
     merchant = await db.scalar(
-        select(Merchant).join(Service, Service.merchant_id == Merchant.id)
+        select(Merchant)
+        .join(Service, Service.merchant_id == Merchant.id)
         .where(Service.id == service_id)
     )
     if merchant is not None and billing_summary(merchant, now)["locked"]:
@@ -35,10 +37,17 @@ async def require_booking_access(db: AsyncSession, service_id: UUID, now: dateti
 
 async def get_notification_details(
     db: AsyncSession, service_id: UUID, merchant_id: UUID, customer_id: UUID
-) -> tuple[str, str, str] | None:
+) -> tuple[str, str, str, str, str, str] | None:
     """Fetch the service, merchant, and customer from the same tenant."""
     result = await db.execute(
-        select(Service.title, Merchant.business_name, Customer.phone_number)
+        select(
+            Service.title,
+            Merchant.business_name,
+            Customer.phone_number,
+            Customer.full_name,
+            Merchant.phone_number,
+            Merchant.email,
+        )
         .select_from(Service)
         .join(Merchant, Merchant.id == Service.merchant_id)
         .join(
@@ -80,18 +89,31 @@ async def create_confirmed_booking(
         details = None
 
     if details is not None:
-        service_title, business_name, phone_number = details
+        service_title, business_name, phone_number, customer_name, owner_phone, owner_email = (
+            details
+        )
         datetime_str = datetime.combine(booking.booking_date, booking.start_time).strftime(
             "%d %b %Y, %I:%M %p"
         )
-        manage_url = f"https://typein.co/manage/{token}"
+        settings = get_settings()
+        manage_url = f"{settings.public_storefront_url.rstrip('/')}/manage/{token}"
+        if booking.whatsapp_consent_at is not None:
+            background_tasks.add_task(
+                dispatch_booking_message,
+                booking.merchant_id,
+                booking.id,
+                phone_number,
+                settings.whatsapp_booking_confirmation_template,
+                (service_title, business_name, datetime_str, manage_url),
+            )
         background_tasks.add_task(
-            send_booking_confirmation,
-            phone_number,
-            service_title,
-            business_name,
-            datetime_str,
-            manage_url,
+            dispatch_booking_message,
+            booking.merchant_id,
+            booking.id,
+            owner_phone,
+            settings.whatsapp_owner_new_booking_template,
+            (customer_name, service_title, datetime_str, "Pay at venue", "https://app.typein.co/"),
+            owner_email=owner_email,
         )
     else:
         logger.warning("WhatsApp confirmation skipped: booking details were not found")
