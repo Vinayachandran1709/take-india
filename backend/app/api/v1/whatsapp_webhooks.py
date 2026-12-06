@@ -43,7 +43,8 @@ async def receive_webhook(request: Request, db: DatabaseSession) -> dict[str, st
     if secret is None:
         raise HTTPException(status_code=503, detail="Webhook is not configured")
     raw = await request.body()
-    if len(raw) > 256_000:
+    # Meta documents webhook payloads up to 3 MB.
+    if len(raw) > 3_200_000:
         raise HTTPException(status_code=413, detail="Webhook body too large")
     supplied = request.headers.get("X-Hub-Signature-256", "")
     expected = (
