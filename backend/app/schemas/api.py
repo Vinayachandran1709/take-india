@@ -358,6 +358,7 @@ class BookingInitiateRequest(ApiModel):
     service_id: uuid.UUID
     customer_name: str = Field(min_length=2, max_length=160)
     customer_phone: str
+    whatsapp_consent: bool = False
     booking_date: date
     start_time: time | None = None
     end_time: time | None = None

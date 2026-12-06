@@ -69,7 +69,8 @@ class Merchant(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     trial_ends_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False,
+        DateTime(timezone=True),
+        nullable=False,
         default=lambda: utc_now() + timedelta(days=get_settings().billing_trial_days),
     )
     subscription_status: Mapped[str] = mapped_column(
@@ -165,9 +166,7 @@ class Service(TimestampMixin, Base):
     custom_fields: Mapped[list["ServiceCustomField"]] = relationship(
         back_populates="service", cascade="all, delete-orphan"
     )
-    batch_schedules: Mapped[list["BatchSchedule"]] = relationship(
-        back_populates="service"
-    )
+    batch_schedules: Mapped[list["BatchSchedule"]] = relationship(back_populates="service")
 
 
 class ServiceStaff(Base):
@@ -361,6 +360,7 @@ class Booking(TimestampMixin, Base):
     public_token_hash: Mapped[str | None] = mapped_column(String(64))
     # Store only a digest of the future bearer link, never its raw token.
     management_token_hash: Mapped[str | None] = mapped_column(String(64))
+    whatsapp_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     amount_paid: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), nullable=False, default=Decimal("0"), server_default="0"
     )

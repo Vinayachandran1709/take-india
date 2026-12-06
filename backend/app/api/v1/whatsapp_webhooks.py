@@ -1,0 +1,118 @@
+"""Verified Meta delivery receipts and inbound event audit."""
+
+import hashlib
+import hmac
+import json
+import logging
+import uuid
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+
+from app.api.dependencies import DatabaseSession
+from app.core.config import get_settings
+from app.models import MessageLog, MetaInboundMessage, MetaWebhookEvent
+
+router = APIRouter(prefix="/webhooks/whatsapp", tags=["whatsapp webhook"])
+logger = logging.getLogger(__name__)
+_STATUS_RANK = {"queued": 0, "sent": 1, "failed": 1, "delivered": 2, "read": 3}
+
+
+@router.get("")
+async def verify_webhook(
+    mode: str | None = Query(default=None, alias="hub.mode"),
+    token: str | None = Query(default=None, alias="hub.verify_token"),
+    challenge: str | None = Query(default=None, alias="hub.challenge"),
+) -> Response:
+    configured = get_settings().whatsapp_webhook_verify_token
+    if (
+        mode != "subscribe"
+        or challenge is None
+        or token is None
+        or configured is None
+        or not hmac.compare_digest(token, configured.get_secret_value())
+    ):
+        raise HTTPException(status_code=403, detail="Invalid webhook verification")
+    return Response(content=challenge, media_type="text/plain")
+
+
+@router.post("")
+async def receive_webhook(request: Request, db: DatabaseSession) -> dict[str, str]:
+    secret = get_settings().whatsapp_app_secret
+    if secret is None:
+        raise HTTPException(status_code=503, detail="Webhook is not configured")
+    raw = await request.body()
+    if len(raw) > 256_000:
+        raise HTTPException(status_code=413, detail="Webhook body too large")
+    supplied = request.headers.get("X-Hub-Signature-256", "")
+    expected = (
+        "sha256=" + hmac.new(secret.get_secret_value().encode(), raw, hashlib.sha256).hexdigest()
+    )
+    if not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=403, detail="Invalid webhook signature")
+    try:
+        payload = json.loads(raw)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid webhook JSON") from exc
+    if not isinstance(payload, dict) or payload.get("object") != "whatsapp_business_account":
+        raise HTTPException(status_code=400, detail="Invalid webhook object")
+
+    event_key = hashlib.sha256(raw).hexdigest()
+    async with db.begin():
+        inserted = await db.scalar(
+            insert(MetaWebhookEvent)
+            .values(id=uuid.uuid4(), event_key=event_key)
+            .on_conflict_do_nothing(index_elements=[MetaWebhookEvent.event_key])
+            .returning(MetaWebhookEvent.id)
+        )
+        if inserted is None:
+            return {"status": "duplicate"}
+        for entry in payload.get("entry", []):
+            if not isinstance(entry, dict):
+                continue
+            for change in entry.get("changes", []):
+                if not isinstance(change, dict):
+                    continue
+                value = change.get("value", {})
+                if not isinstance(value, dict):
+                    continue
+                for item in value.get("statuses", []):
+                    if not isinstance(item, dict):
+                        continue
+                    provider_id = item.get("id")
+                    status = item.get("status")
+                    if not isinstance(provider_id, str) or status not in _STATUS_RANK:
+                        continue
+                    record = await db.scalar(
+                        select(MessageLog).where(MessageLog.provider_message_id == provider_id)
+                    )
+                    if record is None:
+                        continue
+                    if _STATUS_RANK[status] >= _STATUS_RANK[record.status]:
+                        record.status = status
+                        if status == "failed":
+                            errors = item.get("errors") or []
+                            code = (
+                                errors[0].get("code")
+                                if errors and isinstance(errors[0], dict)
+                                else None
+                            )
+                            record.error_code = str(code)[:32] if code is not None else None
+                # Store metadata only; never persist inbound text or sender phone numbers.
+                for message in value.get("messages", []):
+                    if not isinstance(message, dict) or not isinstance(message.get("id"), str):
+                        continue
+                    await db.execute(
+                        insert(MetaInboundMessage)
+                        .values(
+                            id=uuid.uuid4(),
+                            provider_message_id=message["id"],
+                            message_type=str(message.get("type", "unknown"))[:32],
+                        )
+                        .on_conflict_do_nothing(
+                            index_elements=[MetaInboundMessage.provider_message_id]
+                        )
+                    )
+                    logger.info("Meta inbound message metadata recorded")
+    return {"status": "ok"}

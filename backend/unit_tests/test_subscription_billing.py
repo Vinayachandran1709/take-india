@@ -371,7 +371,7 @@ def test_billing_migration_is_additive_and_reversible_offline(monkeypatch):
     assert migration.down_revision == "c6b2e4d9108a"
     config = Config()
     config.set_main_option("script_location", str(path.parents[1]))
-    assert ScriptDirectory.from_config(config).get_heads() == ["b7e3f29c41aa"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["c82a6d91e5f0"]
     monkeypatch.setenv("BILLING_TRIAL_DAYS", "30")
 
     def render(operation):

@@ -11,6 +11,7 @@ from app.models.entities import (
     ServiceStaff,
     StaffMember,
 )
+from app.models.messaging import MessageLog, MetaInboundMessage, MetaWebhookEvent
 from app.models.payments import (
     MerchantPaymentConfig,
     PaymentCaptureAnomaly,
@@ -27,6 +28,9 @@ __all__ = [
     "Booking",
     "Customer",
     "Merchant",
+    "MessageLog",
+    "MetaInboundMessage",
+    "MetaWebhookEvent",
     "MerchantPaymentConfig",
     "PaymentCaptureAnomaly",
     "PaymentTransaction",
