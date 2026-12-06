@@ -5,7 +5,7 @@ This document records the permitted Meta account audit and the **v1-booking bran
 ## Meta account audit
 
 - Business: R Vinayachandran `1661466505725654`; Meta reports business verification complete and business profile complete.
-- WhatsApp Account: Typein `2236734880297799`. Sender `+91 88255 05430` is registered and linked; its name is Typein. The account tool did not expose display-name review state, quality rating, messaging tier, platform type, or complete business profile fields.
+- Sender `+91 88255 05430` is registered and linked; its name is Typein. The account listing associates the allowed Messaging Account with the Typein WhatsApp Account named in the task, but both the direct sender lookup and the account-scoped number lookup return a different Typein WhatsApp Account record for this sender. The allowed Messaging Account can list the sender. Resolve this identifier discrepancy in Meta before a live send. The tools did not expose display-name review state, quality rating, messaging tier, platform type, or complete business profile fields.
 - Allowed Messaging Account: typein `3127769814093517`, approved. The other Messaging Account, R Vinayachandran `1161443653258235`, was read only.
 - App: typein `1980113123367401`. No webhook callback is configured; zero fields are subscribed. This account is subscribed to the app. The app is in development mode.
 - Meta reports a payment method on the allowed account. Billing currency was not exposed by the connector.
