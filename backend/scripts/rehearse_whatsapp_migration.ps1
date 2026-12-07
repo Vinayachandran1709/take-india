@@ -1,6 +1,8 @@
 #requires -Version 5.1
 param(
-    [string]$Python = 'C:\Github_folder\take-india\backend\.venv\Scripts\python.exe'
+    [string]$Python = 'C:\Github_folder\take-india\backend\.venv\Scripts\python.exe',
+    [string]$Docker = '',
+    [switch]$CheckPrerequisitesOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,30 +13,91 @@ $containerId = $null
 $containerName = $null
 $step = 'prerequisites'
 $failed = $false
+$failureExitCode = $null
 
 function Assert-Exit([int]$Code) {
-    if ($Code -ne 0) { throw 'Step failed; details withheld' }
+    if ($Code -ne 0) {
+        $script:failureExitCode = $Code
+        throw 'Step failed; details withheld'
+    }
+}
+
+function ConvertTo-NativeArgument([AllowEmptyString()][string]$Value) {
+    if ($Value.Length -gt 0 -and $Value -notmatch '[\s"]') { return $Value }
+    $escaped = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
+    $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
+    return '"' + $escaped + '"'
+}
+
+function Invoke-CapturedNative([string]$Executable, [string[]]$NativeArguments) {
+    # Capture both streams without PowerShell interpreting harmless stderr as an
+    # error or stopping a native process before its real exit code is available.
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $Executable
+    $startInfo.Arguments = ($NativeArguments | ForEach-Object { ConvertTo-NativeArgument $_ }) -join ' '
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+    try {
+        [void]$process.Start()
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        $stdout = $stdoutTask.GetAwaiter().GetResult()
+        [void]$stderrTask.GetAwaiter().GetResult()
+        return [PSCustomObject]@{
+            ExitCode = $process.ExitCode
+            Output = @($stdout -split '\r?\n' | Where-Object { $_.Length -gt 0 })
+        }
+    }
+    finally {
+        $process.Dispose()
+    }
 }
 
 function Invoke-Probe([string]$Phase) {
     $expected = 'REHEARSAL {0}: PASS' -f $Phase
-    $result = @(& $Python $probe $Phase 2>$null)
-    Assert-Exit $LASTEXITCODE
-    if ($result -notcontains $expected) { throw 'Probe result missing' }
+    $result = Invoke-CapturedNative $Python @($probe, $Phase)
+    Assert-Exit $result.ExitCode
+    if ($result.Output -notcontains $expected) { throw 'Probe result missing' }
     Write-Output $expected
 }
 
 try {
+    $step = 'locate Python executable'
     if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
         throw 'Python prerequisite missing'
     }
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    $step = 'locate Docker CLI (open Docker Desktop or supply -Docker)'
+    if (-not $Docker) {
+        $dockerCommand = Get-Command docker.exe -CommandType Application -ErrorAction SilentlyContinue
+        if ($dockerCommand) { $Docker = $dockerCommand.Source }
+    }
+    if (-not $Docker) {
+        $dockerCandidates = @(
+            (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\DockerDesktop\resources\bin\docker.exe'),
+            (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Docker\Docker\resources\bin\docker.exe')
+        )
+        foreach ($candidate in $dockerCandidates) {
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $Docker = $candidate; break }
+        }
+    }
+    if (-not $Docker -or -not (Test-Path -LiteralPath $Docker -PathType Leaf)) {
         throw 'Docker prerequisite missing'
     }
-    & docker info *> $null
-    Assert-Exit $LASTEXITCODE
-    & docker image inspect postgres:16 *> $null
-    Assert-Exit $LASTEXITCODE
+    $step = 'Docker engine availability (start Docker Desktop)'
+    $dockerInfo = Invoke-CapturedNative $Docker @('info', '--format', '{{.OSType}}')
+    Assert-Exit $dockerInfo.ExitCode
+    $step = 'Docker Linux container mode'
+    if ($dockerInfo.Output -notcontains 'linux') { throw 'Linux containers are required' }
+    $step = 'postgres:16 image availability (run docker pull postgres:16)'
+    $dockerImage = Invoke-CapturedNative $Docker @('image', 'inspect', 'postgres:16', '--format', '{{.Id}}')
+    Assert-Exit $dockerImage.ExitCode
+    Write-Output 'REHEARSAL prerequisites: PASS'
+    if ($CheckPrerequisitesOnly) { return }
 
     # This child process must never inherit a staging URL or outbound credential.
     foreach ($name in @(
@@ -67,18 +130,20 @@ try {
     $env:POSTGRES_DB = $database
 
     $step = 'create fresh local container'
-    # Let Docker finish before selecting its output: a live Select-Object -First
-    # pipeline can stop the native process and report exit code -1 in PowerShell 5.1.
-    $containerOutput = @(& docker run --detach --rm --pull never --name $containerName --env POSTGRES_USER --env POSTGRES_PASSWORD --env POSTGRES_DB --publish '127.0.0.1::5432' postgres:16 2>$null)
-    $containerExitCode = $LASTEXITCODE
-    $containerId = $containerOutput | Select-Object -First 1
-    Assert-Exit $containerExitCode
+    $containerResult = Invoke-CapturedNative $Docker @(
+        'run', '--detach', '--rm', '--pull', 'never', '--name', $containerName,
+        '--env', 'POSTGRES_USER', '--env', 'POSTGRES_PASSWORD', '--env', 'POSTGRES_DB',
+        '--publish', '127.0.0.1::5432', 'postgres:16'
+    )
+    $containerId = $containerResult.Output | Select-Object -First 1
+    Assert-Exit $containerResult.ExitCode
     if ($containerId -notmatch '^[0-9a-f]{64}$') {
         throw 'Container creation returned an invalid identifier'
     }
 
-    $portLines = @(& docker port $containerId 5432/tcp 2>$null)
-    Assert-Exit $LASTEXITCODE
+    $portResult = Invoke-CapturedNative $Docker @('port', $containerId, '5432/tcp')
+    Assert-Exit $portResult.ExitCode
+    $portLines = $portResult.Output
     $localBinding = @($portLines | Where-Object { $_ -match '^127\.0\.0\.1:[0-9]+$' })
     if ($localBinding.Count -ne 1) {
         throw 'Container is not bound exclusively to localhost'
@@ -92,8 +157,8 @@ try {
     $step = 'wait for fresh local database'
     $ready = $false
     for ($attempt = 0; $attempt -lt 40; $attempt++) {
-        & docker exec $containerId pg_isready -U $user -d $database *> $null
-        if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+        $readyResult = Invoke-CapturedNative $Docker @('exec', $containerId, 'pg_isready', '-U', $user, '-d', $database)
+        if ($readyResult.ExitCode -eq 0) { $ready = $true; break }
         Start-Sleep -Seconds 1
     }
     if (-not $ready) { throw 'Local database did not become ready' }
@@ -104,26 +169,26 @@ try {
         Invoke-Probe 'preflight'
 
         $step = 'apply baseline migrations locally'
-        & $Python -m alembic -c alembic.ini upgrade a81d7e4c902b *> $null
-        Assert-Exit $LASTEXITCODE
+        $migrationResult = Invoke-CapturedNative $Python @('-m', 'alembic', '-c', 'alembic.ini', 'upgrade', 'a81d7e4c902b')
+        Assert-Exit $migrationResult.ExitCode
         Write-Output 'REHEARSAL baseline migration: PASS'
 
         $step = 'seed synthetic rows'
         Invoke-Probe 'seed'
 
         $step = 'apply WhatsApp revision locally'
-        & $Python -m alembic -c alembic.ini upgrade c82a6d91e5f0 *> $null
-        Assert-Exit $LASTEXITCODE
+        $migrationResult = Invoke-CapturedNative $Python @('-m', 'alembic', '-c', 'alembic.ini', 'upgrade', 'c82a6d91e5f0')
+        Assert-Exit $migrationResult.ExitCode
         Invoke-Probe 'upgraded'
 
         $step = 'downgrade only WhatsApp revision locally'
-        & $Python -m alembic -c alembic.ini downgrade a81d7e4c902b *> $null
-        Assert-Exit $LASTEXITCODE
+        $migrationResult = Invoke-CapturedNative $Python @('-m', 'alembic', '-c', 'alembic.ini', 'downgrade', 'a81d7e4c902b')
+        Assert-Exit $migrationResult.ExitCode
         Invoke-Probe 'downgraded'
 
         $step = 'reapply WhatsApp revision locally'
-        & $Python -m alembic -c alembic.ini upgrade c82a6d91e5f0 *> $null
-        Assert-Exit $LASTEXITCODE
+        $migrationResult = Invoke-CapturedNative $Python @('-m', 'alembic', '-c', 'alembic.ini', 'upgrade', 'c82a6d91e5f0')
+        Assert-Exit $migrationResult.ExitCode
         Invoke-Probe 'reupgraded'
     }
     finally {
@@ -132,13 +197,14 @@ try {
 }
 catch {
     $failed = $true
-    Write-Output ('REHEARSAL FAILED at {0}; details withheld' -f $step)
+    $exitDetail = if ($null -ne $failureExitCode) { '; exit code ' + $failureExitCode } else { '' }
+    Write-Output ('REHEARSAL FAILED at {0}{1}; details withheld' -f $step, $exitDetail)
 }
 finally {
     if ($containerId -and $containerId -match '^[0-9a-f]{64}$') {
         try {
-            & docker rm --force $containerId *> $null
-            if ($LASTEXITCODE -ne 0) { throw 'Cleanup failed' }
+            $cleanupResult = Invoke-CapturedNative $Docker @('rm', '--force', $containerId)
+            if ($cleanupResult.ExitCode -ne 0) { throw 'Cleanup failed' }
         }
         catch {
             $failed = $true
