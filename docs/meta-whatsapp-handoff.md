@@ -1,6 +1,6 @@
 # typein WhatsApp handoff (6 December 2026)
 
-This document records the permitted Meta account audit and the **v1-booking branch** code only. No migration was applied, no service was deployed, and no message was sent.
+This document records the permitted Meta account audit and the original **v1-booking branch** code. The later local staging integration and revised migration parent are documented in [whatsapp-integration-local.md](whatsapp-integration-local.md). No migration was applied, no service was deployed, and no message was sent.
 
 ## Meta account audit
 
@@ -28,7 +28,7 @@ The unrelated `testing_2` (`en_US`, pending Utility) and `testing_one` (`en`, pe
 
 ## Code and deployment boundary
 
-- New Alembic head `c82a6d91e5f0` has parent `b7e3f29c41aa`; **review and apply later** to an isolated test database before staging. It adds booking WhatsApp consent, minimal outbound message log, raw-webhook deduplication, and inbound metadata log.
+- On the original `v1-booking` branch, `c82a6d91e5f0` had parent `b7e3f29c41aa`. The local integration reparents it to staging head `a81d7e4c902b`; **review and apply later** to an isolated test database before staging. It adds booking WhatsApp consent, minimal outbound message log, raw-webhook deduplication, and inbound metadata log.
 - Booking create, customer cancel and customer reschedule routes queue applicable templates after commit. Owner new/changed alerts fall back to the existing email service if WhatsApp is unconfigured or fails. Customer messages require captured booking consent.
 - Owner cancellation/reschedule, payment-not-received and session-cancellation routes do not exist on V1; their template triggers are not wired. The sender functions are available for those future routes.
 - The webhook code exposes `GET/POST /api/v1/webhooks/whatsapp`. It checks the challenge token, verifies the raw-body SHA-256 signature, deduplicates exact deliveries, updates outbound status by provider message ID, and stores inbound message ID/type only.

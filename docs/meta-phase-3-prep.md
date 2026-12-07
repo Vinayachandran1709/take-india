@@ -48,7 +48,7 @@ This is the historical Phase 1 planning checklist. The V1 implementation and cur
 
 ## Template inventory and code contract
 
-The V1 backend currently sends only these templates from
+At the time of this Phase 1 checklist, the V1 backend sent only these templates from
 `backend/app/services/whatsapp_service.py`:
 
 | Template name | Trigger | Body parameter order |
@@ -73,8 +73,8 @@ template-category rules before submission.
 
 ## Status and next gate
 
-Repository preparation is complete: backend configuration names are documented
-and the two current template payloads have unit tests. Meta account status,
+The original Phase 1 repository preparation covered two template payloads.
+The later integration is described in [whatsapp-integration-local.md](whatsapp-integration-local.md). Meta account status,
 business verification, domain verification, billing currency, real-number
 registration, template approval, and live sending remain unverified. Inspect
 those in the correct Meta account before making external changes. Do not send
