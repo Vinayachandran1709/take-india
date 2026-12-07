@@ -5,19 +5,16 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
-from app.core.config import get_settings
-from app.core.database import normalize_database_url
-from app.core.test_safety import assert_test_database_safe
-from app.models import Base
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = Base.metadata
-
-
 def migration_url() -> tuple[str, dict[str, object]]:
+    from app.core.config import get_settings
+    from app.core.database import normalize_database_url
+    from app.core.test_safety import assert_test_database_safe
+
     settings = get_settings()
     raw_url = (
         assert_test_database_safe(settings)
@@ -30,13 +27,11 @@ def migration_url() -> tuple[str, dict[str, object]]:
 
 
 def run_migrations_offline() -> None:
-    url, _ = migration_url()
+    # PostgreSQL SQL rendering needs no application settings, .env file, or connection.
     context.configure(
-        url=url,
-        target_metadata=target_metadata,
+        dialect_name="postgresql",
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        compare_type=True,
     )
 
     with context.begin_transaction():
@@ -44,7 +39,9 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: object) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+    from app.models import Base
+
+    context.configure(connection=connection, target_metadata=Base.metadata, compare_type=True)
 
     with context.begin_transaction():
         context.run_migrations()

@@ -168,7 +168,7 @@ class FakeWebhookDB:
 
     async def scalar(self, statement):
         compiled = statement.compile()
-        if "meta_webhook_events" in str(statement):
+        if "whatsapp_webhook_events" in str(statement):
             key = next(
                 value
                 for value in compiled.params.values()
