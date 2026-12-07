@@ -67,8 +67,12 @@ try {
     $env:POSTGRES_DB = $database
 
     $step = 'create fresh local container'
-    $containerId = (& docker run --detach --rm --pull never --name $containerName --env POSTGRES_USER --env POSTGRES_PASSWORD --env POSTGRES_DB --publish '127.0.0.1::5432' postgres:16 2>$null | Select-Object -First 1)
-    Assert-Exit $LASTEXITCODE
+    # Let Docker finish before selecting its output: a live Select-Object -First
+    # pipeline can stop the native process and report exit code -1 in PowerShell 5.1.
+    $containerOutput = @(& docker run --detach --rm --pull never --name $containerName --env POSTGRES_USER --env POSTGRES_PASSWORD --env POSTGRES_DB --publish '127.0.0.1::5432' postgres:16 2>$null)
+    $containerExitCode = $LASTEXITCODE
+    $containerId = $containerOutput | Select-Object -First 1
+    Assert-Exit $containerExitCode
     if ($containerId -notmatch '^[0-9a-f]{64}$') {
         throw 'Container creation returned an invalid identifier'
     }
