@@ -49,9 +49,7 @@ def local_datetime(day: date, value: time, timezone: str) -> datetime:
     return datetime.combine(day, value, tzinfo=ZoneInfo(timezone))
 
 
-async def load_public_service(
-    db: AsyncSession, service_id: uuid.UUID
-) -> tuple[Merchant, Service]:
+async def load_public_service(db: AsyncSession, service_id: uuid.UUID) -> tuple[Merchant, Service]:
     row = (
         await db.execute(
             select(Merchant, Service)
@@ -334,10 +332,9 @@ async def batch_values(
     if schedule is None:
         raise AppError("NOT_FOUND", "Batch schedule not found", 404)
     session_start = local_datetime(payload.booking_date, schedule.start_time, merchant.timezone)
-    if (
-        schedule.day_of_week != sunday_weekday(payload.booking_date)
-        or session_start < require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
-    ):
+    if schedule.day_of_week != sunday_weekday(
+        payload.booking_date
+    ) or session_start < require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone)):
         raise AppError("BATCH_UNAVAILABLE", "This batch is unavailable on the selected date", 409)
     count = await db.scalar(
         select(func.count(Booking.id)).where(
@@ -434,9 +431,7 @@ async def initiate_booking(
             db, merchant, service, payload, now_utc
         )
 
-    customer = await upsert_customer(
-        db, merchant.id, payload.customer_name, payload.customer_phone
-    )
+    customer = await upsert_customer(db, merchant.id, payload.customer_name, payload.customer_phone)
     payable = (
         service.advance_token_amount
         if service.advance_token_amount > Decimal("0.00")
@@ -449,6 +444,7 @@ async def initiate_booking(
             "merchant_id": merchant.id,
             "service_id": service.id,
             "customer_id": customer.id,
+            "whatsapp_consent_at": now_utc if payload.whatsapp_consent else None,
             "staff_member_id": staff_id,
             "batch_schedule_id": schedule_id,
             "booking_date": payload.booking_date,

@@ -27,6 +27,15 @@ class Settings(BaseSettings):
     whatsapp_api_version: str = "v26.0"
     meta_app_secret: SecretStr | None = None
     meta_webhook_verify_token: SecretStr | None = None
+    whatsapp_app_secret: SecretStr | None = None
+    whatsapp_webhook_verify_token: SecretStr | None = None
+    public_storefront_url: str = "https://typein.co"
+    whatsapp_booking_confirmation_template: str = "booking_confirmation_v1"
+    whatsapp_reschedule_confirmation_template: str = "reschedule_confirmation_v1"
+    whatsapp_booking_cancelled_template: str = "booking_cancelled_v1"
+    whatsapp_booking_cancelled_by_business_template: str = "booking_cancelled_by_business_v1"
+    whatsapp_owner_new_booking_template: str = "owner_new_booking_v1"
+    whatsapp_owner_booking_changed_template: str = "owner_booking_changed_v1"
     resend_api_key: SecretStr | None = None
     email_from: str | None = None
     trial_reminder_delivery_enabled: bool = False

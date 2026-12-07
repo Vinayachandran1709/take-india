@@ -21,6 +21,7 @@ from app.api.v1 import (
     services,
     staff,
     storefront,
+    whatsapp_webhooks,
 )
 from app.core.config import get_settings
 from app.core.database import engine
@@ -51,6 +52,7 @@ for router in (
     billing.router,
     billing_webhooks.router,
     meta_webhooks.router,
+    whatsapp_webhooks.router,
 ):
     if router in (agenda.router, services.router, staff.router, schedules.router):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])

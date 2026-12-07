@@ -24,7 +24,7 @@ function shortTime(value: string): string {
   return value.slice(0, 5);
 }
 
-export function BookingForm({ slug, service }: { slug: string; service: Service }) {
+export function BookingForm({ slug, service, businessName }: { slug: string; service: Service; businessName: string }) {
   const [bookingDate, setBookingDate] = useState(today());
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [availabilityState, setAvailabilityState] = useState<"loading" | "ready" | "error">(
@@ -36,6 +36,7 @@ export function BookingForm({ slug, service }: { slug: string; service: Service 
   const [customEnd, setCustomEnd] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [responses, setResponses] = useState<Record<string, string | boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -82,6 +83,7 @@ export function BookingForm({ slug, service }: { slug: string; service: Service 
         service_id: service.id,
         customer_name: name,
         customer_phone: phone,
+        whatsapp_consent: whatsappConsent,
         booking_date: bookingDate,
         custom_field_responses: responses,
       };
@@ -125,7 +127,9 @@ export function BookingForm({ slug, service }: { slug: string; service: Service 
           <div><dt className="text-[var(--muted)]">Time</dt><dd className="mt-1 font-semibold">{shortTime(result.start_time)}–{shortTime(result.end_time)}</dd></div>
         </dl>
         <p className="mt-6 rounded-2xl bg-white p-4 text-sm leading-6 text-[var(--muted)]">
-          Booking Confirmed! You will receive a WhatsApp message shortly.
+          Booking confirmed. {whatsappConsent
+            ? "If WhatsApp updates are available, we will send this booking's details there."
+            : "Use the link below to view or manage your booking."}
         </p>
         {result.management_token && <Link className="mt-5 inline-block rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white"
           href={`/manage/${encodeURIComponent(result.management_token)}`}>
@@ -181,6 +185,10 @@ export function BookingForm({ slug, service }: { slug: string; service: Service 
           <label className="text-sm font-semibold">Full name<input required value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
           <label className="text-sm font-semibold">Mobile number<input required type="tel" inputMode="tel" placeholder="9876543210" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
         </div>
+        <label className="mt-5 flex items-start gap-3 text-sm leading-6 text-[var(--muted)]">
+          <input type="checkbox" checked={whatsappConsent} onChange={(event) => setWhatsappConsent(event.target.checked)} className="mt-1 size-4 shrink-0 accent-[var(--brand)]" />
+          <span>By booking, you agree {businessName} and typein may contact you on WhatsApp about this booking.</span>
+        </label>
         {service.custom_fields.length > 0 && <div className="mt-5 grid gap-4">{service.custom_fields.map((field) => {
           if (field.field_type === "FILE_UPLOAD") return <p key={field.id} className="rounded-xl bg-[#f4f5f4] p-3 text-sm text-[var(--muted)]">{field.field_label}: file upload will be available in a later phase.</p>;
           if (field.field_type === "BOOLEAN") return <label key={field.id} className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={Boolean(responses[field.field_label])} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.checked })} className="size-5 accent-[var(--brand)]" />{field.field_label}{field.is_required && " *"}</label>;
