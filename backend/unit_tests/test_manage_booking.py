@@ -22,10 +22,10 @@ NOW = datetime(2030, 1, 6, 0, 0, tzinfo=UTC)
 
 @pytest.fixture(autouse=True)
 def prevent_external_messages(monkeypatch):
-    async def stub(*args):
+    async def stub(*args, **kwargs):
         return None
 
-    monkeypatch.setattr(manage_module, "send_reschedule_confirmation", stub)
+    monkeypatch.setattr(manage_module, "dispatch_booking_message", stub)
 
 
 class FakeResult:
@@ -44,7 +44,7 @@ class FakeDatabase:
         self.schedule = schedule
         self.occupied_count = occupied_count
         self.hours = SimpleNamespace(is_closed=False, open_time=time(9), close_time=time(18))
-        self.customer_phone = "+919876543210"
+        self.customer = SimpleNamespace(phone_number="+919876543210", full_name="A Customer")
         self.statements = []
         self.commits = 0
 
@@ -61,8 +61,8 @@ class FakeDatabase:
             return self.occupied_count
         if "operating_hours" in query:
             return self.hours
-        if "customers.phone_number" in query:
-            return self.customer_phone
+        if "FROM customers" in query:
+            return self.customer
         return self.schedule
 
     async def commit(self):
@@ -84,7 +84,12 @@ async def client_for(db, now=NOW):
 def booking_data(*, mode=BookingMode.APPOINTMENT):
     token, digest = new_management_token()
     merchant = SimpleNamespace(
-        id=uuid4(), slug="example-studio", business_name="Example Studio", timezone="Asia/Kolkata"
+        id=uuid4(),
+        slug="example-studio",
+        business_name="Example Studio",
+        timezone="Asia/Kolkata",
+        phone_number="+919999999999",
+        email="owner@example.test",
     )
     service = SimpleNamespace(
         id=uuid4(),
@@ -109,6 +114,7 @@ def booking_data(*, mode=BookingMode.APPOINTMENT):
         management_token_hash=digest,
         batch_schedule_id=None,
         staff_member_id=None,
+        whatsapp_consent_at=NOW,
     )
     return token, booking, service, merchant
 
@@ -200,12 +206,12 @@ async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
         assert kwargs["exclude_booking_id"] == booking.id
         return None
 
-    async def send(*args):
+    async def send(*args, **kwargs):
         assert db.commits == 1
-        sent.append(args)
+        sent.append((args, kwargs))
 
     monkeypatch.setattr(manage_module, "appointment_resource", available_resource)
-    monkeypatch.setattr(manage_module, "send_reschedule_confirmation", send)
+    monkeypatch.setattr(manage_module, "dispatch_booking_message", send)
     async with client_for(db) as client:
         response = await client.post(
             f"/api/v1/manage/{token}/reschedule",
@@ -220,15 +226,14 @@ async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
     )
     assert db.commits == 1
     assert db.statements[0]._for_update_arg is not None
-    assert sent == [
-        (
-            "+919876543210",
-            "Yoga",
-            "Example Studio",
-            "08 Jan 2030, 11:00 AM",
-            f"https://typein.co/manage/{token}",
-        )
-    ]
+    assert len(sent) == 2
+    assert sent[0][0][2:5] == (
+        "+919876543210",
+        "reschedule_confirmation_v1",
+        ("Yoga", "Example Studio", "08 Jan 2030, 11:00 AM", f"https://typein.co/manage/{token}"),
+    )
+    assert sent[1][0][2:4] == ("+919999999999", "owner_booking_changed_v1")
+    assert sent[1][1]["owner_email"] == "owner@example.test"
 
     service.reschedule_cutoff_hours = None
     async with client_for(db) as client:
@@ -238,7 +243,7 @@ async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
         )
     assert denied.status_code == 400
     assert db.commits == 1
-    assert len(sent) == 1
+    assert len(sent) == 2
 
 
 async def test_batch_reschedule_reassigns_matching_schedule():

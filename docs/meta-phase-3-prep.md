@@ -3,6 +3,8 @@
 Checked against this repository on 11 November 2026. This is a handoff, not
 evidence that Meta has approved the business, app, number, or templates.
 
+This is the historical Phase 1 planning checklist. The V1 implementation and current Meta account findings are in [meta-whatsapp-handoff.md](meta-whatsapp-handoff.md).
+
 ## Account inventory before changing anything
 
 - Identify the correct Meta Business portfolio, app, WhatsApp Business Account

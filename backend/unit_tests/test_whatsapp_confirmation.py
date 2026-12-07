@@ -47,7 +47,9 @@ async def test_meta_template_payload_and_authorization(monkeypatch, function_nam
         lambda: SimpleNamespace(
             whatsapp_phone_number_id="123456789",
             whatsapp_api_token=SecretStr("test-only-token"),
-            whatsapp_api_version="v26.0",
+            whatsapp_api_version="v25.0",
+            whatsapp_booking_confirmation_template="booking_confirmation_v1",
+            whatsapp_reschedule_confirmation_template="reschedule_confirmation_v1",
         ),
     )
 
@@ -59,7 +61,7 @@ async def test_meta_template_payload_and_authorization(monkeypatch, function_nam
         "https://example.test/manage/token",
     )
 
-    assert captured["url"] == "https://graph.facebook.com/v26.0/123456789/messages"
+    assert captured["url"] == "https://graph.facebook.com/v25.0/123456789/messages"
     assert captured["authorization"] == "Bearer test-only-token"
     assert captured["payload"]["to"] == "919876543210"
     template = captured["payload"]["template"]
@@ -80,7 +82,12 @@ async def test_missing_meta_credentials_skips_network(monkeypatch, function_name
     monkeypatch.setattr(
         whatsapp_service,
         "get_settings",
-        lambda: SimpleNamespace(whatsapp_phone_number_id=None, whatsapp_api_token=None),
+        lambda: SimpleNamespace(
+            whatsapp_phone_number_id=None,
+            whatsapp_api_token=None,
+            whatsapp_booking_confirmation_template="booking_confirmation_v1",
+            whatsapp_reschedule_confirmation_template="reschedule_confirmation_v1",
+        ),
     )
 
     def fail_if_client_created(**kwargs):
@@ -101,7 +108,14 @@ async def test_notification_details_query_is_tenant_scoped():
 
     class Result:
         def one_or_none(self):
-            return ("Yoga", "Example Studio", "+919876543210")
+            return (
+                "Yoga",
+                "Example Studio",
+                "+919876543210",
+                "A Customer",
+                "+919999999999",
+                "owner@example.test",
+            )
 
     class Database:
         async def execute(self, statement):
@@ -116,10 +130,18 @@ async def test_notification_details_query_is_tenant_scoped():
 
     assert await confirmed_bookings.get_notification_details(
         Database(), service_id, merchant_id, customer_id
-    ) == ("Yoga", "Example Studio", "+919876543210")
+    ) == (
+        "Yoga",
+        "Example Studio",
+        "+919876543210",
+        "A Customer",
+        "+919999999999",
+        "owner@example.test",
+    )
 
 
-async def test_whatsapp_task_runs_only_after_booking_commit(monkeypatch):
+@pytest.mark.parametrize("consent", [True, False])
+async def test_whatsapp_task_runs_only_after_booking_commit(monkeypatch, consent):
     events = []
     booking = SimpleNamespace(
         booking_reference="TI-20300107-WHATSAPP",
@@ -136,6 +158,8 @@ async def test_whatsapp_task_runs_only_after_booking_commit(monkeypatch):
         service_id=uuid4(),
         merchant_id=uuid4(),
         customer_id=uuid4(),
+        id=uuid4(),
+        whatsapp_consent_at=True if consent else None,
     )
 
     class Database:
@@ -165,16 +189,23 @@ async def test_whatsapp_task_runs_only_after_booking_commit(monkeypatch):
             booking.customer_id,
         )
         events.append("details")
-        return ("Yoga", "Example Studio", "+919876543210")
+        return (
+            "Yoga",
+            "Example Studio",
+            "+919876543210",
+            "A Customer",
+            "+919999999999",
+            "owner@example.test",
+        )
 
-    async def send(*args):
+    async def send(*args, **kwargs):
         events.append("send")
-        assert args[:4] == ("+919876543210", "Yoga", "Example Studio", "07 Jan 2030, 10:00 AM")
-        assert args[4].startswith("https://typein.co/manage/")
+        assert args[0:2] == (booking.merchant_id, booking.id)
 
     monkeypatch.setattr(confirmed_bookings, "confirm_booking_without_payment", confirm)
     monkeypatch.setattr(confirmed_bookings, "get_notification_details", details)
-    monkeypatch.setattr(confirmed_bookings, "send_booking_confirmation", send)
+    monkeypatch.setattr(confirmed_bookings, "dispatch_booking_message", send)
+
     async def allow_booking(*_args, **_kwargs):
         return None
 
@@ -190,10 +221,11 @@ async def test_whatsapp_task_runs_only_after_booking_commit(monkeypatch):
                     "customer_phone": "9876543210",
                     "booking_date": "2030-01-07",
                     "start_time": "10:00",
+                    "whatsapp_consent": consent,
                 },
             )
     finally:
         app.dependency_overrides.pop(get_db, None)
 
     assert response.status_code == 201
-    assert events == ["begin", "confirm", "commit", "details", "send"]
+    assert events == ["begin", "confirm", "commit", "details"] + ["send"] * (2 if consent else 1)
