@@ -77,6 +77,11 @@ async def subscribe(
         current = await razorpay_request(
             settings, "GET", f"/subscriptions/{locked_merchant.razorpay_subscription_id}"
         )
+        if (
+            current.get("id") != locked_merchant.razorpay_subscription_id
+            or current.get("plan_id") != settings.razorpay_plan_id
+        ):
+            raise AppError("BILLING_UNAVAILABLE", "Subscription status could not be verified", 503)
         if current.get("status") in (
             "created", "authenticated", "active", "pending", "halted", "paused", "resumed"
         ):

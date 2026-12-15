@@ -308,7 +308,7 @@ async def test_subscribe_reuses_existing_subscription_without_network(monkeypatc
     async def read_existing(_settings, method, path, _payload=None):
         assert method == "GET"
         assert path == "/subscriptions/sub_existing"
-        return {"status": "authenticated"}
+        return {"id": "sub_existing", "plan_id": "plan_example", "status": "authenticated"}
 
     monkeypatch.setattr(billing, "get_settings", lambda: settings)
     monkeypatch.setattr(billing, "require_billing_config", lambda _settings: None)
@@ -316,6 +316,189 @@ async def test_subscribe_reuses_existing_subscription_without_network(monkeypatc
     result = await billing.subscribe(owner, Database(), lambda: NOW, Response())
     assert result.subscription_id == "sub_existing"
     assert result.key_id == "public"
+
+
+async def test_existing_subscription_plan_mismatch_is_rejected(monkeypatch):
+    owner = merchant(razorpay_subscription_id="sub_existing")
+
+    class Database:
+        async def scalar(self, _statement):
+            return owner
+
+    async def provider(*_args):
+        return {"id": "sub_existing", "plan_id": "plan_other", "status": "active"}
+
+    monkeypatch.setattr(billing, "get_settings", lambda: SimpleNamespace(
+        razorpay_key_id="public", razorpay_plan_id="plan_example",
+    ))
+    monkeypatch.setattr(billing, "require_billing_config", lambda _settings: None)
+    monkeypatch.setattr(billing, "razorpay_request", provider)
+    with pytest.raises(AppError) as caught:
+        await billing.subscribe(owner, Database(), lambda: NOW, Response())
+    assert caught.value.code == "BILLING_UNAVAILABLE"
+
+
+@pytest.mark.parametrize("during_trial", [True, False])
+async def test_cancelled_subscription_can_resubscribe_without_extending_trial(
+    monkeypatch, during_trial,
+):
+    trial_end = NOW + timedelta(days=10) if during_trial else NOW - timedelta(days=1)
+    owner = merchant(subscription_status="cancelled", trial_ends_at=trial_end,
+                     razorpay_subscription_id="sub_old")
+    calls = []
+    settings = SimpleNamespace(razorpay_key_id="public", razorpay_plan_id="plan_example",
+                               billing_plan_amount_paise=149900, billing_total_count=120)
+
+    class Database:
+        async def scalar(self, statement):
+            assert owner.id in statement.compile().params.values()
+            assert statement._for_update_arg is not None
+            return owner
+
+        async def commit(self):
+            calls.append("commit")
+
+    async def provider(_settings, method, path, payload=None):
+        if method == "GET":
+            assert path == "/plans/plan_example"
+            return {"id": "plan_example", "period": "monthly", "interval": 1,
+                    "item": {"amount": 149900, "currency": "INR"}}
+        assert path == "/subscriptions"
+        assert payload["plan_id"] == "plan_example" and payload["quantity"] == 1
+        assert payload["total_count"] == 120
+        assert ("start_at" in payload) == during_trial
+        return {"id": "sub_new", "plan_id": "plan_example"}
+
+    monkeypatch.setattr(billing, "get_settings", lambda: settings)
+    monkeypatch.setattr(billing, "require_billing_config", lambda _settings: None)
+    monkeypatch.setattr(billing, "razorpay_request", provider)
+    result = await billing.subscribe(owner, Database(), lambda: NOW, Response())
+    assert result.subscription_id == "sub_new" and calls == ["commit"]
+    assert owner.trial_ends_at == trial_end and owner.current_period_end is None
+    assert owner.subscription_status == ("trialing" if during_trial else "expired")
+    assert billing_summary(owner, NOW)["locked"] == (not during_trial)
+
+
+async def test_paid_cycle_cancellation_preserves_only_current_period(monkeypatch):
+    end = NOW + timedelta(days=10)
+    owner = merchant(subscription_status="active", current_period_end=end,
+                     razorpay_subscription_id="sub_example")
+    calls = []
+
+    class Database:
+        async def scalar(self, _statement):
+            return owner
+
+        async def commit(self):
+            pass
+
+    async def provider(_settings, method, _path, payload=None):
+        calls.append((method, payload))
+        return {"id": "sub_example", "plan_id": "plan_example",
+                "status": "active", "paid_count": 1}
+
+    monkeypatch.setattr(billing, "get_settings", lambda: SimpleNamespace(
+        razorpay_plan_id="plan_example",
+    ))
+    monkeypatch.setattr(billing, "require_billing_config", lambda _settings: None)
+    monkeypatch.setattr(billing, "razorpay_request", provider)
+    assert (await billing.cancel(owner, Database(), lambda: NOW, Response())).status == (
+        "cancel_scheduled"
+    )
+    assert calls[-1] == ("POST", {"cancel_at_cycle_end": True})
+    assert owner.current_period_end == end and owner.cancel_at_period_end
+    monkeypatch.setattr(billing_webhooks, "get_settings", lambda: SimpleNamespace(
+        razorpay_plan_id="plan_example", billing_plan_amount_paise=149900,
+    ))
+    data = webhook_data("subscription.cancelled")
+    data["payload"]["subscription"]["entity"]["current_end"] = int(end.timestamp())
+    assert await billing_webhooks.process_verified_event(
+        WebhookDatabase(owner), "evt_cancelled", b"synthetic", data,
+    ) == "applied"
+    assert not billing_summary(owner, end - timedelta(seconds=1))["locked"]
+    assert billing_summary(owner, end)["locked"]
+
+
+async def test_checkout_cannot_activate_or_confirm_another_subscription(monkeypatch):
+    owner = merchant(razorpay_subscription_id="sub_example", trial_ends_at=NOW)
+
+    class Database:
+        async def commit(self):
+            pass
+
+    monkeypatch.setattr(billing, "get_settings", lambda: SimpleNamespace(
+        razorpay_key_secret=SecretStr("dummy-checkout-secret"),
+    ))
+    monkeypatch.setattr(billing, "require_billing_config", lambda _settings: None)
+    from app.schemas.billing import ConfirmRequest
+    signature = hmac.new(b"dummy-checkout-secret", b"pay_example|sub_example",
+                         hashlib.sha256).hexdigest()
+    valid = ConfirmRequest(razorpay_payment_id="pay_example",
+                           razorpay_subscription_id="sub_example", razorpay_signature=signature)
+    with pytest.raises(AppError):
+        await billing.confirm(valid.model_copy(update={"razorpay_subscription_id": "sub_other"}),
+                              owner, Database(), Response())
+    await billing.confirm(valid, owner, Database(), Response())
+    assert owner.subscription_status == "trialing" and owner.current_period_end is None
+    assert owner.checkout_confirmed_at is not None
+    assert billing_summary(owner, NOW)["locked"]
+
+
+async def test_repeated_failures_days_apart_keep_original_grace_deadline(monkeypatch):
+    owner = merchant(razorpay_subscription_id="sub_example")
+    monkeypatch.setattr(billing_webhooks, "get_settings", lambda: SimpleNamespace(
+        razorpay_plan_id="plan_example", billing_plan_amount_paise=149900,
+    ))
+    for day, event in [(0, "subscription.pending"), (2, "subscription.halted")]:
+        data = webhook_data(event)
+        data["created_at"] = int((NOW + timedelta(days=day)).timestamp())
+        assert await billing_webhooks.process_verified_event(
+            WebhookDatabase(owner), f"evt_{day}", b"synthetic", data,
+        ) == "applied"
+    assert owner.billing_delinquent_at == NOW
+    assert not billing_summary(owner, NOW + timedelta(days=3, microseconds=-1))["locked"]
+    assert billing_summary(owner, NOW + timedelta(days=3))["locked"]
+
+
+@pytest.mark.parametrize("mutation", ["currency", "quantity", "unknown_subscription"])
+async def test_wrong_charge_or_subscription_does_not_grant_access(monkeypatch, mutation):
+    owner = merchant(razorpay_subscription_id="sub_example")
+    data = webhook_data("subscription.charged")
+    if mutation == "currency":
+        data["payload"]["payment"]["entity"]["currency"] = "USD"
+    elif mutation == "quantity":
+        data["payload"]["subscription"]["entity"]["quantity"] = 2
+    monkeypatch.setattr(billing_webhooks, "get_settings", lambda: SimpleNamespace(
+        razorpay_plan_id="plan_example", billing_plan_amount_paise=149900,
+    ))
+    db = WebhookDatabase(None if mutation == "unknown_subscription" else owner)
+    assert await billing_webhooks.process_verified_event(db, "evt_bad", b"synthetic", data) == (
+        "ignored"
+    )
+    assert owner.subscription_status == "trialing" and db.payment_inserts == 0
+
+
+async def test_charge_replay_uses_payment_uniqueness_even_when_event_ids_differ(monkeypatch):
+    owner = merchant(razorpay_subscription_id="sub_example")
+    payments = set()
+
+    class Database(WebhookDatabase):
+        async def execute(self, statement):
+            if statement.is_insert and statement.table.name == "billing_payments":
+                sql = str(statement)
+                assert "ON CONFLICT ON CONSTRAINT uq_billing_payments_razorpay_payment_id" in sql
+                payments.add(statement.compile().params["razorpay_payment_id"])
+            return await super().execute(statement)
+
+    monkeypatch.setattr(billing_webhooks, "get_settings", lambda: SimpleNamespace(
+        razorpay_plan_id="plan_example", billing_plan_amount_paise=149900,
+    ))
+    data = webhook_data("subscription.charged")
+    for event_id in ("evt_first", "evt_second"):
+        assert await billing_webhooks.process_verified_event(
+            Database(owner), event_id, b"synthetic", data,
+        ) == "applied"
+    assert payments == {"pay_example"}
 
 
 async def test_webhook_signature_gate_and_event_deduplication(monkeypatch):

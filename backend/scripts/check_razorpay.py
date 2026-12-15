@@ -11,8 +11,15 @@ from app.core.config import Settings
 from app.services.billing_service import RAZORPAY_API, validate_plan
 
 
-async def main() -> None:
-    settings = Settings(_env_file=None)
+async def main() -> int:
+    try:
+        settings = Settings(_env_file=None)
+    except ValueError:
+        # Settings validation errors can contain input values: never print them.
+        print("configuration_valid=False")
+        print("plan_check_http_ok=False")
+        print("plan_matches=False")
+        return 1
     key = settings.razorpay_key_id or ""
     mode = "rzp_live" if key.startswith("rzp_live_") else (
         "rzp_test" if key.startswith("rzp_test_") else "unknown"
@@ -27,7 +34,7 @@ async def main() -> None:
     if not (mode == expected and settings.razorpay_key_secret and settings.razorpay_plan_id):
         print("plan_check_http_ok=False")
         print("plan_matches=False")
-        return
+        return 1
     try:
         async with httpx.AsyncClient(
             auth=(key, settings.razorpay_key_secret.get_secret_value()),
@@ -35,11 +42,14 @@ async def main() -> None:
         ) as client:
             response = await client.get(f"{RAZORPAY_API}/plans/{settings.razorpay_plan_id}")
         print(f"plan_check_http_ok={response.is_success}")
-        print(f"plan_matches={response.is_success and validate_plan(response.json(), settings)}")
+        matches = response.is_success and validate_plan(response.json(), settings)
+        print(f"plan_matches={matches}")
+        return 0 if matches else 1
     except (httpx.RequestError, ValueError):
         print("plan_check_http_ok=False")
         print("plan_matches=False")
+        return 1
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(asyncio.run(main()))
