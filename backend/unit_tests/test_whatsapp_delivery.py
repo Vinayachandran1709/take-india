@@ -150,6 +150,68 @@ async def test_retry_is_bounded_and_owner_email_fallback_runs(monkeypatch):
     assert len(emails) == 1 and emails[0][0] == "owner@example.test"
 
 
+@pytest.mark.parametrize("accepted", [True, False])
+async def test_dispatch_stops_after_acceptance_or_permanent_failure(monkeypatch, accepted):
+    state = {"commits": 0}
+    calls, emails = [], []
+    monkeypatch.setattr(whatsapp_service, "SessionLocal", lambda: FakeLogSession(state))
+
+    async def send(*_args):
+        calls.append(True)
+        return whatsapp_service.SendResult(
+            accepted, provider_message_id="wamid.mock" if accepted else None,
+            error_code=None if accepted else "131026",
+        )
+
+    async def email(*_args):
+        emails.append(True)
+
+    monkeypatch.setattr(whatsapp_service, "_send_template", send)
+    monkeypatch.setattr(whatsapp_service, "send_email", email)
+    await whatsapp_service.dispatch_booking_message(
+        uuid4(), uuid4(), "+919876543210", "owner_new_booking_v1", (),
+        owner_email="owner@example.test",
+    )
+    assert len(calls) == 1 and len(emails) == (0 if accepted else 1)
+    assert state["record"].attempts == 1
+    assert state["record"].status == ("sent" if accepted else "failed")
+
+
+async def test_dispatch_database_failure_does_not_raise_or_send(monkeypatch):
+    def unavailable():
+        raise RuntimeError("synthetic log failure")
+
+    async def unexpected(*_args):
+        pytest.fail("No send is allowed without the application delivery log")
+
+    monkeypatch.setattr(whatsapp_service, "SessionLocal", unavailable)
+    monkeypatch.setattr(whatsapp_service, "_send_template", unexpected)
+    await whatsapp_service.dispatch_booking_message(
+        uuid4(), uuid4(), "+919876543210", "booking_confirmation_v1", (),
+    )
+
+
+async def test_controlled_dispatch_can_disable_retries_and_email(monkeypatch):
+    state = {"commits": 0}
+    attempts = []
+    monkeypatch.setattr(whatsapp_service, "SessionLocal", lambda: FakeLogSession(state))
+
+    async def ambiguous(*_args):
+        attempts.append(True)
+        return whatsapp_service.SendResult(False, retryable=True, error_code="transport")
+
+    async def forbidden_email(*_args):
+        pytest.fail("The controlled single-message action must not send fallback email")
+
+    monkeypatch.setattr(whatsapp_service, "_send_template", ambiguous)
+    monkeypatch.setattr(whatsapp_service, "send_email", forbidden_email)
+    await whatsapp_service.dispatch_booking_message(
+        uuid4(), uuid4(), "+919876543210", "booking_confirmation_v1", (), max_attempts=1,
+    )
+    assert len(attempts) == state["record"].attempts == 1
+    assert state["record"].error_code == "transport"
+
+
 class FakeWebhookDB:
     def __init__(self):
         self.keys = set()
@@ -178,12 +240,45 @@ class FakeWebhookDB:
                 return None
             self.keys.add(key)
             return uuid4()
+        assert statement._for_update_arg is not None
         return self.record
 
     async def execute(self, statement):
         assert "meta_inbound_messages" in str(statement)
         self.inbound_writes += 1
 
+
+@pytest.mark.parametrize("initial,incoming,expected", [
+    ("failed", "sent", "failed"), ("delivered", "failed", "delivered"),
+    ("read", "delivered", "read"), ("failed", "delivered", "delivered"),
+])
+async def test_receipt_order_never_regresses(monkeypatch, initial, incoming, expected):
+    monkeypatch.setattr(
+        whatsapp_webhooks, "get_settings",
+        lambda: SimpleNamespace(whatsapp_app_secret=SecretStr("dummy-app-secret")),
+    )
+    db = FakeWebhookDB()
+    db.record.status = initial
+    db.record.error_code = "131026"
+    app.dependency_overrides[get_db] = lambda: db
+    raw = json.dumps({
+        "object": "whatsapp_business_account",
+        "entry": [{"changes": [{"field": "messages", "value": {
+            "statuses": [{"id": "wamid.mock", "status": incoming}],
+        }}]}],
+    }).encode()
+    signature = "sha256=" + hmac.new(b"dummy-app-secret", raw, hashlib.sha256).hexdigest()
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            result = await client.post(
+                "/api/v1/webhooks/whatsapp", content=raw,
+                headers={"X-Hub-Signature-256": signature},
+            )
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+    assert result.status_code == 200
+    assert db.record.status == expected
+    assert db.record.error_code == (None if incoming == expected == "delivered" else "131026")
 
 async def test_webhook_handshake_signature_status_and_dedupe(monkeypatch):
     monkeypatch.setattr(

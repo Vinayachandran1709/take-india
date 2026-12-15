@@ -197,6 +197,37 @@ async def test_cancel_locks_booking_and_commits_only_when_permitted():
     assert db.commits == 1
 
 
+@pytest.mark.parametrize("action", ["cancel", "reschedule"])
+@pytest.mark.parametrize("consent", [True, False])
+async def test_manage_notifications_respect_consent_after_commit(monkeypatch, action, consent):
+    token, booking, service, merchant = booking_data()
+    booking.whatsapp_consent_at = NOW if consent else None
+    db = FakeDatabase(booking, service, merchant)
+    sent = []
+
+    async def send(*args, **kwargs):
+        assert db.commits == 1
+        sent.append((args, kwargs))
+
+    async def resource(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(manage_module, "dispatch_booking_message", send)
+    monkeypatch.setattr(manage_module, "appointment_resource", resource)
+    async with client_for(db) as client:
+        response = await client.post(
+            f"/api/v1/manage/{token}/{action}",
+            json={"new_booking_date": "2030-01-08", "new_start_time": "11:00"}
+            if action == "reschedule" else None,
+        )
+    assert response.status_code == 200
+    assert len(sent) == (2 if consent else 1)
+    assert sent[-1][0][2:4] == (merchant.phone_number, "owner_booking_changed_v1")
+    assert sent[-1][1]["owner_email"] == merchant.email
+    if consent:
+        assert sent[0][0][2] == db.customer.phone_number
+
+
 async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
     token, booking, service, merchant = booking_data()
     db = FakeDatabase(booking, service, merchant)

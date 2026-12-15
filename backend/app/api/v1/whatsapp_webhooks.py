@@ -16,7 +16,7 @@ from app.models import MessageLog, MetaInboundMessage, WhatsAppWebhookEvent
 
 router = APIRouter(prefix="/webhooks/whatsapp", tags=["whatsapp webhook"])
 logger = logging.getLogger(__name__)
-_STATUS_RANK = {"queued": 0, "sent": 1, "failed": 1, "delivered": 2, "read": 3}
+_STATUS_RANK = {"queued": 0, "sent": 1, "failed": 2, "delivered": 3, "read": 4}
 
 
 @router.get("")
@@ -31,7 +31,7 @@ async def verify_webhook(
         or challenge is None
         or token is None
         or configured is None
-        or not hmac.compare_digest(token, configured.get_secret_value())
+        or not hmac.compare_digest(token.encode(), configured.get_secret_value().encode())
     ):
         raise HTTPException(status_code=403, detail="Invalid webhook verification")
     return Response(content=challenge, media_type="text/plain")
@@ -50,7 +50,7 @@ async def receive_webhook(request: Request, db: DatabaseSession) -> dict[str, st
     expected = (
         "sha256=" + hmac.new(secret.get_secret_value().encode(), raw, hashlib.sha256).hexdigest()
     )
-    if not hmac.compare_digest(supplied, expected):
+    if not hmac.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(status_code=403, detail="Invalid webhook signature")
     try:
         payload = json.loads(raw)
@@ -83,10 +83,15 @@ async def receive_webhook(request: Request, db: DatabaseSession) -> dict[str, st
                         continue
                     provider_id = item.get("id")
                     status = item.get("status")
-                    if not isinstance(provider_id, str) or status not in _STATUS_RANK:
+                    if (
+                        not isinstance(provider_id, str)
+                        or not isinstance(status, str)
+                        or status not in _STATUS_RANK
+                    ):
                         continue
                     record = await db.scalar(
                         select(MessageLog).where(MessageLog.provider_message_id == provider_id)
+                        .with_for_update()
                     )
                     if record is None:
                         continue
@@ -100,6 +105,8 @@ async def receive_webhook(request: Request, db: DatabaseSession) -> dict[str, st
                                 else None
                             )
                             record.error_code = str(code)[:32] if code is not None else None
+                        elif status in {"delivered", "read"}:
+                            record.error_code = None
                 # Store metadata only; never persist inbound text or sender phone numbers.
                 for message in value.get("messages", []):
                     if not isinstance(message, dict) or not isinstance(message.get("id"), str):

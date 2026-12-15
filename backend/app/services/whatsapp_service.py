@@ -177,8 +177,11 @@ async def dispatch_booking_message(
     parameters: tuple[str, ...],
     *,
     owner_email: str | None = None,
+    max_attempts: int = 3,
 ) -> None:
     """Run after booking commit. Delivery failures never change the booking."""
+    if not 1 <= max_attempts <= 3:
+        raise ValueError("WhatsApp delivery requires between one and three attempts")
     if SessionLocal is None:
         logger.warning("WhatsApp log skipped: database is not configured")
         return
@@ -197,7 +200,7 @@ async def dispatch_booking_message(
                 )
             )
             await db.commit()
-        for attempt in range(1, 4):
+        for attempt in range(1, max_attempts + 1):
             result = await _send_template(template_name, recipient, *parameters)
             async with SessionLocal() as db:
                 record = await db.get(MessageLog, record_id)
@@ -210,7 +213,7 @@ async def dispatch_booking_message(
                 await db.commit()
             if result.accepted or not result.retryable:
                 break
-            if attempt < 3:
+            if attempt < max_attempts:
                 await asyncio.sleep(2 ** (attempt - 1))
         if owner_email and not result.accepted:
             await send_email(

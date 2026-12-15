@@ -10,6 +10,7 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1 import confirmed_bookings
 from app.core.database import get_db
@@ -141,7 +142,10 @@ async def test_notification_details_query_is_tenant_scoped():
 
 
 @pytest.mark.parametrize("consent", [True, False])
-async def test_whatsapp_task_runs_only_after_booking_commit(monkeypatch, consent):
+@pytest.mark.parametrize("details_available", [True, False])
+async def test_whatsapp_task_runs_only_after_booking_commit(
+    monkeypatch, consent, details_available,
+):
     events = []
     booking = SimpleNamespace(
         booking_reference="TI-20300107-WHATSAPP",
@@ -189,6 +193,8 @@ async def test_whatsapp_task_runs_only_after_booking_commit(monkeypatch, consent
             booking.customer_id,
         )
         events.append("details")
+        if not details_available:
+            raise SQLAlchemyError("synthetic notification lookup failure")
         return (
             "Yoga",
             "Example Studio",
@@ -228,4 +234,5 @@ async def test_whatsapp_task_runs_only_after_booking_commit(monkeypatch, consent
         app.dependency_overrides.pop(get_db, None)
 
     assert response.status_code == 201
-    assert events == ["begin", "confirm", "commit", "details"] + ["send"] * (2 if consent else 1)
+    sends = (2 if consent else 1) if details_available else 0
+    assert events == ["begin", "confirm", "commit", "details"] + ["send"] * sends
