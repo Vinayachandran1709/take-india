@@ -57,6 +57,18 @@ export function BookingsPage() {
     finally { setBusy('') }
   }
 
+  async function paymentAction(booking: OwnerBooking, action: 'received' | 'not-received' | 'refunded' | 'not_received') {
+    const messages = { received: 'I verified that this advance was received.', 'not-received': 'I did not receive this money. Cancel the booking without a refund obligation.', refunded: 'I have completed the refund directly with the customer, offline.', not_received: 'I checked this claim and did not receive the money. Clear the refund review.' }
+    if (!window.confirm(`${booking.booking_reference}: ${messages[action]}`)) return
+    setBusy(booking.id); setError('')
+    try {
+      if (action === 'received' || action === 'not-received') await api.post(`/merchants/me/bookings/${booking.id}/payment/${action}`, action === 'received' ? { received: true } : {})
+      else await api.post(`/merchants/me/bookings/${booking.id}/refund-resolution`, { outcome: action, owner_attested: true })
+      setRevision((value) => value + 1)
+    } catch (error) { setError(errorMessage(error)) }
+    finally { setBusy('') }
+  }
+
   function find(event: FormEvent) {
     event.preventDefault()
     setOffset(0)
@@ -90,8 +102,13 @@ export function BookingsPage() {
         </div>
         <p className="mt-3">{booking.customer_name} · <a className="underline" href={`tel:${booking.customer_phone}`}>{booking.customer_phone}</a></p>
         <p className="mt-1 text-sm text-[#68756e]">{booking.booking_reference} · Service ₹{booking.total_amount} · Recorded received ₹{booking.amount_paid}</p>
+        <p className="mt-2 text-sm">Advance: {booking.advance_status.replaceAll('_', ' ')}{booking.advance_status === 'CLAIMED' ? ' (receipt unverified)' : ''} · Requested ₹{booking.amount_to_pay}</p>
+        {booking.payment_txn_ref && <p className="mt-1 break-words text-sm">Customer-supplied reference (unverified): {booking.payment_txn_ref}</p>}
+        {((['CLAIMED', 'PAY_AT_VENUE'].includes(booking.advance_status) && booking.booking_status === 'CONFIRMED') || (booking.advance_status === 'AWAITING' && booking.booking_status === 'PENDING_PAYMENT') || (booking.advance_status === 'CLAIMED' && booking.refund_due)) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'received')}>Mark ₹{booking.advance_status === 'PAY_AT_VENUE' ? booking.total_amount : booking.amount_to_pay} received offline</button>}
+        {['AWAITING', 'CLAIMED'].includes(booking.advance_status) && ['CONFIRMED', 'PENDING_PAYMENT', 'EXPIRED'].includes(booking.booking_status) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'not-received')}>Not received · cancel</button>}
         {booking.payment_review_required && <p className="mt-2 text-sm font-semibold">Payment needs owner verification.</p>}
         {booking.refund_due && <p className="mt-2 text-sm font-semibold">{booking.advance_status === 'CLAIMED' ? 'Refund review: advance claimed, receipt unverified.' : 'Refund due: resolve directly with the customer offline.'}</p>}
+        {booking.refund_due && <div className="mt-3 flex flex-wrap gap-2"><button className="secondary" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'refunded')}>Mark refunded offline</button>{booking.advance_status === 'CLAIMED' && <button className="secondary" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'not_received')}>Verified not received</button>}</div>}
         {booking.booking_status === 'CONFIRMED' && <div className="mt-4 flex flex-wrap gap-2">
           <button className="secondary" disabled={busy !== ''} onClick={() => setEditing(editing === booking.id ? '' : booking.id)}>Reschedule</button>
           <button className="secondary" disabled={busy !== ''} onClick={() => void attendance(booking, true)}>{busy === booking.id ? 'Saving…' : 'Mark attended'}</button>

@@ -73,6 +73,8 @@ class Merchant(TimestampMixin, Base):
     change_cutoff_hours: Mapped[int | None] = mapped_column(
         Integer, nullable=True, default=24, server_default=text("24")
     )
+    upi_id: Mapped[str | None] = mapped_column(String(255))
+    upi_payee_name: Mapped[str | None] = mapped_column(String(120))
 
     trial_ends_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -379,6 +381,12 @@ class Booking(TimestampMixin, Base):
     refund_due: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    payment_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    payment_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    payment_txn_ref: Mapped[str | None] = mapped_column(String(120))
+    payment_upi_id: Mapped[str | None] = mapped_column(String(255))
+    payment_payee_name: Mapped[str | None] = mapped_column(String(120))
+    refund_resolution: Mapped[str | None] = mapped_column(String(16))
     amount_paid: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), nullable=False, default=Decimal("0"), server_default="0"
     )

@@ -11,6 +11,8 @@ export type Merchant = {
   is_active: boolean
   billing: BillingSummary | null
   change_cutoff_hours: number | null
+  upi_id: string | null
+  upi_payee_name: string | null
 }
 
 export type BillingSummary = {
@@ -103,6 +105,9 @@ export type OwnerBooking = {
   payment_review_required: boolean
   refund_due: boolean
   advance_status: string
+  amount_to_pay: string
+  hold_expires_at: string | null
+  payment_txn_ref: string | null
 }
 
 export type OwnerBookingPage = {

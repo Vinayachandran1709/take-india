@@ -28,9 +28,13 @@ def error_payload(code: str, message: str, details: Any | None = None) -> dict[s
 def install_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(_: Request, exc: AppError) -> JSONResponse:
+        headers = {"Cache-Control": "no-store"}
+        if (exc.status_code == 429 and isinstance(exc.details, dict)
+                and isinstance(exc.details.get("retry_after"), int)):
+            headers["Retry-After"] = str(exc.details["retry_after"])
         return JSONResponse(
             status_code=exc.status_code,
-            headers={"Cache-Control": "no-store"},
+            headers=headers,
             content=jsonable_encoder(error_payload(exc.code, exc.message, exc.details)),
         )
 

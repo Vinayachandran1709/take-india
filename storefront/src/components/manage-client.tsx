@@ -5,6 +5,7 @@ import { CalendarDays, LoaderCircle } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 
 import { apiBaseUrl } from "@/lib/api";
+import { PaymentPanel } from "@/components/payment-panel";
 import type { Availability, AvailabilitySlot, ManagedBooking } from "@/lib/types";
 
 function requestError(error: unknown): string {
@@ -58,7 +59,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
     setMessage("");
     try {
       await axios.post(`${apiBaseUrl}/manage/${encodeURIComponent(token)}/cancel`);
-      setBooking((current) => ({ ...current, booking_status: "CANCELLED", can_cancel: false, can_reschedule: false }));
+      setBooking((current) => ({ ...current, booking_status: "CANCELLED", can_cancel: false, can_reschedule: false, refund_due: current.refund_due || ["CLAIMED", "RECEIVED"].includes(current.advance_status ?? "") }));
       setMessage("Your booking has been cancelled.");
     } catch (requestFailure) {
       setError(requestError(requestFailure));
@@ -117,6 +118,11 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           ? "Your claimed advance needs owner review. Receipt has not been verified; contact the business about any refund."
           : "Contact the business to arrange your refund directly. Refunds are handled offline."}</p>}
       </section>
+
+      {booking.booking_status === "PENDING_PAYMENT" && booking.payment && booking.hold_expires_at && <PaymentPanel payment={booking.payment} expiresAt={booking.hold_expires_at} serverNow={booking.server_now} token={token}
+        onClaimed={() => window.location.reload()} />}
+      {booking.advance_status === "CLAIMED" && <p className="mt-4">Payment claimed; receipt still needs owner verification.</p>}
+      {booking.booking_status === "EXPIRED" && <p className="mt-4">This hold expired. Do not pay; contact the business if you already paid.</p>}
 
       {message && <p role="status" className="mt-5 rounded-2xl border border-[#b8dbc8] bg-[#f3fbf6] p-4 text-[var(--brand)]">{message}</p>}
       {error && <p role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</p>}

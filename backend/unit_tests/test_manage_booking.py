@@ -117,6 +117,7 @@ def booking_data(*, mode=BookingMode.APPOINTMENT):
         batch_schedule_id=None,
         staff_member_id=None,
         whatsapp_consent_at=NOW,
+        hold_expires_at=None,
     )
     return token, booking, service, merchant
 
@@ -149,6 +150,11 @@ async def test_manage_get_exposes_only_booking_details_and_policy_flags():
         "policy_transition": True,
         "refund_due": False,
         "advance_status": "PAY_AT_VENUE",
+        "amount_to_pay": "0",
+        "amount_paid": "0",
+        "hold_expires_at": None,
+        "server_now": "2030-01-06T00:00:00Z",
+        "payment": None,
     }
     assert token not in response.text
     statement = db.statements[0]

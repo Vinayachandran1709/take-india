@@ -1,6 +1,7 @@
 """Public, token-authorized booking management contracts."""
 
-from datetime import date, time
+from datetime import date, datetime, time
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, field_validator
@@ -27,6 +28,24 @@ class ManageBookingResponse(BaseModel):
     policy_transition: bool = False
     refund_due: bool = False
     advance_status: str = "PAY_AT_VENUE"
+    amount_to_pay: Decimal = Decimal("0")
+    amount_paid: Decimal = Decimal("0")
+    hold_expires_at: datetime | None = None
+    server_now: datetime | None = None
+    payment: dict[str, str] | None = None
+
+
+class PaymentClaimRequest(BaseModel):
+    transaction_reference: str | None = None
+
+    @field_validator("transaction_reference")
+    @classmethod
+    def valid_reference(cls, value):
+        if value is not None:
+            value = value.strip()
+            if len(value) > 120 or any(ord(char) < 32 for char in value):
+                raise ValueError("Enter a transaction reference of up to 120 printable characters")
+        return value or None
 
 
 class ManageRescheduleRequest(BaseModel):

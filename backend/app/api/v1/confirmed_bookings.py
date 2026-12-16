@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from sqlalchemy import and_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +15,7 @@ from app.api.dependencies import (
     DatabaseSession,
     require_billing_access,
 )
+from app.core.booking_limits import limit_public_booking
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
@@ -22,6 +23,7 @@ from app.models import Customer, Merchant, Service
 from app.schemas.api import BookingInitiateRequest, BookingInitiateResponse
 from app.services.billing_service import billing_summary
 from app.services.booking_service import confirm_booking_without_payment
+from app.services.upi import payment_instructions
 from app.services.whatsapp_service import dispatch_booking_message
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
@@ -39,6 +41,7 @@ async def create_owner_booking(
     db: DatabaseSession,
     clock: CurrentClock,
     response: Response,
+    background_tasks: BackgroundTasks,
 ) -> BookingInitiateResponse:
     """An authenticated owner can override the public per-phone limit."""
     response.headers["Cache-Control"] = "no-store"
@@ -57,8 +60,10 @@ async def create_owner_booking(
     )
     token, booking.management_token_hash = new_management_token()
     await db.commit()
+    await enqueue_confirmation(db, booking, token, background_tasks, owner_alert=False)
     return BookingInitiateResponse.model_validate(booking).model_copy(
-        update={"management_token": token}
+        update={"management_token": token, "payment": payment_instructions(booking),
+                "server_now": clock()}
     )
 
 
@@ -101,6 +106,7 @@ async def get_notification_details(
 
 @router.post(
     "/initiate",
+    dependencies=[Depends(limit_public_booking)],
     response_model=BookingInitiateResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -117,8 +123,16 @@ async def create_confirmed_booking(
         booking = await confirm_booking_without_payment(db, payload, clock=clock)
         token, booking.management_token_hash = new_management_token()
     booking_response = BookingInitiateResponse.model_validate(booking).model_copy(
-        update={"management_token": token}
+        update={"management_token": token, "payment": payment_instructions(booking),
+                "server_now": clock()}
     )
+    await enqueue_confirmation(db, booking, token, background_tasks)
+    return booking_response
+
+
+async def enqueue_confirmation(db, booking, token, background_tasks, *, owner_alert=True):
+    if booking.booking_status != "CONFIRMED":
+        return
     try:
         details = await get_notification_details(
             db, booking.service_id, booking.merchant_id, booking.customer_id
@@ -136,7 +150,7 @@ async def create_confirmed_booking(
         )
         settings = get_settings()
         manage_url = f"{settings.public_storefront_url.rstrip('/')}/manage/{token}"
-        if booking.whatsapp_consent_at is not None:
+        if booking.whatsapp_consent_at is not None and token is not None:
             background_tasks.add_task(
                 dispatch_booking_message,
                 booking.merchant_id,
@@ -145,16 +159,19 @@ async def create_confirmed_booking(
                 settings.whatsapp_booking_confirmation_template,
                 (service_title, business_name, datetime_str, manage_url),
             )
-        background_tasks.add_task(
-            dispatch_booking_message,
-            booking.merchant_id,
-            booking.id,
-            owner_phone,
-            settings.whatsapp_owner_new_booking_template,
-            (customer_name, service_title, datetime_str, "Pay at venue", "https://app.typein.co/"),
-            owner_email=owner_email,
-        )
+        if owner_alert:
+            payment_label = (
+                "Advance claimed (receipt unverified)"
+                if getattr(booking, "advance_status", "") == "CLAIMED" else "Pay at venue"
+            )
+            background_tasks.add_task(
+                dispatch_booking_message,
+                booking.merchant_id,
+                booking.id,
+                owner_phone,
+                settings.whatsapp_owner_new_booking_template,
+                (customer_name, service_title, datetime_str, payment_label, "https://app.typein.co/"),
+                owner_email=owner_email,
+            )
     else:
         logger.warning("WhatsApp confirmation skipped: booking details were not found")
-
-    return booking_response

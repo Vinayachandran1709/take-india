@@ -1,6 +1,6 @@
 """Tenant dashboard contracts; private management tokens are never included."""
 
-from datetime import date, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -29,6 +29,9 @@ class OwnerBooking(BaseModel):
     payment_review_required: bool
     refund_due: bool = False
     advance_status: str = "PAY_AT_VENUE"
+    amount_to_pay: Decimal = Decimal("0")
+    hold_expires_at: datetime | None = None
+    payment_txn_ref: str | None = None
 
 
 class BookingPage(BaseModel):
@@ -61,3 +64,12 @@ class AttendanceRequest(BaseModel):
 
 class OwnerRescheduleRequest(ManageRescheduleRequest):
     customer_agreed: Literal[True]
+
+
+class ReceiptRequest(BaseModel):
+    received: Literal[True]
+
+
+class RefundResolutionRequest(BaseModel):
+    outcome: Literal["refunded", "not_received"]
+    owner_attested: Literal[True]

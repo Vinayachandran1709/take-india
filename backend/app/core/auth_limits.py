@@ -1,6 +1,7 @@
 """Bounded per-instance limits for public authentication endpoints."""
 
 import asyncio
+import math
 import time
 from collections import deque
 
@@ -35,7 +36,9 @@ class AuthRateLimiter:
             while times and times[0] <= current - window_seconds:
                 times.popleft()
             if len(times) >= max_requests:
-                raise AppError("RATE_LIMITED", "Please wait before trying again.", 429)
+                wait = max(1, math.ceil(times[0] + window_seconds - current))
+                raise AppError("RATE_LIMITED", "Please wait before trying again.", 429,
+                               {"retry_after": wait})
             times.append(current)
 
 

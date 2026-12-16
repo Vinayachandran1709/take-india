@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -413,9 +413,15 @@ async def initiate_booking(
     *,
     clock: Clock = utc_now,
     reference_factory: ReferenceFactory = generate_booking_reference,
+    v1_offline: bool = False,
 ) -> Booking:
     now_utc = require_aware_utc(clock())
     merchant, service = await load_public_service(db, payload.service_id)
+    advance = v1_offline and service.advance_token_amount > 0
+    if advance and (not merchant.upi_id or not merchant.upi_payee_name):
+        raise AppError(
+            "UPI_UNAVAILABLE", "Contact the business to arrange this advance booking", 409,
+        )
     responses = await validate_responses(db, service, payload.custom_field_responses)
 
     if service.booking_mode == BookingMode.APPOINTMENT:
@@ -437,7 +443,9 @@ async def initiate_booking(
         if service.advance_token_amount > Decimal("0.00")
         else service.price
     )
-    hold_expires_at = now_utc + timedelta(minutes=get_settings().booking_hold_minutes)
+    hold_expires_at = now_utc + timedelta(
+        minutes=30 if v1_offline else get_settings().booking_hold_minutes
+    )
     return await insert_booking_with_retry(
         db,
         {
@@ -456,6 +464,10 @@ async def initiate_booking(
             "payment_status": PaymentStatus.PENDING,
             "booking_status": BookingStatus.PENDING_PAYMENT,
             "hold_expires_at": hold_expires_at,
+            "advance_status": "AWAITING" if advance else "PAY_AT_VENUE",
+            "payment_upi_id": merchant.upi_id if advance else None,
+            "payment_payee_name": merchant.upi_payee_name if advance else None,
+            "created_at": now_utc,
         },
         payload.booking_date,
         reference_factory,
@@ -472,7 +484,7 @@ async def confirm_booking_without_payment(
 ) -> Booking:
     """Reserve and confirm in one transaction; the caller commits both together."""
     booking = await initiate_booking(
-        db, payload, clock=clock, reference_factory=reference_factory
+        db, payload, clock=clock, reference_factory=reference_factory, v1_offline=True,
     )
     if not owner_override:
         # initiate_booking upserts the merchant/phone customer first. Its
@@ -485,6 +497,8 @@ async def confirm_booking_without_payment(
                 Booking.customer_id == booking.customer_id,
                 Booking.created_at > now_utc - timedelta(hours=24),
                 Booking.booking_status.in_(_COUNTED_BOOKING_STATUSES),
+                or_(Booking.advance_status.not_in(("AWAITING", "NOT_RECEIVED")),
+                    Booking.payment_claimed_at.is_not(None)),
             )
         )
         if int(recent or 0) >= PUBLIC_BOOKINGS_PER_PHONE_24H:
@@ -493,6 +507,20 @@ async def confirm_booking_without_payment(
                 "This number has reached the booking limit for this business. Contact the owner.",
                 429,
             )
+    if getattr(booking, "advance_status", "PAY_AT_VENUE") == "AWAITING":
+        active_holds = await db.scalar(select(func.count(Booking.id)).where(
+            Booking.merchant_id == booking.merchant_id,
+            Booking.customer_id == booking.customer_id, Booking.id != booking.id,
+            Booking.booking_status == BookingStatus.PENDING_PAYMENT,
+            Booking.advance_status == "AWAITING",
+            Booking.hold_expires_at > require_aware_utc(clock()),
+        ))
+        if int(active_holds or 0) >= 1:
+            raise AppError(
+                "ACTIVE_HOLD_LIMIT", "An unpaid hold already exists for this business", 429,
+                {"retry_after": 1800},
+            )
+        return booking
     booking.booking_status = BookingStatus.CONFIRMED
     booking.hold_expires_at = None
     booking.amount_to_pay = Decimal("0.00")

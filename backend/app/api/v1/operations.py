@@ -13,12 +13,13 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
+from app.api.v1.confirmed_bookings import enqueue_confirmation
 from app.core.clock import require_aware_utc
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
 from app.models import Booking, BookingManagementLink, Customer, Service
-from app.models.enums import BookingStatus
+from app.models.enums import BookingStatus, PaymentStatus
 from app.schemas.operations import (
     AttendanceRequest,
     BookingPage,
@@ -26,10 +27,14 @@ from app.schemas.operations import (
     CustomerPage,
     OwnerBooking,
     OwnerRescheduleRequest,
+    ReceiptRequest,
+    RefundResolutionRequest,
 )
 from app.services.availability_service import local_datetime
 from app.services.booking_changes import move_booking
 from app.services.change_policy import cancel_booking
+from app.services.qr import qr_data_uri
+from app.services.upi import effective_booking_status
 from app.services.whatsapp_service import dispatch_booking_message
 
 router = APIRouter(prefix="/merchants/me", tags=["owner operations"])
@@ -53,7 +58,7 @@ def owner_booking_query(merchant_id: UUID):
     )
 
 
-def owner_booking(row) -> OwnerBooking:
+def owner_booking(row, now) -> OwnerBooking:
     booking, title, name, phone = row
     return OwnerBooking(
         id=booking.id, booking_reference=booking.booking_reference,
@@ -61,11 +66,14 @@ def owner_booking(row) -> OwnerBooking:
         staff_member_id=getattr(booking, "staff_member_id", None),
         customer_name=name, customer_phone=phone,
         booking_date=booking.booking_date, start_time=booking.start_time,
-        end_time=booking.end_time, booking_status=booking.booking_status,
+        end_time=booking.end_time, booking_status=effective_booking_status(booking, now),
         payment_status=booking.payment_status, total_amount=booking.total_amount,
         amount_paid=booking.amount_paid, payment_review_required=booking.payment_review_required,
         refund_due=getattr(booking, "refund_due", False),
         advance_status=getattr(booking, "advance_status", "PAY_AT_VENUE"),
+        amount_to_pay=getattr(booking, "amount_to_pay", 0),
+        hold_expires_at=getattr(booking, "hold_expires_at", None),
+        payment_txn_ref=getattr(booking, "payment_txn_ref", None),
     )
 
 
@@ -90,7 +98,15 @@ async def list_owner_bookings(
     elif period == "past":
         query = query.where(Booking.booking_date < today)
     if booking_status is not None:
-        query = query.where(Booking.booking_status == booking_status)
+        expired_hold = and_(Booking.booking_status == BookingStatus.PENDING_PAYMENT,
+                            Booking.hold_expires_at <= require_aware_utc(clock()))
+        if booking_status == BookingStatus.EXPIRED:
+            query = query.where(or_(Booking.booking_status == BookingStatus.EXPIRED, expired_hold))
+        elif booking_status == BookingStatus.PENDING_PAYMENT:
+            query = query.where(Booking.booking_status == booking_status,
+                                Booking.hold_expires_at > require_aware_utc(clock()))
+        else:
+            query = query.where(Booking.booking_status == booking_status)
     if needs_verification:
         query = query.where(Booking.payment_review_required.is_(True))
     if refund_due:
@@ -108,7 +124,7 @@ async def list_owner_bookings(
         ordering = tuple(column.desc() for column in ordering)
     rows = await db.execute(query.order_by(*ordering).offset(offset).limit(limit))
     return BookingPage(
-        items=[owner_booking(row) for row in rows.all()], total=total,
+        items=[owner_booking(row, clock()) for row in rows.all()], total=total,
         offset=offset, limit=limit, timezone=merchant.timezone, merchant_slug=merchant.slug,
     )
 
@@ -222,6 +238,109 @@ async def reschedule_owner_booking(
     await db.commit()
     await notify_owner_action(db, merchant, booking, service, background_tasks, token=token)
     return {"booking_status": "CONFIRMED"}
+
+
+@router.post("/bookings/{booking_id}/payment/received")
+async def record_received(
+    booking_id: UUID, payload: ReceiptRequest, merchant: CurrentMerchant,
+    db: DatabaseSession, clock: CurrentClock, background_tasks: BackgroundTasks,
+):
+    booking, _ = await owned_booking(db, merchant, booking_id)
+    if booking.advance_status == "RECEIVED":
+        return {"advance_status": "RECEIVED", "refund_due": booking.refund_due}
+    now = require_aware_utc(clock())
+    is_active_hold = (
+        booking.booking_status == BookingStatus.PENDING_PAYMENT
+        and booking.advance_status == "AWAITING"
+        and booking.hold_expires_at is not None
+        and effective_booking_status(booking, now) != BookingStatus.EXPIRED
+    )
+    is_confirmed = (booking.booking_status == BookingStatus.CONFIRMED
+                    and booking.advance_status in {"CLAIMED", "PAY_AT_VENUE"})
+    is_cancelled_claim = (booking.booking_status == BookingStatus.CANCELLED
+                          and booking.advance_status == "CLAIMED" and booking.refund_due)
+    if not (is_active_hold or is_confirmed or is_cancelled_claim):
+        raise AppError(
+            "INVALID_STATE", "This payment cannot be recorded here. Contact the customer.", 409,
+        )
+    token = None
+    if is_active_hold:
+        customer = await db.scalar(select(Customer).where(
+            Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
+        ).with_for_update())
+        if customer is None:
+            raise AppError("INVALID_STATE", "Customer record is unavailable", 409)
+        customer.total_bookings_count += 1
+        booking.booking_status = BookingStatus.CONFIRMED
+        booking.hold_expires_at = None
+        if booking.whatsapp_consent_at is not None:
+            token, digest = new_management_token()
+            db.add(BookingManagementLink(token_hash=digest, booking_id=booking.id,
+                                         merchant_id=merchant.id))
+    paid = (booking.total_amount if booking.advance_status == "PAY_AT_VENUE"
+            else booking.amount_to_pay)
+    if paid <= 0:
+        raise AppError("INVALID_STATE", "No payment is due for this booking", 409)
+    booking.advance_status = "RECEIVED"
+    booking.amount_paid = paid
+    booking.payment_received_at = now
+    booking.payment_status = (
+        PaymentStatus.FULLY_PAID if booking.amount_paid >= booking.total_amount
+        else PaymentStatus.ADVANCE_PAID
+    )
+    booking.payment_review_required = False
+    await db.commit()
+    if is_active_hold:
+        await enqueue_confirmation(db, booking, token, background_tasks, owner_alert=False)
+    return {"advance_status": "RECEIVED", "refund_due": booking.refund_due}
+
+
+@router.post("/bookings/{booking_id}/payment/not-received")
+async def record_not_received(
+    booking_id: UUID, merchant: CurrentMerchant, db: DatabaseSession,
+    background_tasks: BackgroundTasks,
+):
+    booking, service = await owned_booking(db, merchant, booking_id)
+    if booking.advance_status == "NOT_RECEIVED":
+        return {"booking_status": booking.booking_status, "refund_due": False}
+    if booking.advance_status not in {"AWAITING", "CLAIMED"} or booking.booking_status not in {
+        BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED, BookingStatus.CANCELLED,
+        BookingStatus.EXPIRED,
+    }:
+        raise AppError("INVALID_STATE", "This advance cannot be marked not received", 409)
+    already_closed = booking.booking_status in {BookingStatus.CANCELLED, BookingStatus.EXPIRED}
+    cancel_booking(booking, payment_not_received=True)
+    booking.payment_review_required = False
+    await db.commit()
+    if not already_closed:
+        await notify_owner_action(db, merchant, booking, service, background_tasks)
+    return {"booking_status": booking.booking_status, "refund_due": False}
+
+
+@router.post("/bookings/{booking_id}/refund-resolution")
+async def resolve_refund_review(
+    booking_id: UUID, payload: RefundResolutionRequest, merchant: CurrentMerchant,
+    db: DatabaseSession,
+):
+    booking, _ = await owned_booking(db, merchant, booking_id)
+    if not booking.refund_due or booking.booking_status != BookingStatus.CANCELLED:
+        raise AppError("INVALID_STATE", "No cancelled-booking refund review is pending", 409)
+    if payload.outcome == "not_received" and booking.advance_status != "CLAIMED":
+        raise AppError("INVALID_STATE", "A recorded receipt requires an offline refund", 409)
+    if payload.outcome == "not_received":
+        booking.advance_status = "NOT_RECEIVED"
+    booking.refund_due = False
+    booking.payment_review_required = False
+    booking.refund_resolution = payload.outcome
+    await db.commit()
+    return {"refund_due": False, "outcome": payload.outcome}
+
+
+@router.get("/share")
+async def share_booking_page(merchant: CurrentMerchant, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    url = f"{get_settings().public_storefront_url.rstrip('/')}/{merchant.slug}"
+    return {"url": url, "qr_image": qr_data_uri(url)}
 
 
 def customer_query(merchant_id: UUID, search: str, today):

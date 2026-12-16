@@ -6,6 +6,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { apiBaseUrl } from "@/lib/api";
+import { PaymentPanel } from "@/components/payment-panel";
 import type {
   Availability,
   AvailabilitySlot,
@@ -119,7 +120,7 @@ export function BookingForm({ slug, service, businessName }: { slug: string; ser
       <section className="rounded-3xl border border-[#b8dbc8] bg-[#f3fbf6] p-6 shadow-sm sm:p-8">
         <CheckCircle2 className="text-[var(--brand)]" size={38} aria-hidden="true" />
         <p className="mt-5 text-sm font-semibold uppercase tracking-[0.16em] text-[var(--brand)]">
-          Booking confirmed!
+          {result.booking_status === "PENDING_PAYMENT" ? "Complete your advance payment" : "Booking confirmed!"}
         </p>
         <h2 className="mt-2 text-3xl font-bold tracking-tight">{result.booking_reference}</h2>
         <dl className="mt-6 grid grid-cols-2 gap-4 text-sm">
@@ -127,10 +128,12 @@ export function BookingForm({ slug, service, businessName }: { slug: string; ser
           <div><dt className="text-[var(--muted)]">Time</dt><dd className="mt-1 font-semibold">{shortTime(result.start_time)}–{shortTime(result.end_time)}</dd></div>
         </dl>
         <p className="mt-6 rounded-2xl bg-white p-4 text-sm leading-6 text-[var(--muted)]">
-          Booking confirmed. {whatsappConsent
+          {result.booking_status === "PENDING_PAYMENT" ? "Your space is temporarily held; the booking is not confirmed yet." : result.advance_status === "CLAIMED" ? "Booking confirmed. Your payment claim still needs owner verification." : "Booking confirmed."} {whatsappConsent && result.booking_status === "CONFIRMED"
             ? "If WhatsApp updates are available, we will send this booking's details there."
             : "Use the link below to view or manage your booking."}
         </p>
+        {result.payment && result.hold_expires_at && <PaymentPanel payment={result.payment} expiresAt={result.hold_expires_at} serverNow={result.server_now} token={result.management_token}
+          onClaimed={() => setResult({ ...result, booking_status: "CONFIRMED", advance_status: "CLAIMED", payment: null, hold_expires_at: null })} />}
         {result.management_token && <Link className="mt-5 inline-block rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white"
           href={`/manage/${encodeURIComponent(result.management_token)}`}>
           View or manage this booking

@@ -16,6 +16,7 @@ from pydantic import (
 from app.core.phone import InvalidPhoneNumber, normalize_phone_number
 from app.models.enums import BookingMode, BusinessType, CustomFieldType
 from app.schemas.billing import BillingSummary
+from app.services.upi import validate_upi_id
 
 
 class ApiModel(BaseModel):
@@ -86,6 +87,8 @@ class MerchantOut(ApiModel):
     timezone: str
     is_active: bool
     change_cutoff_hours: int | None = None
+    upi_id: str | None = None
+    upi_payee_name: str | None = None
     created_at: datetime
     updated_at: datetime
     billing: BillingSummary | None = None
@@ -104,6 +107,10 @@ class MerchantUpdate(ApiModel):
     address: str | None = None
     timezone: str | None = None
     change_cutoff_hours: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    upi_id: str | None = None
+    upi_payee_name: str | None = Field(default=None, min_length=2, max_length=120)
+
+    _validate_upi = field_validator("upi_id")(validate_upi_id)
 
     @model_validator(mode="after")
     def require_explicit_policy(self):
@@ -391,3 +398,6 @@ class BookingInitiateResponse(ApiModel):
     amount_to_pay: Decimal
     currency: str = "INR"
     hold_expires_at: datetime | None
+    payment: dict[str, str] | None = None
+    advance_status: str = "PAY_AT_VENUE"
+    server_now: datetime | None = None

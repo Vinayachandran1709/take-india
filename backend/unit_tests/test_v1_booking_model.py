@@ -72,7 +72,10 @@ def test_v1_app_exposes_booking_submission_without_razorpay_routes():
     assert default_app is v1_app
     paths = v1_app.openapi()["paths"]
     assert "post" in paths["/api/v1/bookings/initiate"]
-    assert not any("/payment" in path for path in paths)
+    assert "post" in paths["/api/v1/manage/{token}/payment-claim"]
+    assert "post" in paths["/api/v1/merchants/me/bookings/{booking_id}/payment/received"]
+    assert not any(path.startswith("/api/v1/payments") for path in paths)
+    assert "/api/v1/bookings/{booking_reference}/payment" not in paths
     assert "post" in paths["/api/v1/webhooks/razorpay"]
     assert "get" in paths["/api/v1/storefront/{slug}"]
 
@@ -174,7 +177,7 @@ async def test_public_cap_counts_cancelled_bookings_and_owner_can_override(monke
 
 
 async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
-    from fastapi import Response
+    from fastapi import BackgroundTasks, Response
 
     merchant = SimpleNamespace(id=uuid4())
     service_id = uuid4()
@@ -205,11 +208,16 @@ async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
         assert kwargs["owner_override"] is True
         return booking
 
+    async def enqueue(db, booking, token, tasks, **kwargs):
+        assert seen[-1] == "commit"
+        assert kwargs == {"owner_alert": False}
+
     monkeypatch.setattr(confirmed_bookings, "require_billing_access", allow_access)
     monkeypatch.setattr(confirmed_bookings, "confirm_booking_without_payment", confirm)
+    monkeypatch.setattr(confirmed_bookings, "enqueue_confirmation", enqueue)
     payload = SimpleNamespace(service_id=service_id)
     result = await confirmed_bookings.create_owner_booking(
-        payload, merchant, Database(), lambda: datetime.now(UTC), Response()
+        payload, merchant, Database(), lambda: datetime.now(UTC), Response(), BackgroundTasks()
     )
     assert result.management_token is not None
     assert "services.merchant_id" in seen[0]
@@ -300,7 +308,7 @@ def test_v1_migration_is_additive_and_reversible_without_database_access():
 
     config = Config()
     config.set_main_option("script_location", str(MIGRATION.parents[1]))
-    assert ScriptDirectory.from_config(config).get_heads() == ["f02a8b6d4c11"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["03c7d9e21a60"]
 
     def render(operation):
         output = StringIO()

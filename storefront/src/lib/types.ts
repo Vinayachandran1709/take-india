@@ -63,7 +63,11 @@ export type Availability = {
 export type BookingResult = {
   management_token: string;
   booking_reference: string;
-  booking_status: "CONFIRMED";
+  booking_status: "CONFIRMED" | "PENDING_PAYMENT";
+  advance_status: string;
+  payment: PaymentInstructions | null;
+  hold_expires_at: string | null;
+  server_now: string;
   booking_date: string;
   start_time: string;
   end_time: string;
@@ -90,4 +94,14 @@ export type ManagedBooking = {
   policy_transition?: boolean;
   refund_due?: boolean;
   advance_status?: string;
+  amount_to_pay: string;
+  amount_paid: string;
+  hold_expires_at: string | null;
+  server_now: string;
+  payment: PaymentInstructions | null;
+};
+
+export type PaymentInstructions = {
+  upi_id: string; payee_name: string; amount: string; reference: string;
+  upi_uri: string; qr_image: string;
 };

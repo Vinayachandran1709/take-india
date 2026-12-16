@@ -1,0 +1,30 @@
+import { useState, type FormEvent } from 'react'
+
+import { api, errorMessage } from '../lib/api'
+import type { Merchant } from '../lib/types'
+
+export function UpiSettings({ merchant, onSaved }: { merchant: Merchant; onSaved: (merchant: Merchant) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const values = new FormData(event.currentTarget)
+    setBusy(true); setMessage('')
+    try {
+      const { data } = await api.patch<Merchant>('/merchant/me', {
+        upi_id: String(values.get('upi_id') ?? '').trim() || null,
+        upi_payee_name: String(values.get('upi_payee_name') ?? '').trim() || null,
+      })
+      onSaved(data); setMessage('UPI details saved. Existing holds keep their original payment instructions.')
+    } catch (error) { setMessage(errorMessage(error)) }
+    finally { setBusy(false) }
+  }
+  return <section className="panel mt-7"><h2>Direct UPI advances</h2>
+    <p className="mt-3 text-sm">Customers pay you directly. A payment claim is unverified until you confirm receipt. Refunds are handled offline.</p>
+    <form onSubmit={save} className="mt-4 grid gap-4 sm:grid-cols-2">
+      <label>UPI ID<input name="upi_id" maxLength={255} defaultValue={merchant.upi_id ?? ''} /></label>
+      <label>Payee name<input name="upi_payee_name" minLength={2} maxLength={120} defaultValue={merchant.upi_payee_name ?? ''} /></label>
+      <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save UPI details'}</button>
+    </form>{message && <p role="status" className="mt-3 text-sm">{message}</p>}
+  </section>
+}
