@@ -28,8 +28,11 @@ def migration_url() -> tuple[str, dict[str, object]]:
 
 def run_migrations_offline() -> None:
     # PostgreSQL SQL rendering needs no application settings, .env file, or connection.
+    from app.models import Base
+
     context.configure(
         dialect_name="postgresql",
+        target_metadata=Base.metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )

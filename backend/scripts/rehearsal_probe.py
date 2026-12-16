@@ -19,6 +19,10 @@ META_HASH = "a" * 64
 BASE_REVISION = "a81d7e4c902b"
 NEW_REVISION = "c82a6d91e5f0"
 NEW_TABLES = ("message_log", "whatsapp_webhook_events", "meta_inbound_messages")
+MESSAGE_CONSTRAINTS = {
+    "fk_message_log_booking_tenant", "ck_message_log_ck_message_log_message_log_status",
+    "ck_message_log_ck_message_log_message_log_attempts", "uq_message_log_provider_message_id",
+}
 
 
 def require(condition: bool) -> None:
@@ -133,10 +137,7 @@ async def inspect(connection: asyncpg.Connection, phase: str, database: str) -> 
             "WHERE conrelid = 'public.message_log'::regclass"
         )
     }
-    require({
-        "fk_message_log_booking_tenant", "ck_message_log_message_log_status",
-        "ck_message_log_message_log_attempts", "uq_message_log_provider_message_id",
-    } <= constraints.keys())
+    require(MESSAGE_CONSTRAINTS <= constraints.keys())
     foreign_key = re.sub(r"\s+", "", constraints["fk_message_log_booking_tenant"].lower())
     require("foreignkey(booking_id,merchant_id)references" in foreign_key)
     require("bookings(id,merchant_id)" in foreign_key)

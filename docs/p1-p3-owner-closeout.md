@@ -5,7 +5,7 @@ Provider evidence checked 15 December 2026; local follow-up 16 December 2026
 `C:\Github folder\take-india-v1-integration`, branch `v1-integration`.
 Canonical records remain in `C:\Github_folder\take-india\docs\MVP_PROGRESS.md`
 and `LIVE_AUDIT_STATE.md`; those worktrees are different. No account setting,
-migration, deployment, push, real message or financial action was performed.
+migration, deployment, push, real message or financial action was performed by the agent.
 
 Local fix commits: `b812338` (WhatsApp receipt order/controlled dispatch and
 notification regressions), `b247256` (billing plan reuse, safe diagnostic and
@@ -16,8 +16,8 @@ lifecycle regressions). The handoff/owner-only helper is committed separately.
 | Gate | Evidence / remaining action |
 | --- | --- |
 | Local code | Existing integration retained; receipt ordering and reused billing-plan response checks fixed; plan diagnostic now fails its exit code safely. |
-| Checks | Ruff; 141 database-free backend tests including the Windows process regression; dashboard lint/type/build and storefront lint/build previously passed and are unchanged. |
-| Owner SQL/rehearsal | SQL statically reviewed; owner acceptance and successful rehearsal remain unconfirmed. Owner now reports prerequisites/preflight PASS, then baseline failure. The reproduced native working-directory defect is fixed; full rehearsal must be rerun by owner. |
+| Checks | Ruff; 142 database-free backend tests including Windows runner and constraint-rendering regressions; dashboard lint/type/build and storefront lint/build previously passed and are unchanged. |
+| Owner SQL/rehearsal | Owner reports prerequisites/preflight/baseline/seed PASS, then WhatsApp upgrade exit 1. Cause not yet exposed; safe fixed-label diagnostics added. Separate probe/preview naming discrepancy corrected without editing revisions. Full rehearsal and acceptance of corrected preview remain pending. |
 | Pushed branch | Not pushed; prior no-push restriction still applies. Upstream currently points at Railway's branch. |
 | Deployed commit | Railway staging still `codex/railway-migration@ad3be89`, `/backend`; no staged changes. |
 | Applied schema | Exact Neon staging branch has one row `a81d7e4c902b`; new WhatsApp objects absent. Railway-to-Neon private mapping still needs owner confirmation. |
@@ -35,9 +35,12 @@ P4-P13 product scope.
 
 ## Validation and source findings
 
-- One head: `c82a6d91e5f0`, parent `a81d7e4c902b`. Existing migration files and
-  [SQL preview](migrations/c82a6d91e5f0_whatsapp_preview.sql) were unchanged.
-  Preview SHA-256: `2A33DA09DB49D171B276F79977757B0DD1AD012B3C70ADC2EC4EE5B0DA75C74E`.
+- One head: `c82a6d91e5f0`, parent `a81d7e4c902b`. Existing revision files
+  unchanged. The [SQL preview](migrations/c82a6d91e5f0_whatsapp_preview.sql) now
+  uses the same metadata naming convention as online execution. Constraint
+  labels corrected; columns, checks, FK semantics and migration chain unchanged.
+  Preview SHA-256: `C3D4F3BBAA036032923D3DDF0EE725D247DA624FC53B67D490EF68472B7CD9B4`.
+  Owner must review this corrected preview before accepting it.
 - `uq_booking_id_merchant` exists in the preceding migration and on the scoped
   staging branch; it supports the new tenant-composite message-log foreign key.
   Consent is nullable/no default; existing bookings are not opted in. The
@@ -81,6 +84,21 @@ working directory. The regression failed before the fix and passes afterwards;
 the same runner now resolves the single head in offline metadata mode. No actual
 migration was run by the agent and no baseline/WhatsApp migration was changed.
 The owner's full rehearsal remains unverified until the rerun passes.
+
+Later 16 December owner output confirms baseline and seed now PASS, followed by
+WhatsApp upgrade exit 1. That error's cause remains unknown because raw stderr
+was withheld. The helper now prints only an allowlisted `category=...` label;
+it never exposes error text, SQL or local credentials. Rerun and share just the
+REHEARSAL lines, including that category if it fails. Do not guess, stamp,
+repair, or apply anything to staging on this evidence.
+
+An independent SQL-rendering regression also found that online metadata applies
+the naming convention to explicitly named CHECK constraints, while the old
+offline preview and probe expected different names. The probe now checks the
+actual rendered names without dropping any constraint assertions. Offline
+rendering uses the same metadata; the corrected preview matches it. This would
+have blocked a later verification phase but is **not established as the cause**
+of the current upgrade failure. Revision contents were not edited.
 
 Open Docker Desktop and wait for its Linux engine. In **Windows CMD**, run:
 
