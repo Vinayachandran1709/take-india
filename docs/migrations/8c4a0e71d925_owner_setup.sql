@@ -57,4 +57,3 @@ CREATE INDEX ix_password_resets_merchant_id ON password_resets (merchant_id);
 UPDATE alembic_version SET version_num='8c4a0e71d925' WHERE alembic_version.version_num = 'd6f8a2c071bb';
 
 COMMIT;
-

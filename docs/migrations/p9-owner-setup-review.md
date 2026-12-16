@@ -1,6 +1,6 @@
 # Owner sessions and onboarding — local review, 16 December 2026
 
-Unapplied revision `8c4a0e71d925`, parent `d6f8a2c071bb`. One head. Upgrade preview: `8c4a0e71d925_owner_setup.sql`; SHA-256 `9A2C49AADA8BFAF41B6C79BF8893A1CB228ED49EDD8B9522E4E09EFAC8CDD73B`.
+Unapplied revision `8c4a0e71d925`, parent `d6f8a2c071bb`. One head. Upgrade preview: `8c4a0e71d925_owner_setup.sql`; SHA-256 `D48CB08B26DDDB71CD0539B7855BCB01A3DF1DA2BD20FA3A3A9CC805603E9272` (normalized final newline).
 
 Existing merchants are marked complete before the new-account default becomes profile. Existing business enums, slugs, links and trials are retained. Six presentation types map to existing core enums, with no guessed backfill. The first-service pointer has a tenant composite foreign key. Sessions and reset records store hashes only; no raw refresh/reset value is persisted. The downgrade refuses session/reset/setup/security history rather than silently restoring credentials or erasing progress. Preview generation was offline with environment-file loading disabled; no database was contacted and no migration was applied. The new revision still requires owner review, isolated rehearsal and application.
 

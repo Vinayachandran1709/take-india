@@ -45,4 +45,3 @@ ALTER TABLE merchants DROP COLUMN auth_version;
 UPDATE alembic_version SET version_num='d6f8a2c071bb' WHERE alembic_version.version_num = '8c4a0e71d925';
 
 COMMIT;
-
