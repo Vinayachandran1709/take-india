@@ -14,6 +14,8 @@ to remove booking instruction/payment-review history. No migration was applied.
 
 Positive advances reserve an unpaid hold for thirty minutes. Lazy expiry removes
 it from availability; an expired hold cannot be claimed or restored by receipt.
+The owner accepted late receipt on 16 December: it remains EXPIRED/CANCELLED,
+is flagged for offline refund review and sends no automatic confirmation.
 An unexpired claim confirms once as CLAIMED, never as bank-verified receipt.
 Authenticated owners attest receipt (including cash), or cancel as Not received
 without creating a refund obligation. Cancellation of CLAIMED/RECEIVED bookings
@@ -37,6 +39,6 @@ was checked 16 December. This is the only new application dependency in P5.
 Required remaining evidence: owner review and isolated owner-run rehearsal of
 new P4/P5 SQL; explicit disposable DB authorization for race/E2E tests; GPay,
 PhonePe and Paytm on real phones, including prefill rejection/copy fallback;
-later authorized provider delivery. Late unclaimed receipt after expiry awaits
-owner policy confirmation and never automatically restores a booking. A code
+later authorized provider delivery. Late unclaimed receipt never automatically
+restores a booking; new bookings must pass normal availability checks. A code
 check or QR image is not proof of an actual payment or provider delivery.

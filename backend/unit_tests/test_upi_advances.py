@@ -232,18 +232,71 @@ async def test_cash_receipt_records_full_price_without_a_provider():
     assert db.commits == 1
 
 
-async def test_late_unclaimed_receipt_does_not_restore_expired_capacity():
+@pytest.mark.parametrize("closed_status", [
+    BookingStatus.PENDING_PAYMENT, BookingStatus.EXPIRED, BookingStatus.CANCELLED,
+])
+async def test_late_unclaimed_receipt_is_once_keeps_capacity_closed_and_flags_refund(
+    closed_status, monkeypatch,
+):
+    db = OwnerDatabase()
+    db.booking.advance_status = "AWAITING"
+    db.booking.booking_status = closed_status
+    db.booking.hold_expires_at = NOW - timedelta(seconds=1)
+    db.booking.amount_to_pay = Decimal("25")
+
+    async def forbidden(*args, **kwargs):
+        pytest.fail("Late receipt must not enqueue a confirmation")
+
+    monkeypatch.setattr("app.api.v1.operations.enqueue_confirmation", forbidden)
+    async with client_for(db) as client:
+        url = f"/api/v1/merchants/me/bookings/{db.booking.id}/payment/received"
+        for _ in range(2):
+            response = await client.post(url, json={"received": True})
+            assert response.status_code == 200
+    assert db.booking.booking_status == (
+        BookingStatus.CANCELLED if closed_status == BookingStatus.CANCELLED
+        else BookingStatus.EXPIRED
+    )
+    assert db.booking.advance_status == "RECEIVED"
+    assert db.booking.refund_due is True
+    assert db.commits == 1
+    assert not db.added
+    assert "FOR UPDATE" in str(db.queries[0])
+
+
+@pytest.mark.parametrize("expiry_first", [False, True])
+async def test_receipt_expiry_serialized_orders_never_reopen_an_expired_hold(
+    expiry_first, monkeypatch,
+):
+    # Deterministic two-order simulation; actual PostgreSQL race remains a gated E2E case.
+    from unit_tests.test_owner_operations import NOW as OWNER_NOW
+
     db = OwnerDatabase()
     db.booking.advance_status = "AWAITING"
     db.booking.booking_status = BookingStatus.PENDING_PAYMENT
-    db.booking.hold_expires_at = NOW - timedelta(seconds=1)
+    db.booking.amount_to_pay = Decimal("25")
+    db.booking.hold_expires_at = OWNER_NOW + timedelta(seconds=-1 if expiry_first else 1)
+    db.booking.whatsapp_consent_at = None
+    db.customer.total_bookings_count = 0
+    calls = []
+
+    async def enqueue(*args, **kwargs):
+        assert db.commits == 1
+        calls.append(1)
+
+    monkeypatch.setattr("app.api.v1.operations.enqueue_confirmation", enqueue)
     async with client_for(db) as client:
         response = await client.post(
             f"/api/v1/merchants/me/bookings/{db.booking.id}/payment/received",
             json={"received": True},
         )
-    assert response.status_code == 409
-    assert db.commits == 0
+    assert response.status_code == 200
+    assert db.booking.booking_status == (
+        BookingStatus.EXPIRED if expiry_first else BookingStatus.CONFIRMED
+    )
+    assert db.booking.refund_due is expiry_first
+    assert db.customer.total_bookings_count == (0 if expiry_first else 1)
+    assert len(calls) == (0 if expiry_first else 1)
 
 
 @pytest.mark.parametrize("advance,outcome,code", [

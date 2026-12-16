@@ -260,11 +260,20 @@ async def record_received(
                     and booking.advance_status in {"CLAIMED", "PAY_AT_VENUE"})
     is_cancelled_claim = (booking.booking_status == BookingStatus.CANCELLED
                           and booking.advance_status == "CLAIMED" and booking.refund_due)
-    if not (is_active_hold or is_confirmed or is_cancelled_claim):
+    is_late_receipt = (
+        effective_booking_status(booking, now) in {BookingStatus.EXPIRED, BookingStatus.CANCELLED}
+        and booking.advance_status == "AWAITING"
+    )
+    if not (is_active_hold or is_confirmed or is_cancelled_claim or is_late_receipt):
         raise AppError(
             "INVALID_STATE", "This payment cannot be recorded here. Contact the customer.", 409,
         )
     token = None
+    if is_late_receipt:
+        # Same booking-row lock serializes receipt versus expiry/claim. No capacity
+        # restoration, eligibility count, alias, confirmation or owner alert here.
+        booking.booking_status = effective_booking_status(booking, now)
+        booking.refund_due = True
     if is_active_hold:
         customer = await db.scalar(select(Customer).where(
             Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
@@ -324,8 +333,10 @@ async def resolve_refund_review(
     db: DatabaseSession,
 ):
     booking, _ = await owned_booking(db, merchant, booking_id)
-    if not booking.refund_due or booking.booking_status != BookingStatus.CANCELLED:
-        raise AppError("INVALID_STATE", "No cancelled-booking refund review is pending", 409)
+    if not booking.refund_due or booking.booking_status not in {
+        BookingStatus.CANCELLED, BookingStatus.EXPIRED,
+    }:
+        raise AppError("INVALID_STATE", "No closed-booking refund review is pending", 409)
     if payload.outcome == "not_received" and booking.advance_status != "CLAIMED":
         raise AppError("INVALID_STATE", "A recorded receipt requires an offline refund", 409)
     if payload.outcome == "not_received":
