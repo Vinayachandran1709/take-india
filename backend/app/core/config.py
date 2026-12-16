@@ -1,6 +1,6 @@
 import os
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, field_validator
@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     whatsapp_app_secret: SecretStr | None = None
     whatsapp_webhook_verify_token: SecretStr | None = None
     public_storefront_url: str = "https://typein.co"
+    public_dashboard_url: str = "https://app.typein.co"
+    auth_cookie_domain: str | None = None
+    auth_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     whatsapp_booking_confirmation_template: str = "booking_confirmation_v1"
     whatsapp_reschedule_confirmation_template: str = "reschedule_confirmation_v1"
     whatsapp_booking_cancelled_template: str = "booking_cancelled_v1"

@@ -82,3 +82,57 @@ test('exception changes require visible preview and explicit cancellation review
   const state = await (await request.get('http://127.0.0.1:3999/__counts')).json();
   expect(state).toEqual({ confirmations: 1, booking_status: 'CANCELLED' });
 });
+
+test('cookie sign-in survives reload and logout removes access', async ({ page }) => {
+  await page.goto('http://127.0.0.1:3517/login');
+  await page.getByLabel('Email address').fill('owner@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL('http://127.0.0.1:3517/dashboard');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Daily agenda', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('take_india_token'))).toBeNull();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).filter({ visible: true }).click();
+  await expect(page).toHaveURL('http://127.0.0.1:3517/login');
+  await page.goto('http://127.0.0.1:3517/dashboard');
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+});
+
+test('four-screen setup resumes on reload and produces a share link', async ({ page }) => {
+  await page.goto('http://127.0.0.1:3517/signup');
+  await page.getByLabel('Email address').fill('pilot@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /Step 2 of 4/ })).toBeVisible();
+  await page.getByLabel('Business name', { exact: true }).fill('Synthetic Pilot');
+  await page.getByLabel('Owner name', { exact: true }).fill('Synthetic Owner');
+  await page.getByLabel('Business type', { exact: true }).selectOption('BRIDAL_STUDIO');
+  await page.getByLabel('Customer-facing phone').fill('9000000001');
+  await page.getByLabel('City', { exact: true }).fill('Chennai');
+  await page.getByLabel('Booking link name').fill('synthetic-pilot');
+  await page.getByRole('button', { name: 'Save business details' }).click();
+  await expect(page.getByRole('heading', { name: /Step 3 of 4/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /Step 3 of 4/ })).toBeVisible();
+  await page.getByLabel('First service name').fill('Consultation');
+  await page.getByLabel('Price (₹)', { exact: true }).fill('500');
+  await page.getByRole('button', { name: 'Save first service' }).click();
+  await expect(page.getByRole('heading', { name: /Step 4 of 4/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Finish setup' }).click();
+  await expect(page.getByRole('heading', { name: 'Setup saved', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Public booking link')).toHaveValue('http://127.0.0.1:3300/synthetic-pilot');
+  await expect(page.getByRole('link', { name: 'Download QR PNG' })).toHaveAttribute('download', 'booking-page-qr.png');
+});
+
+test('reset form removes the fragment and validates matching passwords', async ({ page }) => {
+  // Runtime-only synthetic reset value; no real account or email is involved.
+  await page.goto(`http://127.0.0.1:3517/reset-password#token=${'x'.repeat(43)}`);
+  await expect(page).toHaveURL('http://127.0.0.1:3517/reset-password');
+  await page.getByLabel('New password', { exact: true }).fill('synthetic-new-password');
+  await page.getByLabel('Confirm new password').fill('synthetic-different-password');
+  await page.getByRole('button', { name: 'Save new password' }).click();
+  await expect(page.getByRole('alert')).toHaveText('The passwords do not match.');
+  await page.getByLabel('Confirm new password').fill('synthetic-new-password');
+  await page.getByRole('button', { name: 'Save new password' }).click();
+  await expect(page.getByRole('status')).toHaveText('Password updated. Sign in again.');
+});

@@ -1,3 +1,4 @@
+from app.models.auth import AuthSession, PasswordReset
 from app.models.base import Base
 from app.models.billing import BillingPayment, BillingWebhookEvent
 from app.models.entities import (
@@ -24,6 +25,8 @@ from app.models.waitlist import WaitlistEntry
 
 __all__ = [
     "Base",
+    "AuthSession",
+    "PasswordReset",
     "BillingPayment",
     "BillingWebhookEvent",
     "BatchSchedule",

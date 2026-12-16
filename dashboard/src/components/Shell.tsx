@@ -2,8 +2,8 @@ import { CalendarRange, CreditCard, LayoutDashboard, LogOut, Settings, Sparkles,
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
-import { api } from '../lib/api'
-import { clearAccessToken } from '../lib/auth'
+import { api, errorMessage } from '../lib/api'
+import { useSession } from '../lib/session'
 import type { BillingSummary, Merchant } from '../lib/types'
 
 const links = [
@@ -17,6 +17,8 @@ const links = [
 ]
 
 export function Shell({ children }: { children: ReactNode }) {
+  const session = useSession()
+  const [signOutError, setSignOutError] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
   const [billing, setBilling] = useState<BillingSummary | null>(null)
@@ -43,7 +45,10 @@ export function Shell({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const signOut = () => { clearAccessToken(); navigate('/login') }
+  const signOut = async () => {
+    try { await session.logout(); navigate('/login') }
+    catch (error) { setSignOutError(errorMessage(error)) }
+  }
   const isBilling = location.pathname.startsWith('/dashboard/billing')
   return (
     <div className="min-h-svh bg-[#f4f7f5] lg:grid lg:grid-cols-[250px_1fr]">
@@ -58,6 +63,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <button onClick={signOut} className="mt-10 hidden w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#c8ded3] hover:bg-white/10 lg:flex"><LogOut size={18} /> Sign out</button>
       </aside>
       <main className="min-w-0 p-5 sm:p-8 lg:p-10">
+        {signOutError && <p role="alert" className="mb-4 text-red-700">Sign out did not finish: {signOutError}</p>}
         {loading && <p role="status" className="text-[#456254]">Checking your account…</p>}
         {!loading && unavailable && !isBilling && <section role="alert" className="rounded-2xl bg-white p-6"><h1 className="text-xl font-bold">Account status unavailable</h1><p className="mt-2">Please try again shortly.</p><NavLink to="/dashboard/billing" className="mt-4 inline-block font-semibold text-[#166b4a] underline">View billing</NavLink></section>}
         {!loading && !unavailable && billing?.effective_status === 'trialing' && billing.days_left <= 10 && <div role="status" className="mb-6 rounded-2xl border border-[#e6cf9b] bg-[#fff8e9] p-4 text-sm text-[#614819]">Your free trial has {billing.days_left} {billing.days_left === 1 ? 'day' : 'days'} left. <NavLink className="font-bold underline" to="/dashboard/billing">View billing</NavLink></div>}

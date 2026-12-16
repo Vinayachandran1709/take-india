@@ -8,6 +8,7 @@ from app.api.dependencies import (
     require_billing_access,
 )
 from app.core.exceptions import AppError
+from app.core.verticals import VERTICAL_TYPES
 from app.models import Merchant, Service
 from app.schemas.api import MerchantOut, MerchantUpdate
 from app.schemas.billing import BillingSummary
@@ -29,6 +30,8 @@ async def update_merchant(
 ) -> Merchant:
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(merchant, field, value)
+    if "business_vertical" in payload.model_fields_set:
+        merchant.business_type = VERTICAL_TYPES[payload.business_vertical]
     if bool(merchant.upi_id) != bool(merchant.upi_payee_name):
         raise AppError("VALIDATION_ERROR", "Set both the UPI ID and payee name, or clear both", 400)
     if "change_cutoff_hours" in payload.model_fields_set:

@@ -1,17 +1,8 @@
-const TOKEN_KEY = 'take_india_access_token'
-
-export function getAccessToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
-}
-
-export function setAccessToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token)
-}
-
-export function clearAccessToken(): void {
-  localStorage.removeItem(TOKEN_KEY)
-}
-
-export function isAuthenticated(): boolean {
-  return Boolean(getAccessToken())
+// Credentials live in HttpOnly cookies. Only the CSRF nonce is kept in memory.
+let csrf = ''
+export const getCsrf = () => csrf
+export function setCsrf(value: string) { csrf = value }
+export function clearSessionState() {
+  csrf = ''
+  localStorage.removeItem('take_india_access_token')
 }

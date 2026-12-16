@@ -23,7 +23,8 @@ router = APIRouter(prefix="/storefront", tags=["storefront"])
 
 async def public_merchant(slug: str, db: DatabaseSession) -> Merchant:
     merchant = await db.scalar(
-        select(Merchant).where(Merchant.slug == slug, Merchant.is_active.is_(True))
+        select(Merchant).where(Merchant.slug == slug, Merchant.is_active.is_(True),
+                               Merchant.onboarding_status == "complete")
     )
     if merchant is None:
         raise AppError("NOT_FOUND", "Storefront not found", 404)

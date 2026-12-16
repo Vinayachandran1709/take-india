@@ -10,6 +10,7 @@ const merchant = { id: merchantId, business_name: 'Synthetic Studio', owner_name
   business_type: 'SALON', slug: 'synthetic-studio', phone_number: '+919000000001',
   email: 'owner@example.test', timezone: 'Asia/Kolkata', address: null, logo_url: null,
   cover_image_url: null, is_active: true, accepting_bookings: true, change_cutoff_hours: 24,
+  onboarding_status: 'complete', business_vertical: 'SALON', city: 'Chennai',
   upi_id: 'synthetic@upi', upi_payee_name: 'Synthetic Studio',
   billing: { effective_status: 'trialing', days_left: 25, locked: false } };
 const common = { description: 'Synthetic local browser fixture', category: 'Services',
@@ -21,8 +22,10 @@ const services = [{ ...common, id: serviceId, title: 'Synthetic appointment', bo
 { ...common, id: demoId, title: 'Synthetic demo', booking_mode: 'BATCH', price: '0.00',
   advance_token_amount: '0.00', max_capacity: 5, is_free_demo: true }];
 const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG3sAAAAASUVORK5CYII=';
-let token, status, ownerBooking, exceptions, confirmations;
+let token, status, ownerBooking, exceptions, confirmations, session, csrf;
 function reset() {
+  merchant.onboarding_status = 'complete'; merchant.slug = 'synthetic-studio';
+  session = null; csrf = randomBytes(32).toString('hex');
   token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT';
   exceptions = []; confirmations = 0;
   ownerBooking = { id: bookingId, service_id: serviceId, service_title: services[0].title,
@@ -62,8 +65,27 @@ http.createServer(async (request, response) => {
   if (path === '/health') return reply({ mode: 'mocked-browser-no-db' });
   if (path === '/__reset') { reset(); return reply({ reset: true }); }
   if (path === '/__counts') return reply({ confirmations, booking_status: ownerBooking.booking_status });
-  if (path === '/api/v1/merchant/me' || path === '/api/v1/auth/me') return reply(merchant);
-  if (path === '/api/v1/auth/login' || path === '/api/v1/auth/signup') return reply({ access_token: randomBytes(32).toString('base64url'), merchant });
+  const signedIn = session && request.headers.cookie?.includes(`mock_session=${session}`);
+  if (path === '/api/v1/merchant/me' || path === '/api/v1/auth/me') return signedIn ? reply(merchant) : reply({ error: { message: 'Sign in to continue' } }, 401);
+  if (path === '/api/v1/auth/login' || path === '/api/v1/auth/signup') {
+    session = randomBytes(32).toString('base64url');
+    response.setHeader('Set-Cookie', `mock_session=${session}; HttpOnly; SameSite=Lax; Path=/`);
+    if (path.endsWith('/signup')) merchant.onboarding_status = 'profile';
+    return reply({ access_token: '', csrf_token: csrf, merchant });
+  }
+  if (path === '/api/v1/auth/csrf') return signedIn ? reply({ csrf_token: csrf }) : reply({}, 401);
+  if (path === '/api/v1/auth/refresh') return signedIn ? reply({ csrf_token: csrf, merchant }) : reply({}, 401);
+  if (path === '/api/v1/auth/logout') {
+    session = null; response.setHeader('Set-Cookie', 'mock_session=; Max-Age=0; HttpOnly; SameSite=Lax; Path=/');
+    return reply({ message: 'Signed out' });
+  }
+  if (path === '/api/v1/auth/forgot-password') return reply({ message: 'If that account exists, a reset email will arrive shortly.' });
+  if (path === '/api/v1/auth/reset-password') return reply({ message: 'Password updated. Sign in again.' });
+  if (path === '/api/v1/onboarding') return reply({ merchant, first_service: null });
+  if (path === '/api/v1/onboarding/identity') { Object.assign(merchant, input, { onboarding_status: 'service' }); return reply({ merchant, first_service: null }); }
+  if (path === '/api/v1/onboarding/first-service') { merchant.onboarding_status = 'policy'; return reply({ merchant, first_service: services[0] }); }
+  if (path === '/api/v1/onboarding/finish') { Object.assign(merchant, input, { onboarding_status: 'complete' }); return reply({ merchant, first_service: services[0] }); }
+  if (path === '/api/v1/merchants/me/share') return reply({ url: `http://127.0.0.1:3300/${merchant.slug}`, qr_image: tinyPng });
   if (path === '/api/v1/auth/slug-available') return reply({ available: true });
   if (path === '/api/v1/services') return reply(services);
   if (path === '/api/v1/staff') return reply([]);

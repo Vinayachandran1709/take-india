@@ -67,6 +67,7 @@ async def load_public_service(db: AsyncSession, service_id: uuid.UUID) -> tuple[
                 Service.id == service_id,
                 Service.is_active.is_(True),
                 Merchant.is_active.is_(True),
+                Merchant.onboarding_status == "complete",
             )
             .with_for_update(of=Merchant)
         )

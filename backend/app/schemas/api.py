@@ -14,6 +14,7 @@ from pydantic import (
 )
 
 from app.core.phone import InvalidPhoneNumber, normalize_phone_number
+from app.core.verticals import VERTICAL_TYPES
 from app.models.enums import BookingMode, BusinessType, CustomFieldType
 from app.schemas.billing import BillingSummary
 from app.services.upi import validate_upi_id
@@ -31,16 +32,28 @@ def normalized_phone(value: str) -> str:
 
 
 class SignupRequest(ApiModel):
-    business_name: str = Field(min_length=2, max_length=160)
-    slug: str = Field(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", min_length=2, max_length=120)
-    business_type: BusinessType
-    owner_name: str = Field(min_length=2, max_length=120)
-    phone_number: str
+    business_name: str | None = Field(default=None, min_length=2, max_length=160)
+    slug: str | None = Field(default=None, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                              min_length=3, max_length=30)
+    business_type: BusinessType | None = None
+    owner_name: str | None = Field(default=None, min_length=2, max_length=120)
+    phone_number: str | None = None
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     timezone: str = "Asia/Kolkata"
 
-    _normalize_phone = field_validator("phone_number")(normalized_phone)
+    @field_validator("phone_number")
+    @classmethod
+    def optional_phone(cls, value):
+        return normalized_phone(value) if value is not None else None
+
+    @model_validator(mode="after")
+    def legacy_profile_complete(self):
+        fields = (self.business_name, self.slug, self.business_type,
+                  self.owner_name, self.phone_number)
+        if any(value is not None for value in fields) and not all(fields):
+            raise ValueError("Provide the complete business profile, or just email and password")
+        return self
 
     @field_validator("email")
     @classmethod
@@ -73,6 +86,10 @@ class TokenResponse(ApiModel):
 
 
 class MerchantOut(ApiModel):
+    business_vertical: str | None = None
+    city: str | None = None
+    onboarding_status: str = "complete"
+    onboarding_first_service_id: uuid.UUID | None = None
     id: uuid.UUID
     business_name: str
     slug: str
@@ -95,10 +112,27 @@ class MerchantOut(ApiModel):
 
 
 class AuthResponse(TokenResponse):
+    csrf_token: str | None = None
     merchant: MerchantOut
 
 
+class ForgotPasswordRequest(ApiModel):
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value):
+        return str(value).lower()
+
+
+class ResetPasswordRequest(ApiModel):
+    token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+    password: str = Field(min_length=8, max_length=128)
+
+
 class MerchantUpdate(ApiModel):
+    city: str | None = Field(default=None, min_length=2, max_length=120)
+    business_vertical: str | None = None
     business_name: str | None = Field(default=None, min_length=2, max_length=160)
     owner_name: str | None = Field(default=None, min_length=2, max_length=120)
     phone_number: str | None = None
@@ -114,9 +148,20 @@ class MerchantUpdate(ApiModel):
 
     @model_validator(mode="after")
     def require_explicit_policy(self):
+        for name in ("business_name", "owner_name", "phone_number", "timezone",
+                     "business_vertical"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be empty")
         if "change_cutoff_hours" in self.model_fields_set and self.change_cutoff_hours is None:
             raise ValueError("Choose a non-negative cutoff to activate the unified policy")
         return self
+
+    @field_validator("business_vertical")
+    @classmethod
+    def supported_vertical(cls, value):
+        if value is not None and value not in VERTICAL_TYPES:
+            raise ValueError("Choose one of the six supported business types")
+        return value
 
     @field_validator("phone_number")
     @classmethod

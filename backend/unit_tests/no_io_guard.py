@@ -15,10 +15,11 @@ def block_real_connections(monkeypatch):
     import asyncpg
     from sqlalchemy.engine import Engine
 
-    from app.core import booking_limits
+    from app.core import auth_limits, booking_limits
     from app.core.auth_limits import AuthRateLimiter
 
     monkeypatch.setattr(booking_limits, "creation_limiter", AuthRateLimiter())
+    monkeypatch.setattr(auth_limits, "limiter", AuthRateLimiter())
 
     original = socket.socket.connect
 

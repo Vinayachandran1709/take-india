@@ -1,4 +1,8 @@
 export type Merchant = {
+  onboarding_status: 'profile' | 'service' | 'policy' | 'complete'
+  onboarding_first_service_id: string | null
+  business_vertical: string | null
+  city: string | null
   id: string
   business_name: string
   slug: string

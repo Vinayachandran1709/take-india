@@ -11,12 +11,14 @@ from app.api.dependencies import require_billing_access
 from app.api.v1 import (
     agenda,
     auth,
+    auth_sessions,
     billing,
     billing_webhooks,
     confirmed_bookings,
     manage,
     merchants,
     meta_webhooks,
+    onboarding,
     operations,
     schedule_exceptions,
     schedules,
@@ -38,11 +40,13 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
 )
 install_exception_handlers(app)
 for router in (
     auth.router,
+    auth_sessions.router,
+    onboarding.router,
     agenda.router,
     operations.router,
     schedule_exceptions.router,

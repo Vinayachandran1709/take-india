@@ -1,0 +1,48 @@
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+
+from app.schemas.api import (
+    ApiModel,
+    BatchScheduleCreate,
+    OperatingHoursPut,
+    ServiceValues,
+    normalized_phone,
+)
+
+Vertical = Literal["SALON", "BRIDAL_STUDIO", "NAIL_STUDIO", "YOGA_DANCE", "BEAUTY_CLINIC",
+                   "HEALTH_WELLNESS"]
+
+
+class BusinessIdentity(ApiModel):
+    business_name: str = Field(min_length=2, max_length=160)
+    owner_name: str = Field(min_length=2, max_length=120)
+    business_vertical: Vertical
+    phone_number: str
+    city: str = Field(min_length=2, max_length=120)
+    slug: str = Field(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", min_length=3, max_length=30)
+    _normalize_phone = field_validator("phone_number")(normalized_phone)
+
+
+class FirstService(ApiModel):
+    service: ServiceValues
+    classes: list[BatchScheduleCreate] = Field(default_factory=list, max_length=7)
+    teacher_name: str | None = Field(default=None, min_length=2, max_length=120)
+    hours: OperatingHoursPut | None = None
+
+    @model_validator(mode="after")
+    def validate_classes(self):
+        if self.service.booking_mode == "BATCH" and not self.classes:
+            raise ValueError("Choose at least one class session")
+        if self.service.booking_mode != "BATCH" and (self.classes or self.teacher_name):
+            raise ValueError("Class sessions and teacher are for class services")
+        if self.service.booking_mode == "CUSTOM_ORDER":
+            raise ValueError("Pilot setup supports appointments and classes")
+        identity = [(item.day_of_week, item.start_time) for item in self.classes]
+        if len(set(identity)) != len(identity):
+            raise ValueError("Class sessions cannot be duplicated")
+        return self
+
+
+class FinishPolicy(ApiModel):
+    change_cutoff_hours: int = Field(ge=0, le=2_147_483_647)

@@ -1,32 +1,67 @@
-import axios from 'axios'
+import axios, { type InternalAxiosRequestConfig } from 'axios'
 
-import { clearAccessToken, getAccessToken } from './auth'
+import { clearSessionState, getCsrf, setCsrf } from './auth'
 
 export type ApiError = { detail?: string; error?: { code?: string; message?: string; details?: unknown } }
 
-export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1',
-})
+type RetryConfig = InternalAxiosRequestConfig & { sessionRetried?: boolean; csrfRetried?: boolean }
+const options = { baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1', withCredentials: true }
+export const api = axios.create(options)
+const sessionApi = axios.create(options)
+const publicAuth = new Set(['/auth/login', '/auth/signup', '/auth/forgot-password', '/auth/reset-password'])
+let refreshing: Promise<void> | null = null
 
-api.interceptors.request.use((config) => {
-  const token = getAccessToken()
-  if (token) config.headers.Authorization = `Bearer ${token}`
+async function loadCsrf() {
+  const { data } = await sessionApi.get<{ csrf_token: string }>('/auth/csrf')
+  setCsrf(data.csrf_token)
+  return data.csrf_token
+}
+
+async function refreshSession() {
+  if (!refreshing) refreshing = (async () => {
+    const nonce = await loadCsrf()
+    const { data } = await sessionApi.post<{ csrf_token: string }>('/auth/refresh', {}, { headers: { 'X-CSRF-Token': nonce } })
+    setCsrf(data.csrf_token)
+  })().finally(() => { refreshing = null })
+  return refreshing
+}
+
+api.interceptors.request.use(async config => {
+  if (!['get', 'head', 'options'].includes(config.method ?? 'get') && !publicAuth.has(config.url ?? '')) {
+    config.headers['X-CSRF-Token'] = getCsrf() || await loadCsrf()
+  }
   return config
 })
 
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) clearAccessToken()
-    if (error.response?.data?.error?.code === 'subscription_required') {
+api.interceptors.response.use(response => response, async error => {
+    const config = error.config as RetryConfig | undefined
+    const code = error.response?.data?.error?.code
+    if (config && code === 'CSRF_REJECTED' && !config.csrfRetried) {
+      config.csrfRetried = true
+      config.headers['X-CSRF-Token'] = await loadCsrf()
+      return api.request(config)
+    }
+    if (config && error.response?.status === 401 && !config.sessionRetried && !publicAuth.has(config.url ?? '') && config.url !== '/auth/logout') {
+      config.sessionRetried = true
+      try { await refreshSession(); return api.request(config) }
+      catch (failure) {
+        if (axios.isAxiosError(failure) && failure.response?.status === 401) {
+          clearSessionState(); window.dispatchEvent(new Event('typein:session-ended'))
+        }
+        return Promise.reject(failure)
+      }
+    }
+    if (error.response?.status === 401 && !publicAuth.has(config?.url ?? '')) {
+      clearSessionState(); window.dispatchEvent(new Event('typein:session-ended'))
+    }
+    if (code === 'subscription_required') {
       window.dispatchEvent(new Event('typein:subscription-required'))
       if (!window.location.pathname.startsWith('/dashboard/billing')) {
-        window.location.assign('/dashboard')
+        window.location.assign('/dashboard/billing')
       }
     }
     return Promise.reject(error)
-  },
-)
+})
 
 export function errorMessage(error: unknown): string {
   if (axios.isAxiosError<ApiError>(error)) {

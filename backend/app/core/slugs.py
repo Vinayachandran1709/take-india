@@ -6,6 +6,8 @@ RESERVED_SLUGS = frozenset(
         "contact", "dashboard", "help", "login", "manage", "payments",
         "privacy", "pricing", "signup", "staff", "support", "terms",
         "typein", "webhook", "webhooks", "www",
+        "refund-policy", "shipping-policy", "about", "onboarding", "forgot-password",
+        "reset-password",
     }
 )
 

@@ -45,6 +45,15 @@ class Merchant(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("slug", name="uq_merchants_slug"),
         UniqueConstraint("email", name="uq_merchants_email"),
+        ForeignKeyConstraint(["onboarding_first_service_id", "id"],
+            ["services.id", "services.merchant_id"], name="fk_merchant_onboarding_service_tenant",
+            use_alter=True, ondelete="RESTRICT"),
+        CheckConstraint("onboarding_status IN ('profile','service','policy','complete')",
+                        name="merchant_onboarding_status"),
+        CheckConstraint("auth_version >= 0", name="merchant_auth_version"),
+        CheckConstraint("business_vertical IS NULL OR business_vertical IN ('SALON',"
+            "'BRIDAL_STUDIO','NAIL_STUDIO','YOGA_DANCE','BEAUTY_CLINIC','HEALTH_WELLNESS')",
+            name="merchant_business_vertical"),
         CheckConstraint("change_cutoff_hours IS NULL OR change_cutoff_hours >= 0",
                         name="merchant_change_cutoff_nonnegative"),
         CheckConstraint(
@@ -55,6 +64,14 @@ class Merchant(TimestampMixin, Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     business_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    business_vertical: Mapped[str | None] = mapped_column(String(24))
+    city: Mapped[str | None] = mapped_column(String(120))
+    auth_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0,
+                                            server_default=text("0"))
+    onboarding_status: Mapped[str] = mapped_column(String(16), nullable=False, default="profile",
+                                                 server_default=text("'profile'"))
+    onboarding_first_service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    onboarding_service_hash: Mapped[str | None] = mapped_column(String(64))
     slug: Mapped[str] = mapped_column(String(120), nullable=False)
     business_type: Mapped[BusinessType] = mapped_column(
         enum_type(BusinessType, "business_type"), nullable=False
@@ -93,7 +110,8 @@ class Merchant(TimestampMixin, Base):
     subscription_authenticated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     billing_delinquent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    services: Mapped[list["Service"]] = relationship(back_populates="merchant")
+    services: Mapped[list["Service"]] = relationship(back_populates="merchant",
+                                                     foreign_keys="Service.merchant_id")
     staff_members: Mapped[list["StaffMember"]] = relationship(back_populates="merchant")
 
 
@@ -175,7 +193,8 @@ class Service(TimestampMixin, Base):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
-    merchant: Mapped[Merchant] = relationship(back_populates="services")
+    merchant: Mapped[Merchant] = relationship(back_populates="services",
+                                             foreign_keys=[merchant_id])
     custom_fields: Mapped[list["ServiceCustomField"]] = relationship(
         back_populates="service", cascade="all, delete-orphan"
     )
