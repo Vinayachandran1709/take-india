@@ -17,7 +17,7 @@ lifecycle regressions). The handoff/owner-only helper is committed separately.
 | --- | --- |
 | Local code | Existing integration retained; receipt ordering and reused billing-plan response checks fixed; plan diagnostic now fails its exit code safely. |
 | Checks | Ruff; 142 database-free backend tests including Windows runner and constraint-rendering regressions; dashboard lint/type/build and storefront lint/build previously passed and are unchanged. |
-| Owner SQL/rehearsal | Owner reports prerequisites/preflight/baseline/seed PASS, then WhatsApp upgrade exit 1. Cause not yet exposed; safe fixed-label diagnostics added. Separate probe/preview naming discrepancy corrected without editing revisions. Full rehearsal and acceptance of corrected preview remain pending. |
+| Owner SQL/rehearsal | Owner's latest 16 December run passes prerequisites, preflight, baseline, seed, upgrade, downgrade, re-upgrade and temporary-container cleanup. Rehearsal gate satisfied; acceptance of corrected SQL preview remains pending. |
 | Pushed branch | Not pushed; prior no-push restriction still applies. Upstream currently points at Railway's branch. |
 | Deployed commit | Railway staging still `codex/railway-migration@ad3be89`, `/backend`; no staged changes. |
 | Applied schema | Exact Neon staging branch has one row `a81d7e4c902b`; new WhatsApp objects absent. Railway-to-Neon private mapping still needs owner confirmation. |
@@ -74,7 +74,18 @@ P4-P13 product scope.
 
 ## Owner checklist, in order
 
-### 1. Accept the SQL and run the rehearsal
+### 1. Rehearsal passed; accept the corrected SQL
+
+**Latest 16 December result:** owner supplied all phase PASS lines plus
+`REHEARSAL complete; temporary container removed`. The disposable rehearsal
+is successful. No rerun is required for the unchanged reviewed code. This is
+owner-run local evidence; no staging revision/deployment change is implied.
+The previous failed attempt's exact cause was not recovered; do not infer one
+from the later success. The older failure notes below are historical.
+
+Next: owner reviews and explicitly accepts the corrected SQL preview linked
+above. Then verify automatic deployment triggers and obtain exact-branch push
+approval. Rehearsal output alone does not grant SQL acceptance or push permission.
 
 16 December follow-up: the owner ran the helper and reported prerequisites and
 fresh-container preflight PASS, then baseline migration exit `-1`. A nonconnecting
@@ -83,7 +94,8 @@ Alembic could not find its configuration. The runner now explicitly sets its
 working directory. The regression failed before the fix and passes afterwards;
 the same runner now resolves the single head in offline metadata mode. No actual
 migration was run by the agent and no baseline/WhatsApp migration was changed.
-The owner's full rehearsal remains unverified until the rerun passes.
+At that historical point the full rehearsal was unverified; the latest result
+above supersedes that blocker.
 
 Later 16 December owner output confirms baseline and seed now PASS, followed by
 WhatsApp upgrade exit 1. That error's cause remains unknown because raw stderr
@@ -100,7 +112,9 @@ rendering uses the same metadata; the corrected preview matches it. This would
 have blocked a later verification phase but is **not established as the cause**
 of the current upgrade failure. Revision contents were not edited.
 
-Open Docker Desktop and wait for its Linux engine. In **Windows CMD**, run:
+The following commands are retained for reference; they have now passed in the
+owner's environment and need not be repeated for the unchanged code.
+In **Windows CMD**:
 
 ```bat
 cd /d "C:\Github folder\take-india-v1-integration"
@@ -332,6 +346,6 @@ and is not authorized by this close-out task. P3 cannot become COMPLETE yet.
   [raw signatures/idempotency/order](https://razorpay.com/docs/webhooks/validate-test/),
   [Test Mode controls](https://razorpay.com/docs/payments/subscriptions/test/).
 
-Next bounded action: owner reruns the corrected helper, returns successful rehearsal output
-and accepts the reviewed SQL. Push approval remains separate until deployment
+Next bounded action: owner accepts the corrected SQL preview. Rehearsal has
+passed. Push approval remains separate until deployment
 triggers are confirmed. No additional product planning or later-phase work is needed.
