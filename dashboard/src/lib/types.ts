@@ -84,6 +84,35 @@ export type AgendaResponse = {
   bookings: AgendaBooking[]
 }
 
+export type OwnerBooking = {
+  id: string
+  booking_reference: string
+  service_id: string
+  service_title: string
+  customer_name: string
+  customer_phone: string
+  booking_date: string
+  start_time: string
+  end_time: string
+  booking_status: string
+  payment_status: string
+  total_amount: string
+  amount_paid: string
+  payment_review_required: boolean
+}
+
+export type OwnerBookingPage = {
+  items: OwnerBooking[]; total: number; offset: number; limit: number; timezone: string
+}
+
+export type CustomerPage = {
+  items: { id: string; full_name: string; phone_number: string; booking_count: number;
+    last_visit_date: string | null }[]
+  total: number
+  offset: number
+  limit: number
+}
+
 export type OperatingHour = {
   id?: string
   day_of_week: number

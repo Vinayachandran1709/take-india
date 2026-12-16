@@ -1,0 +1,210 @@
+"""Daily owner operations, always scoped to the authenticated merchant."""
+
+import csv
+import io
+from typing import Literal
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Query, Response
+from fastapi.responses import StreamingResponse
+from sqlalchemy import and_, func, or_, select
+
+from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
+from app.core.clock import require_aware_utc
+from app.core.exceptions import AppError
+from app.models import Booking, Customer, Service
+from app.models.enums import BookingStatus
+from app.schemas.operations import (
+    AttendanceRequest,
+    BookingPage,
+    CustomerItem,
+    CustomerPage,
+    OwnerBooking,
+)
+from app.services.availability_service import local_datetime
+
+router = APIRouter(prefix="/merchants/me", tags=["owner operations"])
+
+
+def literal_search(value: str) -> str:
+    return "%" + value.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def owner_booking_query(merchant_id: UUID):
+    return (
+        select(Booking, Service.title, Customer.full_name, Customer.phone_number)
+        .join(Service, and_(
+            Service.id == Booking.service_id, Service.merchant_id == Booking.merchant_id,
+        ))
+        .join(Customer, and_(
+            Customer.id == Booking.customer_id, Customer.merchant_id == Booking.merchant_id,
+        ))
+        .where(Booking.merchant_id == merchant_id)
+    )
+
+
+def owner_booking(row) -> OwnerBooking:
+    booking, title, name, phone = row
+    return OwnerBooking(
+        id=booking.id, booking_reference=booking.booking_reference,
+        service_id=booking.service_id, service_title=title,
+        customer_name=name, customer_phone=phone,
+        booking_date=booking.booking_date, start_time=booking.start_time,
+        end_time=booking.end_time, booking_status=booking.booking_status,
+        payment_status=booking.payment_status, total_amount=booking.total_amount,
+        amount_paid=booking.amount_paid, payment_review_required=booking.payment_review_required,
+    )
+
+
+@router.get("/bookings", response_model=BookingPage)
+async def list_owner_bookings(
+    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock, response: Response,
+    period: Literal["today", "upcoming", "past", "all"] = "today",
+    booking_status: BookingStatus | None = None,
+    search: str = Query(default="", max_length=120),
+    needs_verification: bool = False,
+    offset: int = Query(default=0, ge=0, le=1_000_000),
+    limit: int = Query(default=25, ge=1, le=100),
+) -> BookingPage:
+    response.headers["Cache-Control"] = "no-store"
+    today = require_aware_utc(clock()).astimezone(ZoneInfo(merchant.timezone)).date()
+    query = owner_booking_query(merchant.id)
+    if period == "today":
+        query = query.where(Booking.booking_date == today)
+    elif period == "upcoming":
+        query = query.where(Booking.booking_date > today)
+    elif period == "past":
+        query = query.where(Booking.booking_date < today)
+    if booking_status is not None:
+        query = query.where(Booking.booking_status == booking_status)
+    if needs_verification:
+        query = query.where(Booking.payment_review_required.is_(True))
+    if search.strip():
+        pattern = literal_search(search)
+        query = query.where(or_(*[
+            column.ilike(pattern, escape="\\") for column in (
+                Booking.booking_reference, Service.title, Customer.full_name, Customer.phone_number,
+            )
+        ]))
+    total = int(await db.scalar(select(func.count()).select_from(query.subquery())) or 0)
+    ordering = (Booking.booking_date, Booking.start_time, Booking.id)
+    if period == "past":
+        ordering = tuple(column.desc() for column in ordering)
+    rows = await db.execute(query.order_by(*ordering).offset(offset).limit(limit))
+    return BookingPage(
+        items=[owner_booking(row) for row in rows.all()], total=total,
+        offset=offset, limit=limit, timezone=merchant.timezone,
+    )
+
+
+@router.post("/bookings/{booking_id}/attendance")
+async def mark_attendance(
+    booking_id: UUID, payload: AttendanceRequest,
+    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
+) -> dict[str, str]:
+    booking = await db.scalar(select(Booking).where(
+        Booking.id == booking_id, Booking.merchant_id == merchant.id,
+    ).with_for_update())
+    if booking is None:
+        raise AppError("NOT_FOUND", "Booking not found", 404)
+    target = BookingStatus.COMPLETED if payload.attended else BookingStatus.NO_SHOW
+    if booking.booking_status == target:
+        return {"booking_status": target.value}
+    if booking.booking_status != BookingStatus.CONFIRMED:
+        raise AppError("INVALID_STATE", "Only confirmed bookings can be marked", 409)
+    starts_at = local_datetime(booking.booking_date, booking.start_time, merchant.timezone)
+    if starts_at > require_aware_utc(clock()):
+        raise AppError("INVALID_STATE", "Attendance can be marked after the booking starts", 409)
+    customer = await db.scalar(select(Customer).where(
+        Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
+    ).with_for_update())
+    booking.booking_status = target
+    await db.flush()
+    if customer is not None and payload.attended:
+        customer.last_visit_date = await db.scalar(select(func.max(Booking.booking_date)).where(
+            Booking.customer_id == customer.id, Booking.merchant_id == merchant.id,
+            Booking.booking_status == BookingStatus.COMPLETED,
+        ))
+    await db.commit()
+    return {"booking_status": target.value}
+
+
+def customer_query(merchant_id: UUID, search: str, today):
+    # Reporting is deliberately independent of the rolling abuse cap, which
+    # also counts cancellations. Never use Customer.total_bookings_count here.
+    count = func.count(Booking.id).filter(Booking.booking_status.in_((
+        BookingStatus.CONFIRMED, BookingStatus.COMPLETED, BookingStatus.NO_SHOW,
+    )))
+    last_visit = func.max(Booking.booking_date).filter(and_(
+        Booking.booking_status == BookingStatus.COMPLETED, Booking.booking_date <= today,
+    ))
+    query = select(Customer, count, last_visit).outerjoin(Booking, and_(
+        Booking.customer_id == Customer.id, Booking.merchant_id == Customer.merchant_id,
+    )).where(Customer.merchant_id == merchant_id).group_by(Customer.id)
+    if search.strip():
+        pattern = literal_search(search)
+        query = query.where(or_(
+            Customer.full_name.ilike(pattern, escape="\\"),
+            Customer.phone_number.ilike(pattern, escape="\\"),
+        ))
+    return query
+
+
+@router.get("/customers", response_model=CustomerPage)
+async def list_customers(
+    merchant: CurrentMerchant, db: DatabaseSession, response: Response, clock: CurrentClock,
+    search: str = Query(default="", max_length=120),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
+    limit: int = Query(default=25, ge=1, le=100),
+) -> CustomerPage:
+    response.headers["Cache-Control"] = "no-store"
+    today = require_aware_utc(clock()).astimezone(ZoneInfo(merchant.timezone)).date()
+    query = customer_query(merchant.id, search, today)
+    total = int(await db.scalar(select(func.count()).select_from(query.subquery())) or 0)
+    rows = await db.execute(
+        query.order_by(Customer.full_name, Customer.id).offset(offset).limit(limit)
+    )
+    return CustomerPage(items=[CustomerItem(
+        id=row.id, full_name=row.full_name, phone_number=row.phone_number,
+        booking_count=count, last_visit_date=last_visit,
+    ) for row, count, last_visit in rows.all()], total=total, offset=offset, limit=limit)
+
+
+def csv_cell(value: object) -> str:
+    text = "" if value is None else str(value)
+    if text.lstrip(" \t\r\n\v\f").startswith(("=", "+", "-", "@")):
+        return "'" + text
+    return text
+
+
+@router.get("/customers/export.csv")
+async def export_customers(
+    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
+    search: str = Query(default="", max_length=120),
+) -> StreamingResponse:
+    async def content():
+        buffer = io.StringIO(newline="")
+        writer = csv.writer(buffer, quoting=csv.QUOTE_ALL)
+        writer.writerow([
+            "Name", "Phone", "Confirmed/attended/no-show bookings", "Last attended visit",
+        ])
+        yield buffer.getvalue()
+        today = require_aware_utc(clock()).astimezone(ZoneInfo(merchant.timezone)).date()
+        result = await db.stream(customer_query(merchant.id, search, today).order_by(
+            Customer.full_name, Customer.id,
+        ).execution_options(yield_per=500))
+        try:
+            async for row, count, last_visit in result:
+                buffer.seek(0)
+                buffer.truncate(0)
+                writer.writerow([csv_cell(row.full_name), csv_cell(row.phone_number),
+                                 str(count), csv_cell(last_visit)])
+                yield buffer.getvalue()
+        finally:
+            await result.close()
+
+    return StreamingResponse(content(), media_type="text/csv; charset=utf-8", headers={
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": 'attachment; filename="customers.csv"',
+    })

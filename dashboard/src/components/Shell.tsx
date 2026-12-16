@@ -1,4 +1,4 @@
-import { CalendarRange, CreditCard, LayoutDashboard, LogOut, Settings, Sparkles, Store } from 'lucide-react'
+import { CalendarRange, CreditCard, LayoutDashboard, LogOut, Settings, Sparkles, Store, Users, List } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
@@ -8,6 +8,8 @@ import type { BillingSummary, Merchant } from '../lib/types'
 
 const links = [
   { to: '/dashboard', label: 'Agenda', icon: LayoutDashboard, end: true },
+  { to: '/dashboard/bookings', label: 'Bookings', icon: List },
+  { to: '/dashboard/customers', label: 'Customers', icon: Users },
   { to: '/dashboard/services', label: 'Services', icon: Store },
   { to: '/dashboard/schedules', label: 'Schedules', icon: CalendarRange },
   { to: '/dashboard/settings', label: 'Settings', icon: Settings },

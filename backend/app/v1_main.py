@@ -17,6 +17,7 @@ from app.api.v1 import (
     manage,
     merchants,
     meta_webhooks,
+    operations,
     schedules,
     services,
     staff,
@@ -42,6 +43,7 @@ install_exception_handlers(app)
 for router in (
     auth.router,
     agenda.router,
+    operations.router,
     merchants.router,
     services.router,
     staff.router,
@@ -54,7 +56,9 @@ for router in (
     meta_webhooks.router,
     whatsapp_webhooks.router,
 ):
-    if router in (agenda.router, services.router, staff.router, schedules.router):
+    if router in (
+        agenda.router, operations.router, services.router, staff.router, schedules.router,
+    ):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])
     else:
         app.include_router(router, prefix="/api/v1")

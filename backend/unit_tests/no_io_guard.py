@@ -1,0 +1,31 @@
+"""Unit-mode plugin: refuse real database/network connections in every test."""
+
+import inspect
+import socket
+
+import pytest
+
+
+def forbidden(*args, **kwargs):
+    raise AssertionError("Real database/provider connections are forbidden in database-free mode")
+
+
+@pytest.fixture(autouse=True)
+def block_real_connections(monkeypatch):
+    import asyncpg
+    from sqlalchemy.engine import Engine
+
+    original = socket.socket.connect
+
+    def connect(sock, *args, **kwargs):
+        caller = inspect.currentframe().f_back
+        # Windows asyncio's private wake-up socketpair does not contact a service.
+        if (caller.f_code.co_name == "_fallback_socketpair"
+                and caller.f_code.co_filename == socket.__file__):
+            return original(sock, *args, **kwargs)
+        return forbidden()
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", forbidden)
+    monkeypatch.setattr(asyncpg, "connect", forbidden)
+    monkeypatch.setattr(Engine, "connect", forbidden)
