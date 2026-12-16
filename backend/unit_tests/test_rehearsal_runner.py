@@ -27,9 +27,11 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile(
 if ($parseErrors.Count -gt 0) { throw 'Parse failure' }
 $functions = @($ast.FindAll({param($node)
     $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
-    $node.Name -in @('ConvertTo-NativeArgument', 'Invoke-CapturedNative')
+    $node.Name -in @(
+        'ConvertTo-NativeArgument', 'Get-NativeFailureKind', 'Invoke-CapturedNative'
+    )
 }, $true))
-if ($functions.Count -ne 2) { throw 'Unexpected function selection' }
+if ($functions.Count -ne 3) { throw 'Unexpected function selection' }
 # Load function definitions only. Never evaluate the script's top-level body.
 foreach ($fn in $functions) { Invoke-Expression $fn.Extent.Text }
 Push-Location $Working
@@ -46,6 +48,27 @@ try {
         throw 'Native argument round-trip mismatch'
     }
     if ($result.Output -contains 'synthetic stderr') { throw 'Stderr exposed' }
+    $examples = [ordered]@{
+        'asyncpg.exceptions.InvalidForeignKeyError: synthetic hidden detail' =
+            'foreign_key_prerequisite'
+        'asyncpg.exceptions.DuplicateTableError: synthetic hidden detail' =
+            'table_already_exists'
+        'sqlalchemy.exc.CompileError: synthetic hidden detail' = 'ddl_compilation'
+        'ModuleNotFoundError: synthetic hidden detail' = 'python_dependency'
+        'synthetic unknown error with hidden detail' = 'unclassified'
+    }
+    foreach ($example in $examples.GetEnumerator()) {
+        $diagnostic = Invoke-CapturedNative $Python @(
+            '-I', '-S', '-c', 'import sys; print(sys.argv[1],file=sys.stderr); sys.exit(1)',
+            $example.Key
+        )
+        if ($diagnostic.ExitCode -ne 1 -or $diagnostic.FailureKind -ne $example.Value) {
+            throw 'Safe diagnostic classification mismatch'
+        }
+        if ($diagnostic.Output.Count -ne 0 -or $diagnostic.PSObject.Properties['Stderr']) {
+            throw 'Native error detail exposed'
+        }
+    }
     Write-Output 'NATIVE_RUNNER_CHECK=PASS'
 } finally { Pop-Location }
 ''',

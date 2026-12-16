@@ -14,12 +14,54 @@ $containerName = $null
 $step = 'prerequisites'
 $failed = $false
 $failureExitCode = $null
+$failureKind = $null
 
-function Assert-Exit([int]$Code) {
+function Assert-Exit([int]$Code, [string]$Kind = 'unclassified') {
     if ($Code -ne 0) {
         $script:failureExitCode = $Code
+        $script:failureKind = $Kind
         throw 'Step failed; details withheld'
     }
+}
+
+function Get-NativeFailureKind([string]$Text) {
+    # Emit only a fixed label. Never return an exception, SQL, matched text,
+    # provider payload, local database credential or connection string.
+    $known = [ordered]@{
+        'InvalidForeignKeyError' = 'foreign_key_prerequisite'
+        'DuplicateTableError' = 'table_already_exists'
+        'DuplicateColumnError' = 'column_already_exists'
+        'DuplicateObjectError' = 'schema_object_already_exists'
+        'UndefinedTableError' = 'required_table_missing'
+        'UndefinedColumnError' = 'required_column_missing'
+        'InsufficientPrivilegeError' = 'database_privileges'
+        'CheckViolationError' = 'check_constraint_violation'
+        'UniqueViolationError' = 'unique_constraint_violation'
+        'ForeignKeyViolationError' = 'foreign_key_violation'
+        'PostgresSyntaxError' = 'postgres_sql_syntax'
+        'InvalidTextRepresentationError' = 'postgres_value_type'
+        'NoReferencedTableError' = 'ddl_referenced_table'
+        'NoReferencedColumnError' = 'ddl_referenced_column'
+        'IdentifierError' = 'ddl_identifier'
+        'CompileError' = 'ddl_compilation'
+        'InvalidRequestError' = 'sqlalchemy_request'
+        'ModuleNotFoundError' = 'python_dependency'
+        'ImportError' = 'python_import'
+        'ValidationError' = 'application_configuration'
+        'ConnectionRefusedError' = 'local_connection_refused'
+        'TimeoutError' = 'local_timeout'
+        'TypeError' = 'python_type'
+        'AttributeError' = 'python_attribute'
+        'NameError' = 'python_name'
+        'ValueError' = 'python_value'
+    }
+    foreach ($entry in $known.GetEnumerator()) {
+        if ($Text -match ('\b' + [regex]::Escape($entry.Key) + '\b')) {
+            return $entry.Value
+        }
+    }
+    if ($Text -match 'No .script_location. key found') { return 'alembic_configuration' }
+    return 'unclassified'
 }
 
 function ConvertTo-NativeArgument([AllowEmptyString()][string]$Value) {
@@ -50,10 +92,11 @@ function Invoke-CapturedNative([string]$Executable, [string[]]$NativeArguments) 
         $stderrTask = $process.StandardError.ReadToEndAsync()
         $process.WaitForExit()
         $stdout = $stdoutTask.GetAwaiter().GetResult()
-        [void]$stderrTask.GetAwaiter().GetResult()
+        $stderr = $stderrTask.GetAwaiter().GetResult()
         return [PSCustomObject]@{
             ExitCode = $process.ExitCode
             Output = @($stdout -split '\r?\n' | Where-Object { $_.Length -gt 0 })
+            FailureKind = Get-NativeFailureKind ($stderr + "`n" + $stdout)
         }
     }
     finally {
@@ -64,7 +107,7 @@ function Invoke-CapturedNative([string]$Executable, [string[]]$NativeArguments) 
 function Invoke-Probe([string]$Phase) {
     $expected = 'REHEARSAL {0}: PASS' -f $Phase
     $result = Invoke-CapturedNative $Python @($probe, $Phase)
-    Assert-Exit $result.ExitCode
+    Assert-Exit $result.ExitCode $result.FailureKind
     if ($result.Output -notcontains $expected) { throw 'Probe result missing' }
     Write-Output $expected
 }
@@ -93,12 +136,12 @@ try {
     }
     $step = 'Docker engine availability (start Docker Desktop)'
     $dockerInfo = Invoke-CapturedNative $Docker @('info', '--format', '{{.OSType}}')
-    Assert-Exit $dockerInfo.ExitCode
+    Assert-Exit $dockerInfo.ExitCode $dockerInfo.FailureKind
     $step = 'Docker Linux container mode'
     if ($dockerInfo.Output -notcontains 'linux') { throw 'Linux containers are required' }
     $step = 'postgres:16 image availability (run docker pull postgres:16)'
     $dockerImage = Invoke-CapturedNative $Docker @('image', 'inspect', 'postgres:16', '--format', '{{.Id}}')
-    Assert-Exit $dockerImage.ExitCode
+    Assert-Exit $dockerImage.ExitCode $dockerImage.FailureKind
     Write-Output 'REHEARSAL prerequisites: PASS'
     if ($CheckPrerequisitesOnly) { return }
 
@@ -139,13 +182,13 @@ try {
         '--publish', '127.0.0.1::5432', 'postgres:16'
     )
     $containerId = $containerResult.Output | Select-Object -First 1
-    Assert-Exit $containerResult.ExitCode
+    Assert-Exit $containerResult.ExitCode $containerResult.FailureKind
     if ($containerId -notmatch '^[0-9a-f]{64}$') {
         throw 'Container creation returned an invalid identifier'
     }
 
     $portResult = Invoke-CapturedNative $Docker @('port', $containerId, '5432/tcp')
-    Assert-Exit $portResult.ExitCode
+    Assert-Exit $portResult.ExitCode $portResult.FailureKind
     $portLines = $portResult.Output
     $localBinding = @($portLines | Where-Object { $_ -match '^127\.0\.0\.1:[0-9]+$' })
     if ($localBinding.Count -ne 1) {
@@ -173,7 +216,7 @@ try {
 
         $step = 'apply baseline migrations locally'
         $migrationResult = Invoke-CapturedNative $Python @('-m', 'alembic', '-c', 'alembic.ini', 'upgrade', 'a81d7e4c902b')
-        Assert-Exit $migrationResult.ExitCode
+        Assert-Exit $migrationResult.ExitCode $migrationResult.FailureKind
         Write-Output 'REHEARSAL baseline migration: PASS'
 
         $step = 'seed synthetic rows'
@@ -181,17 +224,17 @@ try {
 
         $step = 'apply WhatsApp revision locally'
         $migrationResult = Invoke-CapturedNative $Python @('-m', 'alembic', '-c', 'alembic.ini', 'upgrade', 'c82a6d91e5f0')
-        Assert-Exit $migrationResult.ExitCode
+        Assert-Exit $migrationResult.ExitCode $migrationResult.FailureKind
         Invoke-Probe 'upgraded'
 
         $step = 'downgrade only WhatsApp revision locally'
         $migrationResult = Invoke-CapturedNative $Python @('-m', 'alembic', '-c', 'alembic.ini', 'downgrade', 'a81d7e4c902b')
-        Assert-Exit $migrationResult.ExitCode
+        Assert-Exit $migrationResult.ExitCode $migrationResult.FailureKind
         Invoke-Probe 'downgraded'
 
         $step = 'reapply WhatsApp revision locally'
         $migrationResult = Invoke-CapturedNative $Python @('-m', 'alembic', '-c', 'alembic.ini', 'upgrade', 'c82a6d91e5f0')
-        Assert-Exit $migrationResult.ExitCode
+        Assert-Exit $migrationResult.ExitCode $migrationResult.FailureKind
         Invoke-Probe 'reupgraded'
     }
     finally {
@@ -201,7 +244,8 @@ try {
 catch {
     $failed = $true
     $exitDetail = if ($null -ne $failureExitCode) { '; exit code ' + $failureExitCode } else { '' }
-    Write-Output ('REHEARSAL FAILED at {0}{1}; details withheld' -f $step, $exitDetail)
+    $kindDetail = if ($failureKind) { '; category=' + $failureKind } else { '' }
+    Write-Output ('REHEARSAL FAILED at {0}{1}{2}; details withheld' -f $step, $exitDetail, $kindDetail)
 }
 finally {
     if ($containerId -and $containerId -match '^[0-9a-f]{64}$') {
