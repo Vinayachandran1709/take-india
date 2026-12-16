@@ -1,0 +1,77 @@
+// Explicit mocked-browser surface. In-memory synthetic data; never imports app/DB/providers.
+import http from 'node:http';
+import { randomBytes } from 'node:crypto';
+
+const merchantId = '00000000-0000-4000-8000-000000000001';
+const serviceId = '00000000-0000-4000-8000-000000000002';
+const demoId = '00000000-0000-4000-8000-000000000003';
+const bookingId = '00000000-0000-4000-8000-000000000004';
+const merchant = { id: merchantId, business_name: 'Synthetic Studio', owner_name: 'Synthetic Owner',
+  business_type: 'SALON', slug: 'synthetic-studio', phone_number: '+919000000001',
+  email: 'owner@example.test', timezone: 'Asia/Kolkata', address: null, logo_url: null,
+  cover_image_url: null, is_active: true, accepting_bookings: true, change_cutoff_hours: 24,
+  upi_id: 'synthetic@upi', upi_payee_name: 'Synthetic Studio',
+  billing: { effective_status: 'trialing', days_left: 25, locked: false } };
+const common = { description: 'Synthetic local browser fixture', category: 'Services',
+  duration_minutes: 60, max_capacity: null, prep_lead_time_hours: null, custom_fields: [],
+  allow_cancellations: true, cancel_cutoff_hours: 24, reschedule_cutoff_hours: 24,
+  is_active: true, staff_member_ids: [] };
+const services = [{ ...common, id: serviceId, title: 'Synthetic appointment', booking_mode: 'APPOINTMENT',
+  price: '100.00', advance_token_amount: '25.00', is_free_demo: false },
+{ ...common, id: demoId, title: 'Synthetic demo', booking_mode: 'BATCH', price: '0.00',
+  advance_token_amount: '0.00', max_capacity: 5, is_free_demo: true }];
+const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG3sAAAAASUVORK5CYII=';
+let token, status, ownerBooking;
+function reset() {
+  token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT';
+  ownerBooking = { id: bookingId, service_id: serviceId, service_title: services[0].title,
+    booking_reference: 'TI-SYNTHETIC-1', customer_name: 'Synthetic Customer', customer_phone: '+919000000002',
+    booking_date: '2030-01-07', start_time: '10:00:00', end_time: '11:00:00',
+    booking_status: 'CONFIRMED', advance_status: 'CLAIMED', is_demo: false,
+    payment_status: 'PENDING', total_amount: '100.00', amount_paid: '0.00',
+    amount_to_pay: '25.00', payment_review_required: true, refund_due: false, payment_txn_ref: null };
+}
+reset();
+function booking() {
+  return { booking_reference: 'TI-SYNTHETIC-1', booking_date: '2030-01-07', start_time: '10:00:00',
+    end_time: '11:00:00', booking_status: status, advance_status: status === 'CONFIRMED' ? 'CLAIMED' : 'AWAITING',
+    payment_status: 'PENDING', management_token: token, service_id: serviceId, merchant_id: merchantId,
+    merchant_slug: merchant.slug, booking_mode: 'APPOINTMENT', service_title: services[0].title,
+    business_name: merchant.business_name, timezone: merchant.timezone, change_cutoff_hours: 24,
+    can_cancel: status === 'CONFIRMED', can_reschedule: status === 'CONFIRMED',
+    amount_to_pay: '25.00', amount_paid: '0.00', server_now: new Date().toISOString(),
+    hold_expires_at: status === 'PENDING_PAYMENT' ? new Date(Date.now() + 30 * 60000).toISOString() : null,
+    payment: status === 'PENDING_PAYMENT' ? { upi_id: merchant.upi_id, payee_name: merchant.upi_payee_name,
+      amount: '25.00', reference: 'TI-SYNTHETIC-1', upi_uri: 'upi://pay?pa=synthetic%40upi&am=25.00&cu=INR', qr_image: tinyPng } : null };
+}
+const origins = new Set(['http://127.0.0.1:3300', 'http://127.0.0.1:3517']);
+http.createServer(async (request, response) => {
+  const origin = request.headers.origin;
+  if (origins.has(origin)) { response.setHeader('Access-Control-Allow-Origin', origin); response.setHeader('Access-Control-Allow-Credentials', 'true'); }
+  response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
+  response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+  response.setHeader('Content-Type', 'application/json');
+  response.setHeader('Cache-Control', 'no-store');
+  if (request.method === 'OPTIONS') { response.writeHead(204).end(); return; }
+  const path = new URL(request.url, 'http://127.0.0.1:3999').pathname;
+  let raw = '';
+  for await (const chunk of request) { raw += chunk; if (raw.length > 65536) { response.writeHead(413).end('{}'); return; } }
+  const input = raw ? JSON.parse(raw) : {};
+  const reply = (data, status = 200) => { response.writeHead(status).end(JSON.stringify(data)); };
+  if (path === '/health') return reply({ mode: 'mocked-browser-no-db' });
+  if (path === '/__reset') { reset(); return reply({ reset: true }); }
+  if (path === '/api/v1/merchant/me' || path === '/api/v1/auth/me') return reply(merchant);
+  if (path === '/api/v1/auth/login' || path === '/api/v1/auth/signup') return reply({ access_token: randomBytes(32).toString('base64url'), merchant });
+  if (path === '/api/v1/auth/slug-available') return reply({ available: true });
+  if (path === '/api/v1/services') return reply(services);
+  if (path.endsWith('/custom-fields')) return reply([]);
+  if (path === '/api/v1/storefront/synthetic-studio') return reply({ merchant, services, categories: ['Services'] });
+  if (path.endsWith('/available-slots')) return reply({ available_slots: [{ start_time: '10:00', end_time: '11:00', available: true, available_staff: [], batch_schedule_id: demoId, remaining_capacity: 5 }] });
+  if (path === '/api/v1/bookings/initiate') return reply(booking(), 201);
+  if (path === '/api/v1/bookings/manual') { ownerBooking.customer_name = input.customer_name; return reply({ booking_reference: 'TI-SYNTHETIC-MANUAL', booking_status: 'PENDING_PAYMENT' }, 201); }
+  if (path === `/api/v1/manage/${token}`) return reply(booking());
+  if (path === `/api/v1/manage/${token}/payment-claim`) { status = 'CONFIRMED'; return reply({ booking_status: status, advance_status: 'CLAIMED' }); }
+  if (path === '/api/v1/merchants/me/bookings') return reply({ items: [ownerBooking], total: 1, offset: 0, limit: 25, timezone: merchant.timezone, merchant_slug: merchant.slug });
+  if (path.endsWith('/payment/received')) { Object.assign(ownerBooking, { advance_status: 'RECEIVED', amount_paid: '25.00', payment_review_required: false }); return reply({ advance_status: 'RECEIVED' }); }
+  return reply({ error: { message: 'Synthetic route not implemented' } }, 404);
+}).listen(3999, '127.0.0.1');

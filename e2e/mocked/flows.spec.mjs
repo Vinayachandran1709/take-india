@@ -1,0 +1,65 @@
+import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page, request }) => {
+  await request.post('http://127.0.0.1:3999/__reset');
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (['http:', 'https:'].includes(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)) return route.abort();
+    return route.continue();
+  });
+});
+
+test('public CTA remains early access, empty video hidden, shipping policy reachable', async ({ page }) => {
+  await page.goto('/');
+  const cta = page.getByRole('link', { name: 'Join early access', exact: true }).first();
+  expect(await cta.evaluate(link => new URL(link.href).pathname + new URL(link.href).hash)).toBe('/#early-access');
+  await expect(page.locator('iframe[title="typein product video"]')).toHaveCount(0);
+  await expect(page.locator('a[href="https://app.typein.co/signup"]')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Shipping', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Shipping policy', exact: true })).toBeVisible();
+  await expect(page.getByText('We do not sell or ship physical goods.', { exact: false })).toBeVisible();
+});
+
+test('advance claim shows unverified receipt and copy fallback remains available', async ({ page }) => {
+  await page.goto('/synthetic-studio');
+  await expect(page.getByText('Free demo class · one per person')).toBeVisible();
+  await page.getByRole('link', { name: /Synthetic appointment/ }).click();
+  await page.getByRole('button', { name: '10:00', exact: true }).click();
+  await page.getByLabel('Full name').fill('Synthetic Customer');
+  await page.getByLabel('Mobile number').fill('9000000002');
+  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Advance ₹25.00', exact: true })).toBeVisible();
+  await expect(page.getByLabel('UPI ID', { exact: true })).toHaveValue('synthetic@upi');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('Synthetic denied clipboard')) } }));
+  await page.getByRole('button', { name: 'Copy UPI ID' }).click();
+  await expect(page.getByRole('status')).toContainText('Select and copy');
+  await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
+  await expect(page.getByText('Your payment claim still needs owner verification.', { exact: false })).toBeVisible();
+});
+
+test('existing direct signup surface is prepared without public CTA activation', async ({ page }) => {
+  await page.goto('http://127.0.0.1:3517/signup');
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+});
+
+test('owner manually adds with consent attestation and verifies claimed receipt', async ({ page }) => {
+  await page.goto('http://127.0.0.1:3517/login');
+  await page.getByLabel('Email address').fill('owner@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL('http://127.0.0.1:3517/dashboard');
+  await page.goto('http://127.0.0.1:3517/dashboard/bookings');
+  await expect(page.getByRole('heading', { name: 'Add a booking', exact: true })).toBeVisible();
+  await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Synthetic appointment' });
+  await page.getByLabel('Date', { exact: true }).fill('2030-01-07');
+  await page.getByLabel('Available time', { exact: true }).selectOption({ label: '10:00–11:00 · 5 seats' });
+  await page.getByLabel('Customer name', { exact: true }).fill('Synthetic Manual');
+  await page.getByLabel('Customer phone', { exact: true }).fill('9000000003');
+  await expect(page.getByRole('checkbox', { name: /The customer agreed to WhatsApp/ })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Add booking', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'TI-SYNTHETIC-MANUAL' })).toContainText('advance pending');
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Mark ₹25.00 received offline', exact: true }).click();
+  await expect(page.getByText('Advance: RECEIVED · Requested ₹25.00')).toBeVisible();
+});

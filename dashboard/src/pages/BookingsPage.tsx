@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
 import { OwnerReschedule } from '../components/OwnerReschedule'
+import { ManualBooking } from '../components/ManualBooking'
 import type { OwnerBooking, OwnerBookingPage } from '../lib/types'
 
 const statuses = ['CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED', 'PENDING_PAYMENT', 'EXPIRED']
@@ -78,6 +79,7 @@ export function BookingsPage() {
   return <div className="mx-auto max-w-6xl">
     <h1 className="text-3xl font-bold">Bookings</h1>
     <p className="mt-2 text-[#68756e]">Find bookings and record attendance. Times use {page?.timezone ?? 'your business timezone'}.</p>
+    <ManualBooking onDone={() => setRevision((value) => value + 1)} />
     <form onSubmit={find} className="panel mt-6 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <label>Dates<select value={period} onChange={(event) => { setPeriod(event.target.value); setOffset(0) }}>
         <option value="today">Today</option><option value="upcoming">Upcoming</option>
@@ -105,7 +107,7 @@ export function BookingsPage() {
         <p className="mt-1 text-sm text-[#68756e]">{booking.booking_reference} · Service ₹{booking.total_amount} · Recorded received ₹{booking.amount_paid}</p>
         <p className="mt-2 text-sm">Advance: {booking.advance_status.replaceAll('_', ' ')}{booking.advance_status === 'CLAIMED' ? ' (receipt unverified)' : ''} · Requested ₹{booking.amount_to_pay}</p>
         {booking.payment_txn_ref && <p className="mt-1 break-words text-sm">Customer-supplied reference (unverified): {booking.payment_txn_ref}</p>}
-        {((['CLAIMED', 'PAY_AT_VENUE'].includes(booking.advance_status) && booking.booking_status === 'CONFIRMED') || (booking.advance_status === 'AWAITING' && booking.booking_status === 'PENDING_PAYMENT') || (booking.advance_status === 'CLAIMED' && booking.refund_due)) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'received')}>Mark ₹{booking.advance_status === 'PAY_AT_VENUE' ? booking.total_amount : booking.amount_to_pay} received offline</button>}
+        {((['CLAIMED', 'PAY_AT_VENUE'].includes(booking.advance_status) && booking.booking_status === 'CONFIRMED') || (booking.advance_status === 'AWAITING' && ['PENDING_PAYMENT', 'EXPIRED', 'CANCELLED'].includes(booking.booking_status)) || (booking.advance_status === 'CLAIMED' && booking.refund_due)) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'received')}>Mark ₹{booking.advance_status === 'PAY_AT_VENUE' ? booking.total_amount : booking.amount_to_pay} received offline{['EXPIRED', 'CANCELLED'].includes(booking.booking_status) ? ' · keep closed, refund due' : ''}</button>}
         {['AWAITING', 'CLAIMED'].includes(booking.advance_status) && ['CONFIRMED', 'PENDING_PAYMENT', 'EXPIRED'].includes(booking.booking_status) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'not-received')}>Not received · cancel</button>}
         {booking.payment_review_required && <p className="mt-2 text-sm font-semibold">Payment needs owner verification.</p>}
         {booking.refund_due && <p className="mt-2 text-sm font-semibold">{booking.advance_status === 'CLAIMED' ? 'Refund review: advance claimed, receipt unverified.' : 'Refund due: resolve directly with the customer offline.'}</p>}

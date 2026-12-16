@@ -1,0 +1,9 @@
+const path = require('node:path');
+const names = ['PATH', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'COMSPEC', 'PATHEXT',
+  'LOCALAPPDATA', 'APPDATA', 'USERPROFILE', 'PROGRAMFILES', 'SYSTEMDRIVE'];
+const env = Object.fromEntries(names.filter(name => process.env[name]).map(name => [name, process.env[name]]));
+env.NODE_OPTIONS = `--require="${path.join(__dirname, 'no-env.cjs').replaceAll('\\', '/')}"`;
+env.NEXT_PUBLIC_API_URL = 'http://127.0.0.1:3999/api/v1';
+env.VITE_API_URL = 'http://127.0.0.1:3999/api/v1';
+env.NEXT_TELEMETRY_DISABLED = '1';
+module.exports = { env, root: path.resolve(__dirname, '..') };
