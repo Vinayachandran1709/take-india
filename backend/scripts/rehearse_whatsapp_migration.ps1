@@ -34,6 +34,9 @@ function Invoke-CapturedNative([string]$Executable, [string[]]$NativeArguments) 
     # error or stopping a native process before its real exit code is available.
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
     $startInfo.FileName = $Executable
+    # Push-Location changes PowerShell's location, not the native process cwd.
+    # Alembic resolves both alembic.ini and script_location from its child cwd.
+    $startInfo.WorkingDirectory = (Get-Location).ProviderPath
     $startInfo.Arguments = ($NativeArguments | ForEach-Object { ConvertTo-NativeArgument $_ }) -join ' '
     $startInfo.UseShellExecute = $false
     $startInfo.CreateNoWindow = $true

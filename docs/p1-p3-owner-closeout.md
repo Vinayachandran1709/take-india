@@ -1,6 +1,7 @@
 # P1-P3 close-out: owner handoff
 
-Checked 15 December 2026 (Asia/Calcutta). Implementation worktree:
+Provider evidence checked 15 December 2026; local follow-up 16 December 2026
+(Asia/Calcutta). Implementation worktree:
 `C:\Github folder\take-india-v1-integration`, branch `v1-integration`.
 Canonical records remain in `C:\Github_folder\take-india\docs\MVP_PROGRESS.md`
 and `LIVE_AUDIT_STATE.md`; those worktrees are different. No account setting,
@@ -15,8 +16,8 @@ lifecycle regressions). The handoff/owner-only helper is committed separately.
 | Gate | Evidence / remaining action |
 | --- | --- |
 | Local code | Existing integration retained; receipt ordering and reused billing-plan response checks fixed; plan diagnostic now fails its exit code safely. |
-| Checks | Ruff; 140 database-free mocked backend tests; dashboard lint/type/build; storefront lint/build passed. |
-| Owner SQL/rehearsal | SQL statically reviewed; owner acceptance and successful rehearsal remain unconfirmed. Check-only prerequisite run failed at Docker engine availability. |
+| Checks | Ruff; 141 database-free backend tests including the Windows process regression; dashboard lint/type/build and storefront lint/build previously passed and are unchanged. |
+| Owner SQL/rehearsal | SQL statically reviewed; owner acceptance and successful rehearsal remain unconfirmed. Owner now reports prerequisites/preflight PASS, then baseline failure. The reproduced native working-directory defect is fixed; full rehearsal must be rerun by owner. |
 | Pushed branch | Not pushed; prior no-push restriction still applies. Upstream currently points at Railway's branch. |
 | Deployed commit | Railway staging still `codex/railway-migration@ad3be89`, `/backend`; no staged changes. |
 | Applied schema | Exact Neon staging branch has one row `a81d7e4c902b`; new WhatsApp objects absent. Railway-to-Neon private mapping still needs owner confirmation. |
@@ -71,6 +72,15 @@ P4-P13 product scope.
 ## Owner checklist, in order
 
 ### 1. Accept the SQL and run the rehearsal
+
+16 December follow-up: the owner ran the helper and reported prerequisites and
+fresh-container preflight PASS, then baseline migration exit `-1`. A nonconnecting
+reproduction confirmed the native child ignored PowerShell's `Push-Location` and
+Alembic could not find its configuration. The runner now explicitly sets its
+working directory. The regression failed before the fix and passes afterwards;
+the same runner now resolves the single head in offline metadata mode. No actual
+migration was run by the agent and no baseline/WhatsApp migration was changed.
+The owner's full rehearsal remains unverified until the rerun passes.
 
 Open Docker Desktop and wait for its Linux engine. In **Windows CMD**, run:
 
@@ -304,6 +314,6 @@ and is not authorized by this close-out task. P3 cannot become COMPLETE yet.
   [raw signatures/idempotency/order](https://razorpay.com/docs/webhooks/validate-test/),
   [Test Mode controls](https://razorpay.com/docs/payments/subscriptions/test/).
 
-Next bounded action: owner starts Docker, returns successful rehearsal output
+Next bounded action: owner reruns the corrected helper, returns successful rehearsal output
 and accepts the reviewed SQL. Push approval remains separate until deployment
 triggers are confirmed. No additional product planning or later-phase work is needed.
