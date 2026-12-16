@@ -257,15 +257,19 @@ class BatchSchedule(Base):
     __tablename__ = "batch_schedules"
     __table_args__ = (
         UniqueConstraint("id", "merchant_id", name="uq_batch_schedule_id_merchant"),
+        ForeignKeyConstraint(["staff_member_id", "merchant_id"],
+                             ["staff_members.id", "staff_members.merchant_id"],
+                             name="fk_batch_staff_tenant", ondelete="RESTRICT"),
         ForeignKeyConstraint(
             ["service_id", "merchant_id"],
             ["services.id", "services.merchant_id"],
             ondelete="RESTRICT",
             name="fk_batch_schedules_service_tenant",
         ),
-        UniqueConstraint(
-            "service_id", "day_of_week", "start_time", name="uq_batch_schedule_identity"
-        ),
+        Index("uq_batch_schedule_identity", "service_id", "day_of_week", "start_time",
+              unique=True, postgresql_where=text("one_off_date IS NULL")),
+        Index("uq_batch_one_off_identity", "service_id", "one_off_date", "start_time",
+              unique=True, postgresql_where=text("one_off_date IS NOT NULL AND is_active")),
         CheckConstraint("day_of_week BETWEEN 0 AND 6", name="valid_weekday"),
         CheckConstraint("start_time < end_time", name="valid_interval"),
         CheckConstraint("max_capacity > 0", name="positive_capacity"),
@@ -276,6 +280,9 @@ class BatchSchedule(Base):
     merchant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     service_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)
+    # One-off rows are created only by a confirmed EXTRA_SESSION operation.
+    one_off_date: Mapped[date | None] = mapped_column(Date)
+    staff_member_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     start_time: Mapped[time] = mapped_column(Time, nullable=False)
     end_time: Mapped[time] = mapped_column(Time, nullable=False)
     max_capacity: Mapped[int] = mapped_column(Integer, nullable=False)

@@ -47,6 +47,7 @@ export type AvailabilitySlot = {
   available: boolean;
   available_staff?: { id: string; name: string }[];
   batch_schedule_id?: string;
+  teacher_name?: string | null;
   max_capacity?: number;
   remaining_capacity?: number;
   business_open_time?: string;

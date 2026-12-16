@@ -1,0 +1,95 @@
+import { useEffect, useState, type FormEvent } from 'react'
+
+import { api, errorMessage } from '../lib/api'
+import type { BatchSchedule, Service, Staff } from '../lib/types'
+
+type Kind = 'CANCEL_SESSION' | 'CHANGE_SESSION' | 'EXTRA_SESSION' | 'BLOCK_DAY' | 'STAFF_OFF'
+type Draft = { kind: Kind; booking_date: string; service_id: string | null; batch_schedule_id: string | null;
+  staff_member_id: string | null; new_staff_member_id: string | null; replace_teacher: boolean;
+  start_time: string | null; end_time: string | null; max_capacity: number | null; reason: string | null }
+type Item = { id: string; is_active: boolean; draft: Draft }
+type Operation = { request_id: string; action: 'create' | 'replace' | 'remove'; target_id: string | null; draft: Draft | null }
+type Preview = { operation: Operation; change: Draft; preview_hash: string; affected: { id: string; reference: string;
+  service: string; date: string; time: string; advance_status: string }[] }
+const empty: Draft = { kind: 'BLOCK_DAY', booking_date: '', service_id: null, batch_schedule_id: null,
+  staff_member_id: null, new_staff_member_id: null, replace_teacher: false, start_time: null,
+  end_time: null, max_capacity: null, reason: null }
+
+export function ScheduleExceptions() {
+  const [services, setServices] = useState<Service[]>([])
+  const [staff, setStaff] = useState<Staff[]>([])
+  const [items, setItems] = useState<Item[]>([])
+  const [schedules, setSchedules] = useState<{ serviceId: string; items: BatchSchedule[] }>({ serviceId: '', items: [] })
+  const [draft, setDraft] = useState<Draft>(empty)
+  const [target, setTarget] = useState('')
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [attested, setAttested] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.all([api.get<Service[]>('/services', { signal: controller.signal }),
+      api.get<Staff[]>('/staff', { signal: controller.signal }),
+      api.get<Item[]>('/merchants/me/schedule-exceptions', { signal: controller.signal })]).then(([services, staff, exceptions]) => {
+      if (!controller.signal.aborted) { setServices(services.data.filter((item) => item.booking_mode === 'BATCH' && item.is_active)); setStaff(staff.data.filter((item) => item.is_active)); setItems(exceptions.data) }
+    }).catch((error) => { if (!controller.signal.aborted) setError(errorMessage(error)) })
+    return () => controller.abort()
+  }, [])
+  useEffect(() => {
+    if (!draft.service_id) return
+    const serviceId = draft.service_id
+    const controller = new AbortController()
+    api.get<BatchSchedule[]>(`/services/${serviceId}/batch-schedules`, { signal: controller.signal }).then(({ data }) => {
+      if (!controller.signal.aborted) setSchedules({ serviceId, items: data.filter((item) => item.is_active) })
+    }).catch((error) => { if (!controller.signal.aborted) setError(errorMessage(error)) })
+    return () => controller.abort()
+  }, [draft.service_id])
+
+  function change(values: Partial<Draft>) { setDraft({ ...draft, ...values }); setPreview(null); setAttested(false); setError(''); setMessage('') }
+  async function requestPreview(operation: Operation) {
+    setBusy(true); setPreview(null); setAttested(false); setError(''); setMessage('')
+    try { setPreview((await api.post<Preview>('/merchants/me/schedule-exceptions/preview', operation)).data) }
+    catch (error) { setError(errorMessage(error)) }
+    finally { setBusy(false) }
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    void requestPreview({ request_id: crypto.randomUUID(), action: target ? 'replace' : 'create', target_id: target || null, draft })
+  }
+  async function confirm() {
+    if (!preview || !attested || busy) return
+    setBusy(true); setError('')
+    try {
+      const { data } = await api.post<{ cancelled?: number; idempotent: boolean }>('/merchants/me/schedule-exceptions/confirm', { operation: preview.operation, preview_hash: preview.preview_hash, confirm_cancellations: true })
+      setMessage(data.idempotent ? 'This exact action was already saved.' : `Saved. ${data.cancelled ?? 0} booking(s) cancelled; notification attempts follow consent. Customers rebook normally.`)
+      setItems((await api.get<Item[]>('/merchants/me/schedule-exceptions')).data)
+      setPreview(null); setAttested(false); setTarget(''); setDraft(empty)
+    } catch (error) { setError(errorMessage(error)); setPreview(null); setAttested(false) }
+    finally { setBusy(false) }
+  }
+  const sessionKind = ['CANCEL_SESSION', 'CHANGE_SESSION'].includes(draft.kind)
+  const timed = ['STAFF_OFF', 'CHANGE_SESSION', 'EXTRA_SESSION'].includes(draft.kind)
+  return <section className="panel mt-7"><h2>One-off schedule exceptions</h2>
+    <p className="mt-3 text-sm">Changes never move customer bookings automatically. Preview cancellations first. Conflicting exceptions on the same resource/time must be edited or removed; independent changes may coexist.</p>
+    <p className="mt-2 text-sm">Blank replacement times, capacity and unchanged teacher use the weekly template. Editing replaces the earlier exception definition.</p>
+    <form onSubmit={submit} className="mt-5"><fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
+      <label>Exception type<select aria-label="Exception type" value={draft.kind} onChange={(event) => { setDraft({ ...empty, kind: event.target.value as Kind, booking_date: draft.booking_date }); setPreview(null); setAttested(false) }}>{['BLOCK_DAY', 'STAFF_OFF', 'CANCEL_SESSION', 'CHANGE_SESSION', 'EXTRA_SESSION'].map((kind) => <option key={kind}>{kind}</option>)}</select></label>
+      <label>Exception date<input required type="date" value={draft.booking_date} onChange={(event) => change({ booking_date: event.target.value })} /></label>
+      {(sessionKind || draft.kind === 'EXTRA_SESSION') && <label>Class service<select aria-label="Class service" required value={draft.service_id ?? ''} onChange={(event) => change({ service_id: event.target.value || null, batch_schedule_id: null })}><option value="">Choose a class service</option>{services.map((service) => <option key={service.id} value={service.id}>{service.title}</option>)}</select></label>}
+      {sessionKind && <label>Class session<select aria-label="Class session" required value={draft.batch_schedule_id ?? ''} onChange={(event) => change({ batch_schedule_id: event.target.value || null })}><option value="">Choose a session</option>{schedules.serviceId === draft.service_id && schedules.items.map((session) => <option key={session.id} value={session.id}>{session.one_off_date ?? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][session.day_of_week]} · {session.start_time.slice(0, 5)}–{session.end_time.slice(0, 5)}</option>)}</select></label>}
+      {draft.kind === 'STAFF_OFF' && <label>Staff off<select aria-label="Staff off" required value={draft.staff_member_id ?? ''} onChange={(event) => change({ staff_member_id: event.target.value || null })}><option value="">Choose staff</option>{staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>}
+      {timed && <><label>Exception starts{draft.kind !== 'EXTRA_SESSION' && ' (optional)'}<input required={draft.kind === 'EXTRA_SESSION'} type="time" value={draft.start_time?.slice(0, 5) ?? ''} onChange={(event) => change({ start_time: event.target.value || null })} /></label><label>Exception ends<input required={draft.kind === 'EXTRA_SESSION'} type="time" value={draft.end_time?.slice(0, 5) ?? ''} onChange={(event) => change({ end_time: event.target.value || null })} /></label></>}
+      {['CHANGE_SESSION', 'EXTRA_SESSION'].includes(draft.kind) && <><label>New capacity<input type="number" min="1" required={draft.kind === 'EXTRA_SESSION'} value={draft.max_capacity ?? ''} onChange={(event) => change({ max_capacity: event.target.value ? Number(event.target.value) : null })} /></label>
+        {draft.kind === 'CHANGE_SESSION' && <label className="flex items-center gap-2"><input type="checkbox" checked={draft.replace_teacher} onChange={(event) => change({ replace_teacher: event.target.checked, new_staff_member_id: null })} />Change teacher</label>}
+        {(draft.kind === 'EXTRA_SESSION' || draft.replace_teacher) && <label>New teacher<select aria-label="New teacher" value={draft.new_staff_member_id ?? ''} onChange={(event) => change({ new_staff_member_id: event.target.value || null })}><option value="">No assigned teacher</option>{staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>}</>}
+      <label className="sm:col-span-2">Reason (optional)<input maxLength={300} value={draft.reason ?? ''} onChange={(event) => change({ reason: event.target.value || null })} /></label>
+      <button className="primary">{busy ? 'Checking…' : target ? 'Preview edited exception' : 'Preview exception'}</button>
+      {target && <button type="button" className="secondary" onClick={() => { setTarget(''); setDraft(empty); setPreview(null); setAttested(false) }}>Stop editing</button>}
+    </fieldset></form>
+    {preview && <section className="mt-5 rounded-xl border border-[#dce4df] p-4"><p className="mb-3 font-semibold">{preview.operation.action}: {preview.change.kind.replaceAll('_', ' ')} · {preview.change.booking_date}{preview.change.start_time ? ` · ${preview.change.start_time.slice(0, 5)}–${preview.change.end_time?.slice(0, 5)}` : ''}{preview.change.max_capacity ? ` · capacity ${preview.change.max_capacity}` : ''}{preview.change.replace_teacher ? ` · teacher: ${staff.find((member) => member.id === preview.change.new_staff_member_id)?.name ?? 'none assigned'}` : ''}</p><h3 className="font-bold">{preview.affected.length} affected booking(s) will be cancelled</h3><p className="mt-2 text-sm">Claimed/received advances receive offline refund-review flags. Claimed payments are unverified. Existing business-cancellation messages follow commit and consent; delivery is not guaranteed here. No booking is moved or restored.</p><ul className="mt-3 space-y-2">{preview.affected.map((item) => <li key={item.id}>{item.reference} · {item.service} · {item.date} {item.time.slice(0, 5)} · {item.advance_status}</li>)}</ul><label className="mt-4 flex items-start gap-2"><input type="checkbox" checked={attested} onChange={(event) => setAttested(event.target.checked)} disabled={busy} />I reviewed these cancellations and approve this exact schedule change.</label><button className="primary mt-4" disabled={!attested || busy} onClick={() => void confirm()}>{busy ? 'Saving…' : 'Confirm reviewed change'}</button></section>}
+    {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}{message && <p role="status" className="mt-4">{message}</p>}
+    <h3 className="mt-6 font-bold">Active upcoming exceptions</h3>{items.length === 0 && <p className="mt-2 text-sm">No active upcoming exceptions.</p>}
+    <ul className="mt-3 space-y-3">{items.map((item) => <li key={item.id} className="rounded-xl bg-[#f4f7f5] p-3"><p>{item.draft.booking_date} · {item.draft.kind.replaceAll('_', ' ')}</p>{item.draft.reason && <p className="mt-1 text-sm">{item.draft.reason}</p>}<div className="mt-3 flex gap-2"><button className="secondary" disabled={busy} onClick={() => { setTarget(item.id); setDraft(item.draft); setPreview(null); setAttested(false); setError('') }}>Edit</button><button className="secondary" disabled={busy} onClick={() => void requestPreview({ request_id: crypto.randomUUID(), action: 'remove', target_id: item.id, draft: null })}>Preview removal</button></div></li>)}</ul>
+  </section>
+}

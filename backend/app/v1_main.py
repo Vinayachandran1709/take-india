@@ -18,6 +18,7 @@ from app.api.v1 import (
     merchants,
     meta_webhooks,
     operations,
+    schedule_exceptions,
     schedules,
     services,
     staff,
@@ -44,6 +45,7 @@ for router in (
     auth.router,
     agenda.router,
     operations.router,
+    schedule_exceptions.router,
     merchants.router,
     services.router,
     staff.router,
@@ -57,7 +59,8 @@ for router in (
     whatsapp_webhooks.router,
 ):
     if router in (
-        agenda.router, operations.router, services.router, staff.router, schedules.router,
+        agenda.router, operations.router, schedule_exceptions.router,
+        services.router, staff.router, schedules.router,
     ):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])
     else:

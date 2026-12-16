@@ -28,6 +28,15 @@ from app.models.enums import BookingMode, BookingStatus, PaymentStatus
 from app.schemas.api import BookingInitiateRequest
 from app.services.availability_service import occupying_booking, sunday_weekday
 from app.services.custom_fields import validate_custom_field_responses
+from app.services.schedule_exceptions import (
+    blocked,
+    daily_sessions,
+    exceptions_for,
+    require_open_day,
+    resolve_session,
+    teacher_is_free,
+    teacher_reserved,
+)
 
 CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 ReferenceFactory = Callable[[date], str]
@@ -59,6 +68,7 @@ async def load_public_service(db: AsyncSession, service_id: uuid.UUID) -> tuple[
                 Service.is_active.is_(True),
                 Merchant.is_active.is_(True),
             )
+            .with_for_update(of=Merchant)
         )
     ).one_or_none()
     if row is None:
@@ -151,6 +161,8 @@ async def appointment_resource(
     now_utc: datetime,
     exclude_booking_id: uuid.UUID | None = None,
 ) -> uuid.UUID | None:
+    exceptions = await exceptions_for(db, merchant.id, booking_date)
+    classes = await daily_sessions(db, merchant.id, booking_date, exceptions)
     assigned_ids = list(
         await db.scalars(
             select(ServiceStaff.staff_member_id)
@@ -182,6 +194,9 @@ async def appointment_resource(
         )
         if staff is None:
             raise AppError("NOT_FOUND", "Staff member not found", 404)
+        if (blocked(exceptions, start_time, end_time, staff_id=staff.id)
+                or teacher_reserved(classes, staff.id, start_time, end_time)):
+            raise AppError("SLOT_UNAVAILABLE", "That staff member is unavailable", 409)
         if await has_overlap(
             db,
             merchant_id=merchant.id,
@@ -196,6 +211,8 @@ async def appointment_resource(
         return staff.id
 
     if not assigned_ids:
+        if blocked(exceptions, start_time, end_time):
+            raise AppError("SLOT_UNAVAILABLE", "The business is closed at that time", 409)
         locked_merchant = await db.scalar(
             select(Merchant)
             .where(Merchant.id == merchant.id, Merchant.is_active.is_(True))
@@ -235,6 +252,9 @@ async def appointment_resource(
             .with_for_update(of=(StaffMember, ServiceStaff), skip_locked=True)
         )
         if staff is None:
+            continue
+        if (blocked(exceptions, start_time, end_time, staff_id=staff.id)
+                or teacher_reserved(classes, staff.id, start_time, end_time)):
             continue
         if not await has_overlap(
             db,
@@ -307,7 +327,7 @@ async def batch_values(
     service: Service,
     payload: BookingInitiateRequest,
     now_utc: datetime,
-) -> tuple[time, time, None, uuid.UUID]:
+) -> tuple[time, time, uuid.UUID | None, uuid.UUID]:
     if (
         payload.batch_schedule_id is None
         or payload.start_time is not None
@@ -331,21 +351,33 @@ async def batch_values(
     )
     if schedule is None:
         raise AppError("NOT_FOUND", "Batch schedule not found", 404)
-    session_start = local_datetime(payload.booking_date, schedule.start_time, merchant.timezone)
-    if schedule.day_of_week != sunday_weekday(
-        payload.booking_date
-    ) or session_start < require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone)):
+    session = resolve_session(schedule, payload.booking_date,
+                              await exceptions_for(db, merchant.id, payload.booking_date))
+    if session is None:
+        raise AppError("BATCH_UNAVAILABLE", "This class is unavailable on that date", 409)
+    session_start = local_datetime(payload.booking_date, session.start_time, merchant.timezone)
+    if session_start < require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone)):
         raise AppError("BATCH_UNAVAILABLE", "This batch is unavailable on the selected date", 409)
+    if session.staff_member_id is not None:
+        teacher = await db.scalar(select(StaffMember).where(
+            StaffMember.id == session.staff_member_id, StaffMember.merchant_id == merchant.id,
+            StaffMember.is_active.is_(True),
+        ).with_for_update())
+        if teacher is None or not await teacher_is_free(
+            db, merchant.id, payload.booking_date, session, now_utc,
+        ):
+            raise AppError("BATCH_UNAVAILABLE", "The teacher is unavailable at this time", 409)
     count = await db.scalar(
         select(func.count(Booking.id)).where(
+            Booking.merchant_id == merchant.id,
             Booking.batch_schedule_id == schedule.id,
             Booking.booking_date == payload.booking_date,
             occupying_booking(now_utc),
         )
     )
-    if int(count or 0) >= schedule.max_capacity:
+    if int(count or 0) >= session.max_capacity:
         raise AppError("BATCH_FULL", "This batch has reached capacity", 409)
-    return schedule.start_time, schedule.end_time, None, schedule.id
+    return session.start_time, session.end_time, session.staff_member_id, schedule.id
 
 
 async def custom_order_values(
@@ -417,6 +449,7 @@ async def initiate_booking(
 ) -> Booking:
     now_utc = require_aware_utc(clock())
     merchant, service = await load_public_service(db, payload.service_id)
+    await require_open_day(db, merchant.id, payload.booking_date)
     advance = v1_offline and service.advance_token_amount > 0
     if advance and (not merchant.upi_id or not merchant.upi_payee_name):
         raise AppError(

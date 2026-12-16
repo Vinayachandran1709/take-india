@@ -51,7 +51,7 @@ def main() -> int:
     return subprocess.run([
         sys.executable, "-m", "pytest", "unit_tests", "--confcutdir=unit_tests",
         "--ignore=unit_tests/test_waitlist.py", "-p", "pytest_asyncio.plugin",
-        "-p", "unit_tests.no_io_guard", "-p", "no:cacheprovider", "-q", "--tb=short",
+        "-p", "unit_tests.no_io_guard", "-p", "no:cacheprovider", "-q", "--tb=line",
         *options,
     ], cwd=backend, env=system, check=False).returncode
 

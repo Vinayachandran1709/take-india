@@ -4,6 +4,7 @@ from fastapi import APIRouter, Response, status
 from sqlalchemy import select
 
 from app.api.dependencies import CurrentMerchant, DatabaseSession
+from app.api.v1.services import lock_merchant_policy
 from app.core.exceptions import AppError
 from app.models import StaffMember
 from app.schemas.api import StaffCreate, StaffOut, StaffUpdate
@@ -39,6 +40,7 @@ async def list_staff(merchant: CurrentMerchant, db: DatabaseSession) -> list[Sta
 async def create_staff(
     payload: StaffCreate, merchant: CurrentMerchant, db: DatabaseSession
 ) -> StaffMember:
+    await lock_merchant_policy(merchant, db)
     staff = StaffMember(merchant_id=merchant.id, name=payload.name, is_active=True)
     db.add(staff)
     await db.commit()
@@ -53,6 +55,7 @@ async def update_staff(
     merchant: CurrentMerchant,
     db: DatabaseSession,
 ) -> StaffMember:
+    await lock_merchant_policy(merchant, db)
     staff = await scoped_staff(staff_id, merchant.id, db)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(staff, field, value)
@@ -65,6 +68,7 @@ async def update_staff(
 async def delete_staff(
     staff_id: uuid.UUID, merchant: CurrentMerchant, db: DatabaseSession
 ) -> Response:
+    await lock_merchant_policy(merchant, db)
     staff = await scoped_staff(staff_id, merchant.id, db)
     staff.is_active = False
     await db.commit()

@@ -19,6 +19,7 @@ from app.models.payments import (
     PaymentTransaction,
     PaymentWebhookEvent,
 )
+from app.models.scheduling import ScheduleException
 from app.models.waitlist import WaitlistEntry
 
 __all__ = [
@@ -39,6 +40,7 @@ __all__ = [
     "PaymentWebhookEvent",
     "OperatingHour",
     "Service",
+    "ScheduleException",
     "ServiceCustomField",
     "ServiceStaff",
     "StaffMember",

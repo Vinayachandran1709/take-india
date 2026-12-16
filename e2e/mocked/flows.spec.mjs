@@ -63,3 +63,22 @@ test('owner manually adds with consent attestation and verifies claimed receipt'
   await page.getByRole('button', { name: 'Mark ₹25.00 received offline', exact: true }).click();
   await expect(page.getByText('Advance: RECEIVED · Requested ₹25.00')).toBeVisible();
 });
+
+test('exception changes require visible preview and explicit cancellation review', async ({ page, request }) => {
+  await page.goto('http://127.0.0.1:3517/login');
+  await page.getByLabel('Email address').fill('owner@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL('http://127.0.0.1:3517/dashboard');
+  await page.goto('http://127.0.0.1:3517/dashboard/schedules');
+  await page.getByLabel('Exception date', { exact: true }).fill('2030-01-07');
+  await page.getByRole('button', { name: 'Preview exception', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '1 affected booking(s) will be cancelled' })).toBeVisible();
+  const confirm = page.getByRole('button', { name: 'Confirm reviewed change', exact: true });
+  await expect(confirm).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'I reviewed these cancellations and approve this exact schedule change.' }).check();
+  await confirm.click();
+  await expect(page.getByRole('status')).toContainText('Saved. 1 booking(s) cancelled');
+  const state = await (await request.get('http://127.0.0.1:3999/__counts')).json();
+  expect(state).toEqual({ confirmations: 1, booking_status: 'CANCELLED' });
+});

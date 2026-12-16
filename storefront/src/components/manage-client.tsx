@@ -22,6 +22,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [availabilityState, setAvailabilityState] = useState<"loading" | "ready" | "error">("loading");
   const [selectedStart, setSelectedStart] = useState("");
+  const [selectedBatch, setSelectedBatch] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -47,6 +48,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
   function changeDate(value: string) {
     setBookingDate(value);
     setSelectedStart("");
+    setSelectedBatch("");
     setAvailability(null);
     setAvailabilityState("loading");
     setError("");
@@ -78,6 +80,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       await axios.post(`${apiBaseUrl}/manage/${encodeURIComponent(token)}/reschedule`, {
         new_booking_date: bookingDate,
         new_start_time: selectedStart,
+        new_batch_schedule_id: selectedBatch || null,
       });
       setMessage("Your booking has been rescheduled.");
       setSelectedStart("");
@@ -148,8 +151,8 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           ) : availabilityState === "ready" && slots.length > 0 ? (
             <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Available times">
               {slots.map((slot) => (
-                <button key={`${slot.start_time}-${slot.batch_schedule_id ?? ""}`} type="button" aria-pressed={selectedStart === slot.start_time.slice(0, 5)} onClick={() => setSelectedStart(slot.start_time.slice(0, 5))} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedStart === slot.start_time.slice(0, 5) ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
-                  {slot.start_time.slice(0, 5)}
+                <button key={`${slot.start_time}-${slot.batch_schedule_id ?? ""}`} type="button" aria-pressed={selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "")} onClick={() => { setSelectedStart(slot.start_time.slice(0, 5)); setSelectedBatch(slot.batch_schedule_id ?? ""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "") ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
+                  {slot.start_time.slice(0, 5)}{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}
                 </button>
               ))}
             </div>

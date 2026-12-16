@@ -164,7 +164,7 @@ export function BookingForm({ slug, service, businessName }: { slug: string; ser
             <div className="space-y-2">
               {slots.filter((slot) => slot.available).map((slot) => (
                 <button key={slot.batch_schedule_id} type="button" onClick={() => setSelectedSlot(slot)} className={`flex w-full items-center justify-between rounded-xl border p-4 text-left ${selectedSlot?.batch_schedule_id === slot.batch_schedule_id ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
-                  <span><span className="block font-semibold">{shortTime(slot.start_time)}–{shortTime(slot.end_time)}</span><span className="text-xs text-[var(--muted)]">{slot.remaining_capacity} seats remaining</span></span><Users size={18} />
+                  <span><span className="block font-semibold">{shortTime(slot.start_time)}–{shortTime(slot.end_time)}</span><span className="text-xs text-[var(--muted)]">{slot.remaining_capacity} seats remaining{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}</span></span><Users size={18} />
                 </button>
               ))}
             </div>

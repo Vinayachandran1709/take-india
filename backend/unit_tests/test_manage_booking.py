@@ -14,6 +14,7 @@ from app.api.v1.manage import _permissions
 from app.core.database import get_db
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
+from app.models import BatchSchedule, ScheduleException
 from app.models.enums import BookingMode, BookingStatus
 from app.services import booking_changes
 from app.v1_main import app
@@ -65,6 +66,15 @@ class FakeDatabase:
         if "FROM customers" in query:
             return self.customer
         return self.schedule
+
+    async def scalars(self, statement):
+        self.statements.append(statement)
+        entity = statement.column_descriptions[0]["entity"]
+        if entity is ScheduleException:
+            return []
+        if entity is BatchSchedule:
+            return [self.schedule] if self.schedule is not None else []
+        raise AssertionError("Unmocked scalar-list query")
 
     async def commit(self):
         self.commits += 1
@@ -201,7 +211,10 @@ async def test_cancel_locks_booking_and_commits_only_when_permitted():
     assert response.json() == {"message": "Booking cancelled"}
     assert booking.booking_status == BookingStatus.CANCELLED
     assert db.commits == 1
-    assert db.statements[0]._for_update_arg is not None
+    assert db.statements[1]._for_update_arg is not None
+    assert "FROM merchants" in str(db.statements[1])
+    assert db.statements[2]._for_update_arg is not None
+    assert "FROM bookings" in str(db.statements[2])
 
     async with client_for(db) as client:
         repeated = await client.post(f"/api/v1/manage/{token}/cancel")
@@ -268,7 +281,10 @@ async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
         time(12),
     )
     assert db.commits == 1
-    assert db.statements[0]._for_update_arg is not None
+    assert db.statements[1]._for_update_arg is not None
+    assert "FROM merchants" in str(db.statements[1])
+    assert db.statements[2]._for_update_arg is not None
+    assert "FROM bookings" in str(db.statements[2])
     assert len(sent) == 2
     assert sent[0][0][2:5] == (
         "+919876543210",
@@ -291,7 +307,8 @@ async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
 
 async def test_batch_reschedule_reassigns_matching_schedule():
     token, booking, service, merchant = booking_data(mode=BookingMode.BATCH)
-    schedule = SimpleNamespace(id=uuid4(), end_time=time(12), max_capacity=2)
+    schedule = SimpleNamespace(id=uuid4(), start_time=time(11), end_time=time(12), max_capacity=2,
+                               day_of_week=2, staff_member_id=None, one_off_date=None)
     db = FakeDatabase(booking, service, merchant, schedule=schedule)
     async with client_for(db) as client:
         response = await client.post(
@@ -306,7 +323,8 @@ async def test_batch_reschedule_reassigns_matching_schedule():
 
 async def test_batch_reschedule_rejects_full_class_without_commit():
     token, booking, service, merchant = booking_data(mode=BookingMode.BATCH)
-    schedule = SimpleNamespace(id=uuid4(), end_time=time(12), max_capacity=2)
+    schedule = SimpleNamespace(id=uuid4(), start_time=time(11), end_time=time(12), max_capacity=2,
+                               day_of_week=2, staff_member_id=None, one_off_date=None)
     db = FakeDatabase(booking, service, merchant, schedule=schedule, occupied_count=2)
     async with client_for(db) as client:
         response = await client.post(

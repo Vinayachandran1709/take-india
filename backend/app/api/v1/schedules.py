@@ -3,10 +3,15 @@ import uuid
 from fastapi import APIRouter, Response, status
 from sqlalchemy import select
 
-from app.api.dependencies import CurrentMerchant, DatabaseSession
-from app.api.v1.services import commit_or_conflict, scoped_service
+from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
+from app.api.v1.services import (
+    commit_or_conflict,
+    lock_merchant_policy,
+    scoped_service,
+    validate_staff_ids,
+)
 from app.core.exceptions import AppError
-from app.models import BatchSchedule, OperatingHour, ServiceCustomField
+from app.models import BatchSchedule, Booking, OperatingHour, ScheduleException, ServiceCustomField
 from app.models.enums import BookingMode
 from app.schemas.api import (
     BatchScheduleCreate,
@@ -146,6 +151,7 @@ async def list_operating_hours(
 async def put_operating_hours(
     payload: OperatingHoursPut, merchant: CurrentMerchant, db: DatabaseSession
 ) -> list[OperatingHour]:
+    await lock_merchant_policy(merchant, db)
     existing = {
         hour.day_of_week: hour
         for hour in await db.scalars(
@@ -219,6 +225,9 @@ async def create_batch_schedule(
     merchant: CurrentMerchant,
     db: DatabaseSession,
 ) -> BatchSchedule:
+    await lock_merchant_policy(merchant, db)
+    await validate_staff_ids([payload.staff_member_id] if payload.staff_member_id else [],
+                             merchant.id, db)
     service = await scoped_service(service_id, merchant.id, db)
     if service.booking_mode != BookingMode.BATCH:
         raise AppError("VALIDATION_ERROR", "Batch schedules require a BATCH service", 400)
@@ -243,9 +252,16 @@ async def update_batch_schedule(
     payload: BatchScheduleUpdate,
     merchant: CurrentMerchant,
     db: DatabaseSession,
+    clock: CurrentClock,
 ) -> BatchSchedule:
+    await lock_merchant_policy(merchant, db)
     schedule = await scoped_batch_schedule(service_id, schedule_id, merchant.id, db)
+    await require_editable_template(db, schedule, merchant, clock())
+    teacher_id = (payload.staff_member_id if "staff_member_id" in payload.model_fields_set
+                  else schedule.staff_member_id)
+    await validate_staff_ids([teacher_id] if teacher_id else [], merchant.id, db)
     merged = BatchScheduleCreate(
+        staff_member_id=teacher_id,
         day_of_week=(
             payload.day_of_week if payload.day_of_week is not None else schedule.day_of_week
         ),
@@ -272,8 +288,38 @@ async def delete_batch_schedule(
     schedule_id: uuid.UUID,
     merchant: CurrentMerchant,
     db: DatabaseSession,
+    clock: CurrentClock,
 ) -> Response:
+    await lock_merchant_policy(merchant, db)
     schedule = await scoped_batch_schedule(service_id, schedule_id, merchant.id, db)
+    await require_editable_template(db, schedule, merchant, clock())
     schedule.is_active = False
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def require_editable_template(db, schedule, merchant, now):
+    from zoneinfo import ZoneInfo
+
+    from app.services.availability_service import occupying_booking
+
+    if schedule.one_off_date is not None:
+        raise AppError("USE_EXCEPTION", "Edit dated sessions through their exception preview", 409)
+    today = now.astimezone(ZoneInfo(merchant.timezone)).date()
+    exception = await db.scalar(select(ScheduleException.id).where(
+        ScheduleException.merchant_id == merchant.id,
+        ScheduleException.batch_schedule_id == schedule.id,
+        ScheduleException.booking_date >= today, ScheduleException.is_active.is_(True),
+    ).limit(1))
+    if exception is not None:
+        raise AppError("USE_EXCEPTION", "Edit or remove the upcoming exception first", 409)
+    existing = await db.scalar(select(Booking.id).where(
+        Booking.merchant_id == merchant.id, Booking.batch_schedule_id == schedule.id,
+        Booking.booking_date >= today, occupying_booking(now),
+    ).limit(1))
+    if existing is not None:
+        raise AppError(
+            "USE_EXCEPTION",
+            "Upcoming bookings exist. Use a one-off change and review cancellations.",
+            409,
+        )

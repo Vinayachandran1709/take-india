@@ -58,11 +58,16 @@ async def _get_booking_by_token(
             ).correlate(Booking)),
         ))
     )
-    if for_update:
-        statement = statement.with_for_update(of=Booking)
     row = (await db.execute(statement)).one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Booking not found")
+    if for_update:
+        # Match exception/booking creation order: merchant first, then booking.
+        await db.execute(select(Merchant.id).where(Merchant.id == row[2].id).with_for_update())
+        row = (await db.execute(statement.with_for_update(of=Booking)
+                               .execution_options(populate_existing=True))).one_or_none()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Booking not found")
     return row[0], row[1], row[2]
 
 

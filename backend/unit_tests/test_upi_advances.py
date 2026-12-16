@@ -139,6 +139,11 @@ async def test_positive_advance_snapshots_payee_and_holds_exactly_thirty_minutes
         captured.update(values)
         return SimpleNamespace(**values)
 
+    class EmptyScheduleDatabase:
+        async def scalars(self, query):
+            assert "schedule_exceptions" in str(query)
+            return []
+
     for name, function in (("load_public_service", load), ("validate_responses", responses),
                            ("appointment_values", slot), ("upsert_customer", upsert),
                            ("insert_booking_with_retry", insert)):
@@ -146,7 +151,9 @@ async def test_positive_advance_snapshots_payee_and_holds_exactly_thirty_minutes
     payload = SimpleNamespace(service_id=service.id, customer_name="Synthetic",
                               customer_phone="+919000000001", whatsapp_consent=False,
                               custom_field_responses={}, booking_date=NOW.date())
-    await booking_service.initiate_booking(None, payload, clock=lambda: NOW, v1_offline=True)
+    await booking_service.initiate_booking(
+        EmptyScheduleDatabase(), payload, clock=lambda: NOW, v1_offline=True,
+    )
     assert captured["hold_expires_at"] == NOW + timedelta(minutes=30)
     assert captured["payment_upi_id"] == merchant.upi_id
     assert captured["payment_payee_name"] == merchant.upi_payee_name

@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import Clock, require_aware_utc, utc_now
 from app.models import (
-    BatchSchedule,
     Booking,
     Merchant,
     OperatingHour,
@@ -17,6 +16,15 @@ from app.models import (
     StaffMember,
 )
 from app.models.enums import BookingMode, BookingStatus
+from app.services.schedule_exceptions import (
+    blocked,
+    class_schedules,
+    daily_sessions,
+    exceptions_for,
+    resolve_session,
+    teacher_is_free,
+    teacher_reserved,
+)
 
 
 def sunday_weekday(value: date) -> int:
@@ -55,6 +63,10 @@ async def appointment_availability(
     booking_date: date,
     now_utc: datetime,
 ) -> list[dict[str, Any]]:
+    exceptions = await exceptions_for(db, merchant.id, booking_date)
+    classes = await daily_sessions(db, merchant.id, booking_date, exceptions)
+    if any(item.kind == "BLOCK_DAY" for item in exceptions):
+        return []
     hours = await operating_hour_for(db, merchant.id, booking_date)
     if (
         hours is None
@@ -144,7 +156,11 @@ async def appointment_availability(
                 available_staff = [
                     {"id": str(member.id), "name": member.name}
                     for member in staff
-                    if not any(
+                    if not blocked(
+                        exceptions, slot_start.time(), slot_end.time(), staff_id=member.id,
+                    )
+                    and not teacher_reserved(classes, member.id, slot_start.time(), slot_end.time())
+                    and not any(
                         booking.staff_member_id == member.id
                         and booking.start_time < slot_end.time()
                         and booking.end_time > slot_start.time()
@@ -181,18 +197,10 @@ async def batch_availability(
     now_local = require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
     if booking_date < now_local.date():
         return []
-    schedules = list(
-        await db.scalars(
-            select(BatchSchedule)
-            .where(
-                BatchSchedule.service_id == service.id,
-                BatchSchedule.merchant_id == merchant.id,
-                BatchSchedule.day_of_week == sunday_weekday(booking_date),
-                BatchSchedule.is_active.is_(True),
-            )
-            .order_by(BatchSchedule.start_time, BatchSchedule.id)
-        )
-    )
+    exceptions = await exceptions_for(db, merchant.id, booking_date)
+    schedules = [session for schedule in await class_schedules(
+        db, merchant.id, service.id, booking_date,
+    ) if (session := resolve_session(schedule, booking_date, exceptions)) is not None]
     if not schedules:
         return []
     counts = dict(
@@ -200,6 +208,7 @@ async def batch_availability(
             await db.execute(
                 select(Booking.batch_schedule_id, func.count(Booking.id))
                 .where(
+                    Booking.merchant_id == merchant.id,
                     Booking.batch_schedule_id.in_([schedule.id for schedule in schedules]),
                     Booking.booking_date == booking_date,
                     occupying_booking(now_utc),
@@ -214,6 +223,15 @@ async def batch_availability(
         if session_start <= now_local:
             continue
         remaining = max(schedule.max_capacity - int(counts.get(schedule.id, 0)), 0)
+        teacher_name = None
+        teacher_available = await teacher_is_free(db, merchant.id, booking_date, schedule, now_utc)
+        if schedule.staff_member_id is not None:
+            teacher = await db.scalar(select(StaffMember).where(
+                StaffMember.id == schedule.staff_member_id, StaffMember.merchant_id == merchant.id,
+                StaffMember.is_active.is_(True),
+            ))
+            teacher_available = teacher_available and teacher is not None
+            teacher_name = teacher.name if teacher is not None else None
         slots.append(
             {
                 "batch_schedule_id": str(schedule.id),
@@ -221,7 +239,8 @@ async def batch_availability(
                 "end_time": schedule.end_time.strftime("%H:%M"),
                 "max_capacity": schedule.max_capacity,
                 "remaining_capacity": remaining,
-                "available": remaining > 0,
+                "available": remaining > 0 and teacher_available,
+                "teacher_name": teacher_name,
             }
         )
     return slots
@@ -272,6 +291,9 @@ async def get_availability(
     clock: Clock = utc_now,
 ) -> tuple[list[dict[str, Any]], datetime | None]:
     now_utc = require_aware_utc(clock())
+    day_exceptions = await exceptions_for(db, merchant.id, booking_date)
+    if any(item.kind == "BLOCK_DAY" for item in day_exceptions):
+        return [], None
     if service.booking_mode == BookingMode.APPOINTMENT:
         return await appointment_availability(db, merchant, service, booking_date, now_utc), None
     if service.booking_mode == BookingMode.BATCH:

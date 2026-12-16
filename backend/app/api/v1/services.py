@@ -169,6 +169,7 @@ async def update_service(
 async def delete_service(
     service_id: uuid.UUID, merchant: CurrentMerchant, db: DatabaseSession
 ) -> Response:
+    await lock_merchant_policy(merchant, db)
     service = await scoped_service(service_id, merchant.id, db)
     service.is_active = False
     await db.commit()

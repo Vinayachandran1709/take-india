@@ -302,6 +302,7 @@ class OperatingHoursPut(ApiModel):
 
 
 class BatchScheduleCreate(ApiModel):
+    staff_member_id: uuid.UUID | None = None
     day_of_week: int = Field(ge=0, le=6)
     start_time: time
     end_time: time
@@ -310,12 +311,15 @@ class BatchScheduleCreate(ApiModel):
 
     @model_validator(mode="after")
     def valid_interval(self) -> "BatchScheduleCreate":
+        if self.start_time.tzinfo is not None or self.end_time.tzinfo is not None:
+            raise ValueError("Use local class times without timezone offsets")
         if self.start_time >= self.end_time:
             raise ValueError("start_time must be before end_time")
         return self
 
 
 class BatchScheduleUpdate(ApiModel):
+    staff_member_id: uuid.UUID | None = None
     day_of_week: int | None = Field(default=None, ge=0, le=6)
     start_time: time | None = None
     end_time: time | None = None
@@ -324,6 +328,7 @@ class BatchScheduleUpdate(ApiModel):
 
 
 class BatchScheduleOut(BatchScheduleCreate):
+    one_off_date: date | None = None
     id: uuid.UUID
     service_id: uuid.UUID
 

@@ -6,15 +6,21 @@ from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from app.models import BatchSchedule, Booking
+from app.models import BatchSchedule, Booking, StaffMember
 from app.models.enums import BookingMode
 from app.services.availability_service import (
     local_datetime,
     occupying_booking,
     operating_hour_for,
-    sunday_weekday,
 )
 from app.services.booking_service import appointment_resource
+from app.services.schedule_exceptions import (
+    class_schedules,
+    exceptions_for,
+    require_open_day,
+    resolve_session,
+    teacher_is_free,
+)
 
 
 async def move_booking(db, booking, service, merchant, payload, now_utc):
@@ -23,33 +29,54 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
     new_start = local_datetime(payload.new_booking_date, payload.new_start_time, merchant.timezone)
     if new_start <= now_utc:
         raise HTTPException(status_code=400, detail="Choose a future booking time")
+    await require_open_day(db, merchant.id, payload.new_booking_date)
 
     if service.booking_mode == BookingMode.BATCH:
+        exceptions = await exceptions_for(db, merchant.id, payload.new_booking_date)
+        options = [session for item in await class_schedules(
+            db, merchant.id, service.id, payload.new_booking_date,
+        ) if (session := resolve_session(item, payload.new_booking_date, exceptions)) is not None
+            and session.start_time == payload.new_start_time and (
+                payload.new_batch_schedule_id is None or item.id == payload.new_batch_schedule_id)]
+        if len(options) != 1:
+            raise HTTPException(status_code=400, detail="Choose an available class session")
+        chosen = options[0]
         schedule = await db.scalar(
             select(BatchSchedule)
             .where(
                 BatchSchedule.service_id == service.id,
                 BatchSchedule.merchant_id == merchant.id,
-                BatchSchedule.day_of_week == sunday_weekday(payload.new_booking_date),
-                BatchSchedule.start_time == payload.new_start_time,
+                BatchSchedule.id == chosen.id,
                 BatchSchedule.is_active.is_(True),
             )
             .with_for_update()
         )
         if schedule is None:
             raise HTTPException(status_code=400, detail="Choose an available class time")
+        if chosen.staff_member_id is not None:
+            teacher = await db.scalar(select(StaffMember).where(
+                StaffMember.id == chosen.staff_member_id, StaffMember.merchant_id == merchant.id,
+                StaffMember.is_active.is_(True),
+            ).with_for_update())
+            if teacher is None or not await teacher_is_free(
+                db, merchant.id, payload.new_booking_date, chosen, now_utc,
+                exclude_booking_id=booking.id,
+            ):
+                raise HTTPException(status_code=409, detail="The teacher is unavailable")
         count = await db.scalar(
             select(func.count(Booking.id)).where(
+                Booking.merchant_id == merchant.id,
                 Booking.batch_schedule_id == schedule.id,
                 Booking.booking_date == payload.new_booking_date,
                 Booking.id != booking.id,
                 occupying_booking(now_utc),
             )
         )
-        if int(count or 0) >= schedule.max_capacity:
+        if int(count or 0) >= chosen.max_capacity:
             raise HTTPException(status_code=409, detail="This class is full")
         booking.batch_schedule_id = schedule.id
-        booking.end_time = schedule.end_time
+        booking.end_time = chosen.end_time
+        booking.staff_member_id = chosen.staff_member_id
     else:
         duration = (
             timedelta(minutes=service.duration_minutes)

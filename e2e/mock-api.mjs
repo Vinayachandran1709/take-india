@@ -21,9 +21,10 @@ const services = [{ ...common, id: serviceId, title: 'Synthetic appointment', bo
 { ...common, id: demoId, title: 'Synthetic demo', booking_mode: 'BATCH', price: '0.00',
   advance_token_amount: '0.00', max_capacity: 5, is_free_demo: true }];
 const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG3sAAAAASUVORK5CYII=';
-let token, status, ownerBooking;
+let token, status, ownerBooking, exceptions, confirmations;
 function reset() {
   token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT';
+  exceptions = []; confirmations = 0;
   ownerBooking = { id: bookingId, service_id: serviceId, service_title: services[0].title,
     booking_reference: 'TI-SYNTHETIC-1', customer_name: 'Synthetic Customer', customer_phone: '+919000000002',
     booking_date: '2030-01-07', start_time: '10:00:00', end_time: '11:00:00',
@@ -60,10 +61,13 @@ http.createServer(async (request, response) => {
   const reply = (data, status = 200) => { response.writeHead(status).end(JSON.stringify(data)); };
   if (path === '/health') return reply({ mode: 'mocked-browser-no-db' });
   if (path === '/__reset') { reset(); return reply({ reset: true }); }
+  if (path === '/__counts') return reply({ confirmations, booking_status: ownerBooking.booking_status });
   if (path === '/api/v1/merchant/me' || path === '/api/v1/auth/me') return reply(merchant);
   if (path === '/api/v1/auth/login' || path === '/api/v1/auth/signup') return reply({ access_token: randomBytes(32).toString('base64url'), merchant });
   if (path === '/api/v1/auth/slug-available') return reply({ available: true });
   if (path === '/api/v1/services') return reply(services);
+  if (path === '/api/v1/staff') return reply([]);
+  if (path.endsWith('/batch-schedules')) return reply([]);
   if (path.endsWith('/custom-fields')) return reply([]);
   if (path === '/api/v1/storefront/synthetic-studio') return reply({ merchant, services, categories: ['Services'] });
   if (path.endsWith('/available-slots')) return reply({ available_slots: [{ start_time: '10:00', end_time: '11:00', available: true, available_staff: [], batch_schedule_id: demoId, remaining_capacity: 5 }] });
@@ -72,6 +76,17 @@ http.createServer(async (request, response) => {
   if (path === `/api/v1/manage/${token}`) return reply(booking());
   if (path === `/api/v1/manage/${token}/payment-claim`) { status = 'CONFIRMED'; return reply({ booking_status: status, advance_status: 'CLAIMED' }); }
   if (path === '/api/v1/merchants/me/bookings') return reply({ items: [ownerBooking], total: 1, offset: 0, limit: 25, timezone: merchant.timezone, merchant_slug: merchant.slug });
+  if (path === '/api/v1/merchants/me/schedule-exceptions') return reply(exceptions);
+  if (path === '/api/v1/merchants/me/schedule-exceptions/preview') return reply({ operation: input,
+    change: input.draft, preview_hash: randomBytes(32).toString('hex'), affected: [{ id: bookingId,
+      reference: ownerBooking.booking_reference, service: ownerBooking.service_title,
+      date: ownerBooking.booking_date, time: ownerBooking.start_time, advance_status: 'CLAIMED' }] });
+  if (path === '/api/v1/merchants/me/schedule-exceptions/confirm') {
+    if (input.confirm_cancellations !== true) return reply({ error: { message: 'Review required' } }, 400);
+    confirmations += 1; ownerBooking.booking_status = 'CANCELLED'; ownerBooking.refund_due = true;
+    exceptions.push({ id: bookingId, is_active: true, draft: input.operation.draft });
+    return reply({ cancelled: 1, idempotent: false });
+  }
   if (path.endsWith('/payment/received')) { Object.assign(ownerBooking, { advance_status: 'RECEIVED', amount_paid: '25.00', payment_review_required: false }); return reply({ advance_status: 'RECEIVED' }); }
   return reply({ error: { message: 'Synthetic route not implemented' } }, 404);
 }).listen(3999, '127.0.0.1');

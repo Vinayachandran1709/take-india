@@ -134,6 +134,8 @@ export type OperatingHour = {
 }
 
 export type BatchSchedule = {
+  staff_member_id: string | null
+  one_off_date: string | null
   id: string
   service_id: string
   day_of_week: number

@@ -49,6 +49,7 @@ class PaymentClaimRequest(BaseModel):
 
 
 class ManageRescheduleRequest(BaseModel):
+    new_batch_schedule_id: UUID | None = None
     new_booking_date: date
     new_start_time: time
 

@@ -18,7 +18,7 @@ from app.core.clock import require_aware_utc
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
-from app.models import Booking, BookingManagementLink, Customer, Service
+from app.models import Booking, BookingManagementLink, Customer, Merchant, Service
 from app.models.enums import BookingStatus, PaymentStatus
 from app.schemas.operations import (
     AttendanceRequest,
@@ -163,6 +163,7 @@ async def mark_attendance(
 
 
 async def owned_booking(db, merchant, booking_id):
+    await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
     row = (await db.execute(select(Booking, Service).join(Service, and_(
         Service.id == Booking.service_id, Service.merchant_id == Booking.merchant_id,
     )).where(Booking.id == booking_id, Booking.merchant_id == merchant.id)
