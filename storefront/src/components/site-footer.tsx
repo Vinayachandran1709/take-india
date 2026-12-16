@@ -8,6 +8,7 @@ const footerLinks = [
   { label: "Privacy", href: "/privacy" },
   { label: "Refund & Cancellation", href: "/refund-policy" },
   { label: "Contact", href: "/contact" },
+  { label: "Shipping", href: "/shipping-policy" },
 ];
 
 export function SiteFooter() {

@@ -21,7 +21,7 @@ export const SITE_CONFIG = {
   PRODUCT_VIDEO_URL: "",
 } as const;
 
-export const PUBLIC_PATHS = ["/", "/pricing", "/terms", "/privacy", "/refund-policy", "/contact"] as const;
+export const PUBLIC_PATHS = ["/", "/pricing", "/terms", "/privacy", "/refund-policy", "/shipping-policy", "/contact"] as const;
 
 export function publicMetadata(title: string, description: string, path: string): Metadata {
   const url = `${SITE_CONFIG.SITE_URL}${path === "/" ? "" : path}`;
