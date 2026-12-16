@@ -110,6 +110,12 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           <div><dt className="text-[var(--muted)]">Reference</dt><dd className="font-semibold">{booking.booking_reference}</dd></div>
         </dl>
         <p className="mt-4 text-xs text-[var(--muted)]">Times shown in {booking.timezone}.</p>
+        <p className="mt-3 text-sm text-[var(--muted)]">{booking.change_cutoff_hours != null
+          ? `You can cancel or reschedule only when more than ${booking.change_cutoff_hours} hours remain. At or after the cutoff, contact the business.`
+          : "Your original service change policy applies. Contact the business when self-service changes are unavailable."}</p>
+        {booking.refund_due && <p className="mt-3 text-sm">{booking.advance_status === "CLAIMED"
+          ? "Your claimed advance needs owner review. Receipt has not been verified; contact the business about any refund."
+          : "Contact the business to arrange your refund directly. Refunds are handled offline."}</p>}
       </section>
 
       {message && <p role="status" className="mt-5 rounded-2xl border border-[#b8dbc8] bg-[#f3fbf6] p-4 text-[var(--brand)]">{message}</p>}

@@ -3,6 +3,7 @@ from app.models.billing import BillingPayment, BillingWebhookEvent
 from app.models.entities import (
     BatchSchedule,
     Booking,
+    BookingManagementLink,
     Customer,
     Merchant,
     OperatingHour,
@@ -26,6 +27,7 @@ __all__ = [
     "BillingWebhookEvent",
     "BatchSchedule",
     "Booking",
+    "BookingManagementLink",
     "Customer",
     "Merchant",
     "MessageLog",

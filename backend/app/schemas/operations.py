@@ -2,11 +2,13 @@
 
 from datetime import date, time
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel
 
 from app.models.enums import BookingStatus, PaymentStatus
+from app.schemas.manage import ManageRescheduleRequest
 
 
 class OwnerBooking(BaseModel):
@@ -14,6 +16,7 @@ class OwnerBooking(BaseModel):
     booking_reference: str
     service_id: UUID
     service_title: str
+    staff_member_id: UUID | None = None
     customer_name: str
     customer_phone: str
     booking_date: date
@@ -24,6 +27,8 @@ class OwnerBooking(BaseModel):
     total_amount: Decimal
     amount_paid: Decimal
     payment_review_required: bool
+    refund_due: bool = False
+    advance_status: str = "PAY_AT_VENUE"
 
 
 class BookingPage(BaseModel):
@@ -32,6 +37,7 @@ class BookingPage(BaseModel):
     offset: int
     limit: int
     timezone: str
+    merchant_slug: str
 
 
 class CustomerItem(BaseModel):
@@ -51,3 +57,7 @@ class CustomerPage(BaseModel):
 
 class AttendanceRequest(BaseModel):
     attended: bool
+
+
+class OwnerRescheduleRequest(ManageRescheduleRequest):
+    customer_agreed: Literal[True]

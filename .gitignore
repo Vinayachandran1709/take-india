@@ -36,3 +36,4 @@ venv/
 *.sqlite
 
 *.log
+work/

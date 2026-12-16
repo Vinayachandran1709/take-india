@@ -22,7 +22,7 @@ NOW = datetime(2030, 1, 6, 12, tzinfo=UTC)
 
 
 def synthetic():
-    merchant = SimpleNamespace(id=uuid4(), timezone="Asia/Kolkata")
+    merchant = SimpleNamespace(id=uuid4(), timezone="Asia/Kolkata", slug="synthetic-studio")
     booking = SimpleNamespace(
         id=uuid4(), merchant_id=merchant.id, customer_id=uuid4(), service_id=uuid4(),
         booking_reference="TI-SYNTHETIC-1", booking_date=date(2030, 1, 6),

@@ -2,7 +2,7 @@ import axios from 'axios'
 
 import { clearAccessToken, getAccessToken } from './auth'
 
-export type ApiError = { error?: { code?: string; message?: string; details?: unknown } }
+export type ApiError = { detail?: string; error?: { code?: string; message?: string; details?: unknown } }
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1',
@@ -30,7 +30,8 @@ api.interceptors.response.use(
 
 export function errorMessage(error: unknown): string {
   if (axios.isAxiosError<ApiError>(error)) {
-    return error.response?.data?.error?.message ?? 'Something went wrong.'
+    return error.response?.data?.error?.message ??
+      (typeof error.response?.data?.detail === 'string' ? error.response.data.detail : 'Something went wrong.')
   }
   return 'Something went wrong.'
 }

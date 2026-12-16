@@ -10,6 +10,7 @@ export type Merchant = {
   timezone: string
   is_active: boolean
   billing: BillingSummary | null
+  change_cutoff_hours: number | null
 }
 
 export type BillingSummary = {
@@ -89,6 +90,7 @@ export type OwnerBooking = {
   booking_reference: string
   service_id: string
   service_title: string
+  staff_member_id: string | null
   customer_name: string
   customer_phone: string
   booking_date: string
@@ -99,10 +101,13 @@ export type OwnerBooking = {
   total_amount: string
   amount_paid: string
   payment_review_required: boolean
+  refund_due: boolean
+  advance_status: string
 }
 
 export type OwnerBookingPage = {
   items: OwnerBooking[]; total: number; offset: number; limit: number; timezone: string
+  merchant_slug: string
 }
 
 export type CustomerPage = {

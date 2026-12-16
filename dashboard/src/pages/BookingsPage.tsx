@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
+import { OwnerReschedule } from '../components/OwnerReschedule'
 import type { OwnerBooking, OwnerBookingPage } from '../lib/types'
 
 const statuses = ['CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED', 'PENDING_PAYMENT', 'EXPIRED']
@@ -11,12 +12,14 @@ export function BookingsPage() {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [needsVerification, setNeedsVerification] = useState(false)
+  const [refundOnly, setRefundOnly] = useState(false)
+  const [editing, setEditing] = useState('')
   const [offset, setOffset] = useState(0)
   const [result, setResult] = useState<{ key: string; page: OwnerBookingPage | null; error: string }>({ key: '', page: null, error: '' })
   const [actionError, setError] = useState('')
   const [busy, setBusy] = useState('')
   const [revision, setRevision] = useState(0)
-  const requestKey = JSON.stringify([period, status, query, offset, needsVerification, revision])
+  const requestKey = JSON.stringify([period, status, query, offset, needsVerification, refundOnly, revision])
   const loading = result.key !== requestKey
   const page = loading ? null : result.page
   const error = actionError || (loading ? '' : result.error)
@@ -26,11 +29,22 @@ export function BookingsPage() {
     api.get<OwnerBookingPage>('/merchants/me/bookings', {
       signal: controller.signal,
       params: { period, booking_status: status || undefined, search: query, offset,
-        limit: 25, needs_verification: needsVerification },
+        limit: 25, needs_verification: needsVerification, refund_due: refundOnly },
     }).then(({ data }) => { if (!controller.signal.aborted) setResult({ key: requestKey, page: data, error: '' }) })
       .catch((requestError) => { if (!controller.signal.aborted) setResult({ key: requestKey, page: null, error: errorMessage(requestError) }) })
     return () => controller.abort()
-  }, [period, status, query, offset, needsVerification, revision, requestKey])
+  }, [period, status, query, offset, needsVerification, refundOnly, revision, requestKey])
+
+  async function cancel(booking: OwnerBooking) {
+    if (!window.confirm(`Cancel ${booking.booking_reference}? Any claimed/received advance will be flagged for offline refund review.`)) return
+    setBusy(booking.id)
+    setError('')
+    try {
+      await api.post(`/merchants/me/bookings/${booking.id}/cancel`)
+      setRevision((value) => value + 1)
+    } catch (requestError) { setError(errorMessage(requestError)) }
+    finally { setBusy('') }
+  }
 
   async function attendance(booking: OwnerBooking, attended: boolean) {
     if (!window.confirm(`Mark ${booking.booking_reference} as ${attended ? 'attended' : 'no-show'}?`)) return
@@ -63,6 +77,7 @@ export function BookingsPage() {
       <label>Customer, phone, service or reference<input value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} /></label>
       <button type="submit" className="primary">Search bookings</button>
       <label className="flex items-center gap-2"><input type="checkbox" checked={needsVerification} onChange={(event) => { setNeedsVerification(event.target.checked); setOffset(0) }} />Needs verification</label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={refundOnly} onChange={(event) => { setRefundOnly(event.target.checked); setOffset(0) }} />Refund review due</label>
     </form>
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
     {loading && <p role="status" className="mt-6">Loading bookings…</p>}
@@ -76,10 +91,14 @@ export function BookingsPage() {
         <p className="mt-3">{booking.customer_name} · <a className="underline" href={`tel:${booking.customer_phone}`}>{booking.customer_phone}</a></p>
         <p className="mt-1 text-sm text-[#68756e]">{booking.booking_reference} · Service ₹{booking.total_amount} · Recorded received ₹{booking.amount_paid}</p>
         {booking.payment_review_required && <p className="mt-2 text-sm font-semibold">Payment needs owner verification.</p>}
+        {booking.refund_due && <p className="mt-2 text-sm font-semibold">{booking.advance_status === 'CLAIMED' ? 'Refund review: advance claimed, receipt unverified.' : 'Refund due: resolve directly with the customer offline.'}</p>}
         {booking.booking_status === 'CONFIRMED' && <div className="mt-4 flex flex-wrap gap-2">
+          <button className="secondary" disabled={busy !== ''} onClick={() => setEditing(editing === booking.id ? '' : booking.id)}>Reschedule</button>
           <button className="secondary" disabled={busy !== ''} onClick={() => void attendance(booking, true)}>{busy === booking.id ? 'Saving…' : 'Mark attended'}</button>
           <button className="secondary" disabled={busy !== ''} onClick={() => void attendance(booking, false)}>Mark no-show</button>
         </div>}
+        {['CONFIRMED', 'PENDING_PAYMENT'].includes(booking.booking_status) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void cancel(booking)}>Cancel booking</button>}
+        {editing === booking.id && booking.booking_status === 'CONFIRMED' && <OwnerReschedule booking={booking} slug={page.merchant_slug} onClose={() => setEditing('')} onDone={() => { setEditing(''); setRevision((value) => value + 1) }} />}
       </li>)}</ol>
       <nav className="mt-6 flex items-center justify-between gap-3" aria-label="Booking pages">
         <button className="secondary" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - 25))}>Previous</button>

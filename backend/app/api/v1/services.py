@@ -6,10 +6,24 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import CurrentMerchant, DatabaseSession
 from app.core.exceptions import AppError
-from app.models import Service, ServiceStaff, StaffMember
+from app.models import Merchant, Service, ServiceStaff, StaffMember
 from app.schemas.api import ServiceCreate, ServiceOut, ServiceUpdate, ServiceValues
 
 router = APIRouter(prefix="/services", tags=["services"])
+
+
+def apply_merchant_policy(merchant, values):
+    cutoff = getattr(merchant, "change_cutoff_hours", None)
+    if cutoff is not None:
+        values.update(allow_cancellations=True, cancel_cutoff_hours=cutoff,
+                      reschedule_cutoff_hours=cutoff)
+
+
+async def lock_merchant_policy(merchant, db):
+    # Serialize service writes with an owner-wide policy change; refresh a
+    # merchant loaded before another transaction committed its new cutoff.
+    return await db.scalar(select(Merchant).where(Merchant.id == merchant.id)
+                           .with_for_update().execution_options(populate_existing=True))
 
 
 async def scoped_service(
@@ -92,7 +106,9 @@ async def list_services(
 async def create_service(
     payload: ServiceCreate, merchant: CurrentMerchant, db: DatabaseSession
 ) -> ServiceOut:
+    merchant = await lock_merchant_policy(merchant, db)
     values = payload.model_dump(exclude={"staff_member_ids"})
+    apply_merchant_policy(merchant, values)
     service = Service(merchant_id=merchant.id, **values)
     db.add(service)
     await db.flush()
@@ -116,9 +132,11 @@ async def update_service(
     merchant: CurrentMerchant,
     db: DatabaseSession,
 ) -> ServiceOut:
+    merchant = await lock_merchant_policy(merchant, db)
     service = await scoped_service(service_id, merchant.id, db)
     existing_staff_ids = await staff_ids_for(service.id, db)
     changes = payload.model_dump(exclude_unset=True)
+    apply_merchant_policy(merchant, changes)
     requested_staff_ids = changes.pop("staff_member_ids", existing_staff_ids)
     merged = {
         "title": service.title,

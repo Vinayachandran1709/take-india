@@ -86,4 +86,8 @@ export type ManagedBooking = {
   timezone: string;
   can_cancel: boolean;
   can_reschedule: boolean;
+  change_cutoff_hours?: number | null;
+  policy_transition?: boolean;
+  refund_due?: boolean;
+  advance_status?: string;
 };

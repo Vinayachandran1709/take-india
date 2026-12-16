@@ -2,18 +2,22 @@
 
 import csv
 import io
+import logging
 from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.core.clock import require_aware_utc
+from app.core.config import get_settings
 from app.core.exceptions import AppError
-from app.models import Booking, Customer, Service
+from app.core.management_token import new_management_token
+from app.models import Booking, BookingManagementLink, Customer, Service
 from app.models.enums import BookingStatus
 from app.schemas.operations import (
     AttendanceRequest,
@@ -21,10 +25,15 @@ from app.schemas.operations import (
     CustomerItem,
     CustomerPage,
     OwnerBooking,
+    OwnerRescheduleRequest,
 )
 from app.services.availability_service import local_datetime
+from app.services.booking_changes import move_booking
+from app.services.change_policy import cancel_booking
+from app.services.whatsapp_service import dispatch_booking_message
 
 router = APIRouter(prefix="/merchants/me", tags=["owner operations"])
+logger = logging.getLogger(__name__)
 
 
 def literal_search(value: str) -> str:
@@ -49,11 +58,14 @@ def owner_booking(row) -> OwnerBooking:
     return OwnerBooking(
         id=booking.id, booking_reference=booking.booking_reference,
         service_id=booking.service_id, service_title=title,
+        staff_member_id=getattr(booking, "staff_member_id", None),
         customer_name=name, customer_phone=phone,
         booking_date=booking.booking_date, start_time=booking.start_time,
         end_time=booking.end_time, booking_status=booking.booking_status,
         payment_status=booking.payment_status, total_amount=booking.total_amount,
         amount_paid=booking.amount_paid, payment_review_required=booking.payment_review_required,
+        refund_due=getattr(booking, "refund_due", False),
+        advance_status=getattr(booking, "advance_status", "PAY_AT_VENUE"),
     )
 
 
@@ -64,6 +76,7 @@ async def list_owner_bookings(
     booking_status: BookingStatus | None = None,
     search: str = Query(default="", max_length=120),
     needs_verification: bool = False,
+    refund_due: bool = False,
     offset: int = Query(default=0, ge=0, le=1_000_000),
     limit: int = Query(default=25, ge=1, le=100),
 ) -> BookingPage:
@@ -80,6 +93,8 @@ async def list_owner_bookings(
         query = query.where(Booking.booking_status == booking_status)
     if needs_verification:
         query = query.where(Booking.payment_review_required.is_(True))
+    if refund_due:
+        query = query.where(Booking.refund_due.is_(True))
     if search.strip():
         pattern = literal_search(search)
         query = query.where(or_(*[
@@ -94,7 +109,7 @@ async def list_owner_bookings(
     rows = await db.execute(query.order_by(*ordering).offset(offset).limit(limit))
     return BookingPage(
         items=[owner_booking(row) for row in rows.all()], total=total,
-        offset=offset, limit=limit, timezone=merchant.timezone,
+        offset=offset, limit=limit, timezone=merchant.timezone, merchant_slug=merchant.slug,
     )
 
 
@@ -128,6 +143,85 @@ async def mark_attendance(
         ))
     await db.commit()
     return {"booking_status": target.value}
+
+
+async def owned_booking(db, merchant, booking_id):
+    row = (await db.execute(select(Booking, Service).join(Service, and_(
+        Service.id == Booking.service_id, Service.merchant_id == Booking.merchant_id,
+    )).where(Booking.id == booking_id, Booking.merchant_id == merchant.id)
+        .with_for_update(of=Booking))).one_or_none()
+    if row is None:
+        raise AppError("NOT_FOUND", "Booking not found", 404)
+    return row[0], row[1]
+
+
+async def notify_owner_action(db, merchant, booking, service, background_tasks, *, token=None):
+    """Called only after commit. A notification lookup/outage cannot undo the action."""
+    if booking.whatsapp_consent_at is None:
+        return
+    try:
+        customer = await db.scalar(select(Customer).where(
+            Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
+        ))
+    except SQLAlchemyError:
+        logger.warning("Owner-action notification lookup unavailable after commit")
+        return
+    if customer is None:
+        return
+    settings = get_settings()
+    when = local_datetime(booking.booking_date, booking.start_time, merchant.timezone).strftime(
+        "%d %b %Y, %I:%M %p"
+    )
+    base = settings.public_storefront_url.rstrip("/")
+    if token is None:
+        template = settings.whatsapp_booking_cancelled_by_business_template
+        params = (merchant.business_name, service.title, when, f"{base}/{merchant.slug}")
+    else:
+        template = settings.whatsapp_reschedule_confirmation_template
+        params = (service.title, merchant.business_name, when, f"{base}/manage/{token}")
+    background_tasks.add_task(dispatch_booking_message, merchant.id, booking.id,
+                              customer.phone_number, template, params)
+
+
+@router.post("/bookings/{booking_id}/cancel")
+async def cancel_owner_booking(
+    booking_id: UUID, merchant: CurrentMerchant, db: DatabaseSession,
+    background_tasks: BackgroundTasks,
+):
+    booking, service = await owned_booking(db, merchant, booking_id)
+    if booking.booking_status == BookingStatus.CANCELLED:
+        return {"booking_status": "CANCELLED", "refund_due": booking.refund_due}
+    if booking.booking_status not in {BookingStatus.CONFIRMED, BookingStatus.PENDING_PAYMENT}:
+        raise AppError("INVALID_STATE", "Only open bookings can be cancelled", 409)
+    cancel_booking(booking)
+    await db.commit()
+    await notify_owner_action(db, merchant, booking, service, background_tasks)
+    return {"booking_status": "CANCELLED", "refund_due": booking.refund_due}
+
+
+@router.post("/bookings/{booking_id}/reschedule")
+async def reschedule_owner_booking(
+    booking_id: UUID, payload: OwnerRescheduleRequest,
+    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
+    background_tasks: BackgroundTasks,
+):
+    booking, service = await owned_booking(db, merchant, booking_id)
+    if booking.booking_status != BookingStatus.CONFIRMED:
+        raise AppError("INVALID_STATE", "Only confirmed bookings can be rescheduled", 409)
+    if (booking.booking_date, booking.start_time) == (
+        payload.new_booking_date, payload.new_start_time,
+    ):
+        return {"booking_status": "CONFIRMED"}
+    await move_booking(db, booking, service, merchant, payload, require_aware_utc(clock()))
+    token = None
+    if booking.whatsapp_consent_at is not None:
+        token, digest = new_management_token()
+        db.add(BookingManagementLink(token_hash=digest, booking_id=booking.id,
+                                     merchant_id=merchant.id))
+    # The old token hash is never rotated; every prior link remains usable.
+    await db.commit()
+    await notify_owner_action(db, merchant, booking, service, background_tasks, token=token)
+    return {"booking_status": "CONFIRMED"}
 
 
 def customer_query(merchant_id: UUID, search: str, today):

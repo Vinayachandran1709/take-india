@@ -45,6 +45,8 @@ class Merchant(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("slug", name="uq_merchants_slug"),
         UniqueConstraint("email", name="uq_merchants_email"),
+        CheckConstraint("change_cutoff_hours IS NULL OR change_cutoff_hours >= 0",
+                        name="merchant_change_cutoff_nonnegative"),
         CheckConstraint(
             "subscription_status IN ('trialing', 'active', 'past_due', 'expired', 'cancelled')",
             name="merchant_subscription_status",
@@ -67,6 +69,10 @@ class Merchant(TimestampMixin, Base):
     google_place_id: Mapped[str | None] = mapped_column(String(255))
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="Asia/Kolkata")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # NULL preserves legacy per-service behavior until an explicit conflict choice.
+    change_cutoff_hours: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, default=24, server_default=text("24")
+    )
 
     trial_ends_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -319,6 +325,10 @@ class Booking(TimestampMixin, Base):
         UniqueConstraint("booking_reference", name="uq_bookings_reference"),
         UniqueConstraint("management_token_hash", name="uq_bookings_management_token_hash"),
         UniqueConstraint("id", "merchant_id", name="uq_booking_id_merchant"),
+        CheckConstraint(
+            "advance_status IN ('PAY_AT_VENUE','AWAITING','CLAIMED','RECEIVED','NOT_RECEIVED')",
+            name="booking_advance_status",
+        ),
         CheckConstraint("start_time < end_time", name="valid_interval"),
         CheckConstraint("total_amount >= 0", name="total_nonnegative"),
         CheckConstraint("amount_to_pay >= 0", name="payable_nonnegative"),
@@ -363,6 +373,12 @@ class Booking(TimestampMixin, Base):
     # Store only a digest of the future bearer link, never its raw token.
     management_token_hash: Mapped[str | None] = mapped_column(String(64))
     whatsapp_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    advance_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="PAY_AT_VENUE", server_default="PAY_AT_VENUE"
+    )
+    refund_due: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     amount_paid: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), nullable=False, default=Decimal("0"), server_default="0"
     )
@@ -373,3 +389,21 @@ class Booking(TimestampMixin, Base):
     @property
     def balance_due(self) -> Decimal:
         return max(self.total_amount - self.amount_paid, Decimal("0"))
+
+
+class BookingManagementLink(Base):
+    """Additional opaque links preserve every earlier customer management URL."""
+
+    __tablename__ = "booking_management_links"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["booking_id", "merchant_id"], ["bookings.id", "bookings.merchant_id"],
+            name="fk_management_link_booking_tenant", ondelete="CASCADE",
+        ),
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    booking_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    merchant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
+    )

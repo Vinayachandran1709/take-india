@@ -300,7 +300,7 @@ def test_v1_migration_is_additive_and_reversible_without_database_access():
 
     config = Config()
     config.set_main_option("script_location", str(MIGRATION.parents[1]))
-    assert ScriptDirectory.from_config(config).get_heads() == ["c82a6d91e5f0"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["f02a8b6d4c11"]
 
     def render(operation):
         output = StringIO()

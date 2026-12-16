@@ -23,6 +23,10 @@ class ManageBookingResponse(BaseModel):
     timezone: str
     can_cancel: bool
     can_reschedule: bool
+    change_cutoff_hours: int | None = None
+    policy_transition: bool = False
+    refund_due: bool = False
+    advance_status: str = "PAY_AT_VENUE"
 
 
 class ManageRescheduleRequest(BaseModel):

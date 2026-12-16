@@ -15,6 +15,7 @@ from app.core.database import get_db
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
 from app.models.enums import BookingMode, BookingStatus
+from app.services import booking_changes
 from app.v1_main import app
 
 NOW = datetime(2030, 1, 6, 0, 0, tzinfo=UTC)
@@ -94,6 +95,7 @@ def booking_data(*, mode=BookingMode.APPOINTMENT):
     service = SimpleNamespace(
         id=uuid4(),
         title="Yoga",
+        is_active=True,
         booking_mode=mode,
         allow_cancellations=True,
         cancel_cutoff_hours=12,
@@ -143,6 +145,10 @@ async def test_manage_get_exposes_only_booking_details_and_policy_flags():
         "timezone": "Asia/Kolkata",
         "can_cancel": True,
         "can_reschedule": True,
+        "change_cutoff_hours": None,
+        "policy_transition": True,
+        "refund_due": False,
+        "advance_status": "PAY_AT_VENUE",
     }
     assert token not in response.text
     statement = db.statements[0]
@@ -213,7 +219,7 @@ async def test_manage_notifications_respect_consent_after_commit(monkeypatch, ac
         return None
 
     monkeypatch.setattr(manage_module, "dispatch_booking_message", send)
-    monkeypatch.setattr(manage_module, "appointment_resource", resource)
+    monkeypatch.setattr(booking_changes, "appointment_resource", resource)
     async with client_for(db) as client:
         response = await client.post(
             f"/api/v1/manage/{token}/{action}",
@@ -241,7 +247,7 @@ async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
         assert db.commits == 1
         sent.append((args, kwargs))
 
-    monkeypatch.setattr(manage_module, "appointment_resource", available_resource)
+    monkeypatch.setattr(booking_changes, "appointment_resource", available_resource)
     monkeypatch.setattr(manage_module, "dispatch_booking_message", send)
     async with client_for(db) as client:
         response = await client.post(
@@ -312,7 +318,7 @@ async def test_appointment_reschedule_rejects_occupied_resource(monkeypatch):
     async def occupied_resource(*args, **kwargs):
         raise AppError("SLOT_UNAVAILABLE", "This appointment time is unavailable", 409)
 
-    monkeypatch.setattr(manage_module, "appointment_resource", occupied_resource)
+    monkeypatch.setattr(booking_changes, "appointment_resource", occupied_resource)
     async with client_for(db) as client:
         response = await client.post(
             f"/api/v1/manage/{token}/reschedule",

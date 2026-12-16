@@ -85,6 +85,7 @@ class MerchantOut(ApiModel):
     google_place_id: str | None
     timezone: str
     is_active: bool
+    change_cutoff_hours: int | None = None
     created_at: datetime
     updated_at: datetime
     billing: BillingSummary | None = None
@@ -102,6 +103,13 @@ class MerchantUpdate(ApiModel):
     cover_image_url: str | None = Field(default=None, max_length=500)
     address: str | None = None
     timezone: str | None = None
+    change_cutoff_hours: int | None = Field(default=None, ge=0, le=2_147_483_647)
+
+    @model_validator(mode="after")
+    def require_explicit_policy(self):
+        if "change_cutoff_hours" in self.model_fields_set and self.change_cutoff_hours is None:
+            raise ValueError("Choose a non-negative cutoff to activate the unified policy")
+        return self
 
     @field_validator("phone_number")
     @classmethod
