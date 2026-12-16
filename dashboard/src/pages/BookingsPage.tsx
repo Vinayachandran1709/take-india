@@ -99,6 +99,7 @@ export function BookingsPage() {
         <div className="flex flex-wrap justify-between gap-3">
           <div><h2>{booking.service_title}</h2><p className="mt-1">{booking.booking_date} · {booking.start_time.slice(0, 5)}–{booking.end_time.slice(0, 5)}</p></div>
           <span className="tag self-start">{booking.booking_status.replaceAll('_', ' ')}</span>
+          {booking.is_demo && <span className="tag self-start">Demo</span>}
         </div>
         <p className="mt-3">{booking.customer_name} · <a className="underline" href={`tel:${booking.customer_phone}`}>{booking.customer_phone}</a></p>
         <p className="mt-1 text-sm text-[#68756e]">{booking.booking_reference} · Service ₹{booking.total_amount} · Recorded received ₹{booking.amount_paid}</p>

@@ -12,6 +12,7 @@ from app.schemas.manage import ManageRescheduleRequest
 
 
 class OwnerBooking(BaseModel):
+    is_demo: bool = False
     id: UUID
     booking_reference: str
     service_id: UUID

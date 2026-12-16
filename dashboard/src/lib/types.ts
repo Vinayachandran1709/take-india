@@ -42,6 +42,7 @@ export type Staff = { id: string; name: string; is_active: boolean; created_at: 
 export type BookingMode = 'APPOINTMENT' | 'BATCH' | 'CUSTOM_ORDER'
 
 export type Service = {
+  is_free_demo: boolean
   id: string
   title: string
   description: string | null
@@ -88,6 +89,7 @@ export type AgendaResponse = {
 }
 
 export type OwnerBooking = {
+  is_demo: boolean
   id: string
   booking_reference: string
   service_id: string

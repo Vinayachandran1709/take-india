@@ -34,6 +34,7 @@ export default async function MerchantStorefront({ params }: PageProps<"/[slug]"
                     <Link key={service.id} href={`/${slug}/services/${service.id}`} className="group rounded-3xl border border-[var(--border)] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[var(--brand)] sm:p-6">
                       <div className="flex items-start justify-between gap-4"><span className="rounded-full bg-[#eef7f1] px-3 py-1 text-xs font-semibold text-[var(--brand)]">{service.booking_mode.replace("_", " ")}</span><ArrowRight className="text-[var(--brand)] transition group-hover:translate-x-1" size={19} /></div>
                       <h3 className="mt-6 text-xl font-bold tracking-tight">{service.title}</h3>
+                      {service.is_free_demo && <p className="mt-3 font-bold text-[var(--brand)]">Free demo class · one per person</p>}
                       <p className="mt-2 line-clamp-2 text-sm leading-6 text-[var(--muted)]">{service.description ?? "Reserve this service online."}</p>
                       <div className="mt-6 flex items-end justify-between"><span className="font-bold">{rupees(service.price)}</span><span className="flex items-center gap-1 text-xs text-[var(--muted)]"><CalendarClock size={14} />{service.duration_minutes ? `${service.duration_minutes} min` : service.booking_mode === "BATCH" ? "Scheduled class" : `${service.prep_lead_time_hours ?? 0}h notice`}</span></div>
                     </Link>

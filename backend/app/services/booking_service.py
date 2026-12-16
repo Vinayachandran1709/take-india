@@ -438,6 +438,9 @@ async def initiate_booking(
         )
 
     customer = await upsert_customer(db, merchant.id, payload.customer_name, payload.customer_phone)
+    is_demo = getattr(service, "is_free_demo", False)
+    if is_demo:
+        await require_demo_eligibility(db, merchant.id, customer.id)
     payable = (
         service.advance_token_amount
         if service.advance_token_amount > Decimal("0.00")
@@ -450,6 +453,7 @@ async def initiate_booking(
         db,
         {
             "merchant_id": merchant.id,
+            "is_demo": is_demo,
             "service_id": service.id,
             "customer_id": customer.id,
             "whatsapp_consent_at": now_utc if payload.whatsapp_consent else None,
@@ -459,8 +463,8 @@ async def initiate_booking(
             "start_time": start_time,
             "end_time": end_time,
             "custom_field_responses": responses,
-            "total_amount": service.price,
-            "amount_to_pay": payable,
+            "total_amount": Decimal("0.00") if is_demo else service.price,
+            "amount_to_pay": Decimal("0.00") if is_demo else payable,
             "payment_status": PaymentStatus.PENDING,
             "booking_status": BookingStatus.PENDING_PAYMENT,
             "hold_expires_at": hold_expires_at,
@@ -472,6 +476,18 @@ async def initiate_booking(
         payload.booking_date,
         reference_factory,
     )
+
+
+async def require_demo_eligibility(db, merchant_id, customer_id):
+    # The existing upsert locks this normalized phone/customer until commit.
+    existing = await db.scalar(select(Booking.id).where(
+        Booking.merchant_id == merchant_id, Booking.customer_id == customer_id,
+        Booking.is_demo.is_(True), Booking.booking_status != BookingStatus.CANCELLED,
+    ).limit(1))
+    if existing is not None:
+        raise AppError(
+            "DEMO_ALREADY_BOOKED", "A free demo has already been booked for this number", 409,
+        )
 
 
 async def confirm_booking_without_payment(

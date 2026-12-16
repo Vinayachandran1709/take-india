@@ -70,6 +70,7 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
         by_service[field.service_id].append(CustomFieldOut.model_validate(field))
     public_services = [
         PublicServiceOut(
+            is_free_demo=getattr(service, "is_free_demo", False),
             id=service.id,
             title=service.title,
             description=service.description,

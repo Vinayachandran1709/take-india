@@ -139,6 +139,7 @@ async def update_service(
     apply_merchant_policy(merchant, changes)
     requested_staff_ids = changes.pop("staff_member_ids", existing_staff_ids)
     merged = {
+        "is_free_demo": getattr(service, "is_free_demo", False),
         "title": service.title,
         "description": service.description,
         "category": service.category,

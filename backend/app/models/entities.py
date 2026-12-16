@@ -121,6 +121,8 @@ class Service(TimestampMixin, Base):
         CheckConstraint("price >= 0", name="price_nonnegative"),
         CheckConstraint("advance_token_amount >= 0", name="advance_nonnegative"),
         CheckConstraint("advance_token_amount <= price", name="advance_not_above_price"),
+        CheckConstraint("NOT is_free_demo OR (price = 0 AND advance_token_amount = 0)",
+                        name="service_demo_free"),
         CheckConstraint(
             "reschedule_cutoff_hours IS NULL OR reschedule_cutoff_hours >= 0",
             name="reschedule_cutoff_nonnegative",
@@ -154,6 +156,8 @@ class Service(TimestampMixin, Base):
         enum_type(BookingMode, "booking_mode"), nullable=False
     )
     price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    is_free_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False,
+                                             server_default=text("false"))
     advance_token_amount: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), nullable=False, default=Decimal("0.00")
     )
@@ -333,6 +337,8 @@ class Booking(TimestampMixin, Base):
         ),
         CheckConstraint("start_time < end_time", name="valid_interval"),
         CheckConstraint("total_amount >= 0", name="total_nonnegative"),
+        CheckConstraint("NOT is_demo OR (total_amount = 0 AND amount_to_pay = 0)",
+                        name="booking_demo_free"),
         CheckConstraint("amount_to_pay >= 0", name="payable_nonnegative"),
         CheckConstraint("amount_to_pay <= total_amount", name="payable_not_above_total"),
         CheckConstraint(
@@ -343,10 +349,14 @@ class Booking(TimestampMixin, Base):
         Index("ix_bookings_merchant_customer_created", "merchant_id", "customer_id", "created_at"),
         Index("ix_bookings_service_date", "service_id", "booking_date"),
         Index("ix_bookings_staff_date", "staff_member_id", "booking_date"),
+        Index("uq_booking_demo_customer", "merchant_id", "customer_id", unique=True,
+              postgresql_where=text("is_demo AND booking_status <> 'CANCELLED'")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     booking_reference: Mapped[str] = mapped_column(String(32), nullable=False)
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False,
+                                        server_default=text("false"))
     merchant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("merchants.id", ondelete="RESTRICT"), nullable=False
     )

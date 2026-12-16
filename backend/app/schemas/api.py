@@ -152,6 +152,7 @@ class StaffOut(ApiModel):
 
 
 class ServiceValues(ApiModel):
+    is_free_demo: bool = False
     title: str = Field(min_length=2, max_length=160)
     description: str | None = None
     category: str = Field(min_length=1, max_length=100)
@@ -169,6 +170,9 @@ class ServiceValues(ApiModel):
 
     @model_validator(mode="after")
     def validate_mode_fields(self) -> "ServiceValues":
+        if self.is_free_demo:
+            self.price = Decimal("0.00")
+            self.advance_token_amount = Decimal("0.00")
         if self.advance_token_amount > self.price:
             raise ValueError("advance_token_amount cannot exceed price")
         if self.booking_mode == BookingMode.APPOINTMENT:
@@ -189,6 +193,7 @@ class ServiceCreate(ServiceValues):
 
 
 class ServiceUpdate(ApiModel):
+    is_free_demo: bool | None = None
     title: str | None = Field(default=None, min_length=2, max_length=160)
     description: str | None = None
     category: str | None = Field(default=None, min_length=1, max_length=100)
@@ -206,6 +211,7 @@ class ServiceUpdate(ApiModel):
 
 
 class ServiceOut(ApiModel):
+    is_free_demo: bool = False
     id: uuid.UUID
     title: str
     description: str | None
@@ -339,6 +345,7 @@ class PublicStaffOut(ApiModel):
 
 
 class PublicServiceOut(ApiModel):
+    is_free_demo: bool = False
     id: uuid.UUID
     title: str
     description: str | None
@@ -385,6 +392,7 @@ class BookingInitiateRequest(ApiModel):
 
 
 class BookingInitiateResponse(ApiModel):
+    is_demo: bool = False
     public_booking_token: str | None = None
     management_token: str | None = None
     booking_reference: str

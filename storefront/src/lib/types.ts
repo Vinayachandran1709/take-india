@@ -12,6 +12,7 @@ export type CustomField = {
 };
 
 export type Service = {
+  is_free_demo: boolean;
   id: string;
   title: string;
   description: string | null;

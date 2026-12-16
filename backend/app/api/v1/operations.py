@@ -61,6 +61,7 @@ def owner_booking_query(merchant_id: UUID):
 def owner_booking(row, now) -> OwnerBooking:
     booking, title, name, phone = row
     return OwnerBooking(
+        is_demo=getattr(booking, "is_demo", False),
         id=booking.id, booking_reference=booking.booking_reference,
         service_id=booking.service_id, service_title=title,
         staff_member_id=getattr(booking, "staff_member_id", None),
