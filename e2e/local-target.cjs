@@ -106,6 +106,9 @@ function verifyApproval({ requireEmpty = true, mode } = {}) {
   inspectContainer(value.container_id, mode); inspectDatabase(value.container_id, requireEmpty);
   return value;
 }
+// Standing runtime verification re-enters these exports; initialize before CLI dispatch.
+module.exports = { verifyApproval, checkManifest, checkContainer, checkDatabase, checkEmpty, checkEngine, schemaHash, revision, target, approvalPath,
+  inspectContainer, inspectDatabase, rejectInheritedConfiguration, codeSha };
 if (require.main === module) {
   try {
     const [operation, mode, id, suppliedHash] = process.argv.slice(2);
@@ -127,5 +130,3 @@ if (require.main === module) {
     else refuse('use documented owner authorization or verify command');
   } catch (error) { console.error(error.message.startsWith('FULL_LOCAL=') ? error.message : 'FULL_LOCAL=REFUSED safe target validation'); process.exitCode = 1; }
 }
-module.exports = { verifyApproval, checkManifest, checkContainer, checkDatabase, checkEmpty, checkEngine, schemaHash, revision, target, approvalPath,
-  inspectContainer, inspectDatabase, rejectInheritedConfiguration, codeSha };

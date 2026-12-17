@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { root, env } = require('./runtime.cjs');
 const POLICY = 'C:/Github_folder/take-india/docs/LOCAL_AUTOMATION_AUTHORIZATION.md';
-const POLICY_HASH = '83a935783367e6cabdfb59d013909e50e5eb4878c9dbde4c30110671b5482625';
+const POLICY_HASH = 'da6e35048a12c7036fc16870641a60c051aa67448d885a93d5b4db151d948ff5';
 const FULL_SCHEMA_HASH = '9cdfed0173da15190885c91ad8f3453c6d4e00c00a49aa78f7e80d1857481223';
 const CANDIDATE = 'fece3b2c2eee03c5e41b11b39a95cd0666c9de906cb358cbf503f8a3c12cf453';
 const PROTECTED = new Set(['4a532f97fe444c7655051a491438742245fa3eb624608a362876a1d64c78a351',
@@ -14,8 +14,8 @@ const scope = 'STANDING_DISPOSABLE_LOCAL_MVP_ONLY';
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 function refuse() { throw new Error('FULL_LOCAL=REFUSED standing-local safety/provenance'); }
 function authorityHash(text) {
-  // Seal all authority/boundary/ownership/acceptance text; appended messaging status grants no rights.
-  return hash(text.replaceAll('\r\n', '\n').split('\n## Observed messaging-tool limitation')[0].trimEnd());
+  // Coordination has frozen the reviewed policy. Any byte change invalidates the seal.
+  return hash(text);
 }
 function policy() {
   if (authorityHash(fs.readFileSync(POLICY, 'utf8')) !== POLICY_HASH) refuse();
