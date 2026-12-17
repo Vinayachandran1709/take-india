@@ -33,6 +33,9 @@ router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 
 
 async def state_for(merchant, db, now):
+    # SQL-expression updated_at is expired by writes even with expire_on_commit=False.
+    # Load it in the async context before Pydantic reads ORM attributes synchronously.
+    await db.refresh(merchant)
     first = None
     schedules = []
     if merchant.onboarding_first_service_id is not None:

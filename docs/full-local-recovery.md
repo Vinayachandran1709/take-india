@@ -4,6 +4,58 @@
 `C:\Users\vinayachandran\Documents\Codex\typein-v1-mvp`, branch `codex/v1-mvp`.
 Canonical progress/evidence remain in the underscore worktree's MVP_PROGRESS.md and LIVE_AUDIT_STATE.md.
 
+## Current checkpoint after the one approved diagnostic
+
+The owner-approved `13b60c03af29728e00fcbacfee14cc69d7765a96` diagnostic ran **once** on
+`7b4ad356d245a121dfb4192736a3ccd49567f00bfcf279f5ca2b56c612a088f4`. Result: **0 passed / 1 failed**.
+Its first failure is `onboarding.identity`, HTTP500 instead of200, helpers.mjs:28. Cleanup failures: none.
+Safe server evidence: MissingGreenlet, then ValidationError at onboarding.py:50; SQLSTATE not present.
+This is earlier than first-service creation and does not establish a common cause for all38 original failures.
+
+The diagnostic and source identify synchronous merchant serialization after identity commit. The model's
+SQL-expression updated_at is expired by the write, even with expire_on_commit=False. A database-free
+unbound-ORM reproduction produces the same500; explicit awaited refresh before the common onboarding
+response builder fixes it. The regression covers identity, first-service and finish responses, preserves
+all assertions, and uses no engine/database/network. The exact new reviewed SHA is in the canonical
+tracker/final report; neither database has been run against changed code.
+The async refresh approach follows [SQLAlchemy's implicit-I/O guidance](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html#preventing-implicit-io-when-using-asyncsession).
+
+Safe evidence: `work/browser-diagnose/results.json|html`, archived byte-identically at
+`work/browser-diagnose-history/13b60c03af29728e00fcbacfee14cc69d7765a96/f900da573adae8c8e95647d95360b05a83394f67bb16572e0f95b941e9a8e4c6/`.
+The diagnostic target/data and original failed target/data must stay preserved. The one diagnostic
+authorization is consumed; do not rerun or reset either target or edit its approval file.
+
+### Next owner checkpoint: final clean full-local target
+
+Review the explicit-refresh fix/new SHA and initialize the separately guarded full target.
+Use Windows CMD without inherited real provider/database credentials; stop after any failed command.
+Schema content/hash is unchanged and already reviewed; the owner applies it to this fresh target.
+
+```bat
+cd /d "C:\Users\vinayachandran\Documents\Codex\typein-v1-mvp"
+git status --short
+git rev-parse HEAD
+certutil -hashfile "docs\migrations\mvp_disposable_full_schema.sql" SHA256
+docker run --name typein-mvp-e2e-full --label typein.disposable=mvp-e2e-full -p 127.0.0.1:54331:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=typein_e2e -e POSTGRES_DB=typein_mvp_e2e -d postgres:18
+set "TYPEIN_FULL_CONTAINER_ID=PASTE_NEW_64_CHARACTER_ID"
+docker exec "%TYPEIN_FULL_CONTAINER_ID%" pg_isready -U typein_e2e -d typein_mvp_e2e
+node e2e\local-target.cjs check-empty full "%TYPEIN_FULL_CONTAINER_ID%" && docker exec -i "%TYPEIN_FULL_CONTAINER_ID%" psql -X -U typein_e2e -d typein_mvp_e2e -v ON_ERROR_STOP=1 < "docs\migrations\mvp_disposable_full_schema.sql"
+docker exec "%TYPEIN_FULL_CONTAINER_ID%" psql -X -U typein_e2e -d typein_mvp_e2e -tA -c "SELECT version_num FROM alembic_version ORDER BY version_num"
+```
+
+Expected: clean reviewed SHA, full-schema checksum below, accepting connections, EMPTY_TARGET=PASS,
+SQL COMMIT and sole revision9e72b1a430c6. No test data yet. Provide the new full64-character ID and
+explicitly authorize one full run for the exact new reviewed SHA/schema/target. Only after approval:
+
+```bat
+node e2e\local-target.cjs authorize full "%TYPEIN_FULL_CONTAINER_ID%" 9CDFED0173DA15190885C91AD8F3453C6D4E00C00A49AA78F7E80D1857481223
+set "TYPEIN_E2E_PYTHON=C:\Github_folder\take-india\backend\.venv\Scripts\python.exe"
+node e2e\run.cjs full
+```
+
+Prepared, NOT EXECUTED. Required acceptance remains38/38 actual checks with no skips/retries;
+a new failure requires its own diagnosis/fix/authorization, never a blind rerun. Provider/physical/pilot gates remain separate.
+
 ## Verified finding and preserved evidence
 
 The original approved commit was `3c59a26024078ce0f437cba0e61aeea0288de800`.
@@ -37,7 +89,7 @@ Static trace compared browser/API first-service fields with FirstService/Service
 dependencies, merchant lock, service flush, optional teacher/hours, commit and reviewed schema constraints.
 Existing DB-free onboarding tests pass. **No application root cause is established yet; no application fix is claimed.**
 
-## Next owner checkpoint: one focused diagnostic, not the full suite
+## Historical diagnostic checkpoint — executed once; do not repeat
 
 The canonical tracker/final handoff identifies the exact new reviewed code SHA. No DB execution is authorized
 until the owner approves that SHA, this schema checksum and the new exact container ID. Schema content is unchanged:
