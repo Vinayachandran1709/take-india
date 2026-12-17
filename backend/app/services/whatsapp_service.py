@@ -6,10 +6,11 @@ import uuid
 from dataclasses import dataclass
 
 import httpx
+from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
-from app.models import MessageLog
+from app.models import Merchant, MessageLog
 from app.services.email_service import send_email
 
 logger = logging.getLogger(__name__)
@@ -188,6 +189,10 @@ async def dispatch_booking_message(
     record_id = uuid.uuid4()
     try:
         async with SessionLocal() as db:
+            # Booking mutations lock merchant before booking. Match that order before
+            # the log INSERT acquires its booking/merchant foreign-key locks.
+            await db.execute(select(Merchant.id).where(
+                Merchant.id == merchant_id).with_for_update())
             db.add(
                 MessageLog(
                     id=record_id,

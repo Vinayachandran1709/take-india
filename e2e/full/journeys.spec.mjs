@@ -70,7 +70,8 @@ for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal s
     await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
     const saved = await snapshot(owner);
     expect(saved.bookings.length === 1 && saved.bookings[0].status === 'CONFIRMED').toBe(true);
-    await expect.poll(async () => (await snapshot(owner)).logs.length).toBe(1);
+    await control(owner.request, 'idle', {});
+    expect((await snapshot(owner)).logs.length).toBe(1);
     expect((await snapshot(owner)).logs[0].template).toBe('owner_new_booking_v1');
     const download = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Add to calendar (.ics)' }).click();
@@ -115,7 +116,8 @@ test('advance hold claim receipt not-received and late receipt preserve capacity
   expect((await snapshot(owner)).logs.length).toBe(0);
   expect((await publicBooking(owner, { start_time: '11:00' })).status()).toBe(429);
   await Promise.all([claim(owner, held), claim(owner, held)]);
-  await expect.poll(async () => (await snapshot(owner)).logs.length).toBe(2);
+  await control(owner.request, 'idle', {});
+  expect((await snapshot(owner)).logs.length).toBe(2);
   let state = await snapshot(owner);
   expect(state.bookings[0].advance === 'CLAIMED' && state.bookings[0].paid === '0.00').toBe(true);
   expect(state.logs.length).toBe(2);
@@ -123,7 +125,8 @@ test('advance hold claim receipt not-received and late receipt preserve capacity
   await result(await owner.call('POST', `/merchants/me/bookings/${id}/payment/received`, { received: true }));
   await result(await owner.call('POST', `/merchants/me/bookings/${id}/payment/received`, { received: true }));
   await result(await owner.call('POST', `/merchants/me/bookings/${id}/cancel`));
-  await expect.poll(async () => (await snapshot(owner)).logs.length).toBe(3);
+  await control(owner.request, 'idle', {});
+  expect((await snapshot(owner)).logs.length).toBe(3);
   state = await snapshot(owner);
   expect(state.bookings[0].refund_due && state.bookings[0].advance === 'RECEIVED').toBe(true);
   const other = await book(owner, { customer_phone: '9000000003', start_time: '11:00' });
@@ -179,7 +182,14 @@ test('all five exceptions stale-preview rejection overlapping resources and idem
   const refreshed = await exception(owner, change.confirmation.operation.draft);
   expect(refreshed.preview.affected.length).toBe(2);
   await result(await refreshed.confirm());
-  await expect.poll(async () => (await snapshot(owner)).logs.length).toBe(6);
+  await control(owner.request, 'idle', {});
+  const notifications = (await snapshot(owner)).logs;
+  expect(notifications.length).toBe(6);
+  for (const booking of (await snapshot(owner)).bookings) {
+    expect(notifications.filter(row => row.booking_id === booking.id).map(row => row.template).sort()).toEqual([
+      'booking_cancelled_by_business_v1', 'booking_confirmation_v1', 'owner_new_booking_v1',
+    ]);
+  }
   const count = (await snapshot(owner)).logs.length;
   await result(await refreshed.confirm());
   const closed = await snapshot(owner);
@@ -284,7 +294,12 @@ test('trial Checkout is transitional cancellation preserves trial and resubscrip
   const originalTrial = owner.merchant.billing.trial_ends_at;
   await page.goto(`${DASH}/dashboard/billing`);
   await page.getByRole('button', { name: 'Subscribe', exact: true }).click();
-  await expect.poll(async () => (await result(await owner.call('GET', '/billing'))).summary.processing).toBe(true);
+  await expect(page.getByText('Subscription authorization received.', { exact: false })).toBeVisible();
+  const authorized = await result(await owner.call('GET', '/billing'));
+  expect(authorized.summary.authorization_confirmed).toBe(true);
+  expect(authorized.summary.processing).toBe(false);
+  expect(authorized.summary.effective_status).toBe('trialing');
+  expect(authorized.payments.length).toBe(0);
   const subscriptions = await control(owner.request, 'subscriptions');
   const subscription = subscriptions.at(-1);
   expect(subscription.plan_id === 'plan_synthetic' && subscription.quantity === 1 && subscription.total_count === 120 && Boolean(subscription.start_at)).toBe(true);
@@ -295,7 +310,8 @@ test('trial Checkout is transitional cancellation preserves trial and resubscrip
   await expect(page.getByText('Subscription authorization received.', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel subscription', exact: true }).click();
   await page.getByRole('button', { name: 'Confirm cancellation', exact: true }).click();
-  await expect.poll(async () => (await result(await owner.call('GET', '/billing'))).summary.effective_status).toBe('cancelled');
+  await expect(page.getByText('Your subscription is cancelled.', { exact: false })).toBeVisible();
+  expect((await result(await owner.call('GET', '/billing'))).summary.effective_status).toBe('cancelled');
   billing = await result(await owner.call('GET', '/billing'));
   expect(billing.summary.trial_ends_at === originalTrial && billing.summary.locked === false).toBe(true);
   const again = await result(await owner.call('POST', '/billing/subscribe', { plan_id: 'client-cannot-choose', amount: 1 }));

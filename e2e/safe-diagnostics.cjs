@@ -11,6 +11,8 @@ const routes = new Map([
   ['/api/v1/onboarding/first-service', 'onboarding.first-service'],
   ['/api/v1/onboarding/finish', 'onboarding.finish'], ['/api/v1/services', 'services'],
   ['/api/v1/bookings/initiate', 'booking.initiate'], ['/scenario', 'control.scenario'],
+  ['/api/v1/merchants/me/schedule-exceptions/confirm', 'exceptions.confirm'],
+  ['/api/v1/merchants/me/bookings', 'owner.bookings'], ['/api/v1/billing', 'billing.summary'],
   ['/idle', 'control.idle'], ['/diagnostics', 'control.diagnostics'],
 ]);
 const routeNames = new Set([...routes.values(), 'other']);
@@ -61,9 +63,12 @@ module.exports = { diagnosis, source, testIdentity, numeric, httpStatus, routeFo
 module.exports.serverDiagnosis = value => {
   const categories = new Set(['IntegrityError', 'DBAPIError', 'StatementError', 'ProgrammingError',
     'MissingGreenlet', 'ValidationError', 'TypeError', 'ValueError', 'AttributeError', 'RuntimeError',
-    'ArgumentError', 'NotNullViolationError', 'ForeignKeyViolationError', 'UniqueViolationError', 'CheckViolationError']);
-  const states = new Set(['23502', '23503', '23505', '23514', '22003', '22P02', '42703', '42P01']);
-  const serverFiles = new Set(['onboarding.py', 'services.py', 'entities.py', 'session_service.py']);
+    'ArgumentError', 'NotNullViolationError', 'ForeignKeyViolationError', 'UniqueViolationError', 'CheckViolationError',
+    'NameError', 'KeyError', 'DetachedInstanceError', 'InvalidRequestError', 'OperationalError', 'InterfaceError',
+    'DeadlockDetectedError', 'AssertionError', 'ResponseValidationError', 'ExceptionGroup']);
+  const states = new Set(['23502', '23503', '23505', '23514', '22003', '22P02', '42703', '42P01', '40P01']);
+  const serverFiles = new Set(['onboarding.py', 'services.py', 'entities.py', 'session_service.py',
+    'operations.py', 'schedule_exceptions.py', 'whatsapp_service.py']);
   const at = value?.source;
   return { route: routeNames.has(value?.route) ? value.route : 'other',
     category: categories.has(value?.category) ? value.category : 'failure',

@@ -280,7 +280,8 @@ async def snapshot(request: Request):
         return {"bookings": [{"id": str(b.id), "reference": b.booking_reference,
             "status": b.booking_status, "advance": b.advance_status, "refund_due": b.refund_due,
             "demo": b.is_demo, "paid": str(b.amount_paid)} for b in bookings],
-            "logs": [{"template": m.template_name, "status": m.status, "attempts": m.attempts,
+            "logs": [{"booking_id": str(m.booking_id), "template": m.template_name,
+                      "status": m.status, "attempts": m.attempts,
                       "provider_id": m.provider_message_id} for m in logs],
             "payment_count": len(payments), "auth_version": merchant.auth_version,
             "inbox_counts": {"whatsapp": inbox_counts[0], "meta": inbox_counts[1]}}

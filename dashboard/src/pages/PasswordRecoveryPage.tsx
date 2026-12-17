@@ -10,7 +10,16 @@ export function PasswordRecoveryPage({ mode }: { mode: 'forgot' | 'reset' }) {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   useEffect(() => {
-    if (mode === 'reset') window.history.replaceState(null, '', window.location.pathname)
+    if (mode !== 'reset') return
+    const captureLink = () => {
+      if (!window.location.hash) return
+      const next = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? ''
+      window.history.replaceState(null, '', window.location.pathname)
+      setToken(next); setDone(false); setMessage(''); setError('')
+    }
+    captureLink()
+    window.addEventListener('hashchange', captureLink)
+    return () => window.removeEventListener('hashchange', captureLink)
   }, [mode])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

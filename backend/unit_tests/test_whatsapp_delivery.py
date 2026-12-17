@@ -105,13 +105,36 @@ class FakeLogSession:
         return None
 
     def add(self, record):
+        assert self.state.get("merchant_lock") == record.merchant_id
         self.state["record"] = record
+
+    async def execute(self, query):
+        sql = str(query)
+        assert "merchants.id" in sql and "FOR UPDATE" in sql
+        self.state["merchant_lock"] = query.compile().params["id_1"]
 
     async def get(self, _model, _id):
         return self.state["record"]
 
     async def commit(self):
         self.state["commits"] += 1
+
+
+async def test_log_insert_takes_merchant_lock_before_booking_foreign_key(monkeypatch):
+    state = {"commits": 0}
+    merchant_id, booking_id = uuid4(), uuid4()
+    monkeypatch.setattr(whatsapp_service, "SessionLocal", lambda: FakeLogSession(state))
+
+    async def send(*args):
+        assert state["merchant_lock"] == merchant_id
+        assert state["commits"] == 1
+        return whatsapp_service.SendResult(True, provider_message_id="synthetic")
+
+    monkeypatch.setattr(whatsapp_service, "_send_template", send)
+    await whatsapp_service.dispatch_booking_message(
+        merchant_id, booking_id, "+919000000001", "owner_new_booking_v1", ())
+    assert state["commits"] == 2
+    assert state["record"].status == "sent"
 
 
 async def test_retry_is_bounded_and_owner_email_fallback_runs(monkeypatch):

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import safe from '../safe-diagnostics.cjs';
+import { ownerRequest } from '../recover-session.mjs';
 
 export const API = 'http://127.0.0.1:3999/api/v1';
 export const DASH = 'http://127.0.0.1:3517';
@@ -45,20 +46,7 @@ export async function ownerSession(request, merchant, email, password, csrf) {
     const data = await result(await request.post(`${API}/auth/login`, { data: { email: owner.email, password: owner.password }, headers: { Origin: DASH } }));
     owner.csrf = data.csrf_token; owner.merchant = data.merchant;
   };
-  owner.call = async (method, path, data) => {
-    const execute = () => request.fetch(`${API}${path}`, { method: method.toUpperCase(), data,
-      headers: { Origin: DASH, 'X-CSRF-Token': owner.csrf } });
-    let response = await execute();
-    if (response.status() === 401) {
-      const nonce = await request.get(`${API}/auth/csrf`, { headers: { Origin: DASH } });
-      if (nonce.status() === 200) {
-        owner.csrf = (await nonce.json()).csrf_token;
-        const refresh = await request.post(`${API}/auth/refresh`, { data: {}, headers: { Origin: DASH, 'X-CSRF-Token': owner.csrf } });
-        if (refresh.status() === 200) response = await execute();
-      }
-    }
-    return response;
-  };
+  owner.call = ownerRequest(request, owner, API, DASH);
   owner.service = (await result(await owner.call('GET', '/services')))[0];
   owner.batches = await result(await owner.call('GET', `/services/${owner.service.id}/batch-schedules`));
   return owner;

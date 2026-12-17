@@ -26,6 +26,12 @@ class SafeReporter {
     // Parent annotations arrive at their own step-end event, after failed leaves.
     // Resolve the retained leaf's safe metadata only once every step has ended.
     for (const step of state.failedSteps) {
+      // A completed successful expect/test.step may have caught an internal polling failure.
+      let handled = false;
+      for (let parent = step.parent; parent; parent = parent.parent) {
+        if (['expect', 'test.step'].includes(parent.category) && !parent.error) handled = true;
+      }
+      if (handled || (result.status === 'passed' && !result.error && !result.errors?.length)) continue;
       const safe = diagnosis(step);
       if (safe.phase === 'cleanup') state.cleanupFailures.push(safe);
       else state.firstFailure ??= safe;

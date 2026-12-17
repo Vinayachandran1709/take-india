@@ -4,13 +4,18 @@ from pathlib import PurePosixPath
 
 ROUTES = {"/api/v1/onboarding/identity": "onboarding.identity",
           "/api/v1/onboarding/first-service": "onboarding.first-service",
-          "/api/v1/onboarding/finish": "onboarding.finish"}
+          "/api/v1/onboarding/finish": "onboarding.finish",
+          "/api/v1/merchants/me/schedule-exceptions/confirm": "exceptions.confirm"}
 CATEGORIES = {"IntegrityError", "DBAPIError", "StatementError", "ProgrammingError",
               "MissingGreenlet", "ValidationError", "TypeError", "ValueError",
               "AttributeError", "RuntimeError", "ArgumentError", "NotNullViolationError",
-              "ForeignKeyViolationError", "UniqueViolationError", "CheckViolationError"}
-STATES = {"23502", "23503", "23505", "23514", "22003", "22P02", "42703", "42P01"}
-FILES = {"onboarding.py", "services.py", "entities.py", "session_service.py"}
+              "ForeignKeyViolationError", "UniqueViolationError", "CheckViolationError",
+              "NameError", "KeyError", "DetachedInstanceError", "InvalidRequestError",
+              "OperationalError", "InterfaceError", "DeadlockDetectedError", "AssertionError",
+              "ResponseValidationError", "ExceptionGroup"}
+STATES = {"23502", "23503", "23505", "23514", "22003", "22P02", "42703", "42P01", "40P01"}
+FILES = {"onboarding.py", "services.py", "entities.py", "session_service.py",
+         "operations.py", "schedule_exceptions.py", "whatsapp_service.py"}
 
 
 def safe_exception(exc, route):

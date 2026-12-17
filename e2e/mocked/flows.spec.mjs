@@ -136,6 +136,11 @@ test('reset form removes the fragment and validates matching passwords', async (
   await page.getByLabel('Confirm new password').fill('synthetic-new-password');
   await page.getByRole('button', { name: 'Save new password' }).click();
   await expect(page.getByRole('status')).toHaveText('Password updated. Sign in again.');
+  // Reopening a link in the same document must restore the form and scrub its fragment.
+  await page.goto(`http://127.0.0.1:3517/reset-password#token=${'y'.repeat(43)}`);
+  await expect(page).toHaveURL('http://127.0.0.1:3517/reset-password');
+  await expect(page.getByLabel('New password', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0);
 });
 
 for (const [index, label] of ['Salon', 'Bridal studio', 'Nail studio', 'Yoga or dance studio', 'Beauty clinic', 'Health and wellness clinic'].entries()) {

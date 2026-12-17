@@ -105,3 +105,20 @@ test('JSON HTML console and server annotations contain only allowed diagnostics'
   assert.equal(report.results[0].diagnostics.serverFailures[0].sqlstate, '23503');
   assert.ok(saved.find(item => item.file.endsWith('results.html')).content.includes('firstFailure'));
 });
+
+test('handled poll failures do not replace a later original failure or stain a passed test', () => {
+  const reporter = new Reporter({ mode: 'full' }), entry = testCase(), result = attempt();
+  capture(() => {
+    reporter.onTestBegin(entry, result);
+    const completedPoll = { category: 'expect', annotations: [], error: undefined };
+    reporter.onStepEnd(entry, result, step('test', { fail: true, parent: completedPoll, line: 1 }));
+    reporter.onStepEnd(entry, result, step('test', { fail: true, line: 99 }));
+    reporter.onTestEnd(entry, result);
+    const passed = { retry: 0, status: 'passed', duration: 1, errors: [] };
+    reporter.onTestBegin(entry, passed);
+    reporter.onStepEnd(entry, passed, step('test', { fail: true, parent: completedPoll }));
+    reporter.onTestEnd(entry, passed);
+  });
+  assert.equal(reporter.results[0].diagnostics.firstFailure.source.line, 99);
+  assert.equal(reporter.results[1].diagnostics.firstFailure, null);
+});
