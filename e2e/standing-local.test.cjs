@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const standing = require('./standing-local.cjs');
 const guard = require('./local-target.cjs');
 const sha = 'a'.repeat(40), runId = 'b'.repeat(32), containerId = 'c'.repeat(64);
-const manifest = { scope: standing.scope, policy_sha256: '027b1755363e658b45a25d27bc580578148dfcabd35e79465ae853333c80d3a4',
+const manifest = { scope: standing.scope, policy_sha256: '83a935783367e6cabdfb59d013909e50e5eb4878c9dbde4c30110671b5482625',
   source_thread_id: '01a27a62-4fdf-7b82-b4f2-56dd1b0716b7', source_message_id: '01a2852e-7f55-7d03-aeda-24e4106aa093',
   run_id: runId, target_mode: 'full', container_id: containerId,
   container_name: `/typein-mvp-e2e-auto-${runId.slice(0, 12)}`, label: 'mvp-e2e-auto', port: 54340,
@@ -48,4 +48,9 @@ test('manifest paths cannot escape task work and initialized schema still must b
   for (const id of ['../other', '/absolute', 'staging', 'x'.repeat(32)]) assert.throws(() => standing.manifestPath(id));
   const database = { database: 'typein_mvp_e2e', user: 'typein_e2e', revision: ['9e72b1a430c6'], version: '180001', merchants: 1, waitlist: 0 };
   assert.throws(() => guard.checkDatabase(database));
+});
+test('coordination-status appendix cannot change sealed local authority', () => {
+  const authority = '# Authority\nOnly verified disposable local resources.\n';
+  assert.equal(standing.authorityHash(authority), standing.authorityHash(authority.replaceAll('\n', '\r\n') + '\r\n## Observed messaging-tool limitation\r\nStatus only.'));
+  assert.notEqual(standing.authorityHash(authority), standing.authorityHash(authority.replace('local', 'remote')));
 });

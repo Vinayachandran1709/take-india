@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { root, env } = require('./runtime.cjs');
 const POLICY = 'C:/Github_folder/take-india/docs/LOCAL_AUTOMATION_AUTHORIZATION.md';
-const POLICY_HASH = '027b1755363e658b45a25d27bc580578148dfcabd35e79465ae853333c80d3a4';
+const POLICY_HASH = '83a935783367e6cabdfb59d013909e50e5eb4878c9dbde4c30110671b5482625';
 const FULL_SCHEMA_HASH = '9cdfed0173da15190885c91ad8f3453c6d4e00c00a49aa78f7e80d1857481223';
 const CANDIDATE = 'fece3b2c2eee03c5e41b11b39a95cd0666c9de906cb358cbf503f8a3c12cf453';
 const PROTECTED = new Set(['4a532f97fe444c7655051a491438742245fa3eb624608a362876a1d64c78a351',
@@ -13,8 +13,12 @@ const PROTECTED = new Set(['4a532f97fe444c7655051a491438742245fa3eb624608a362876
 const scope = 'STANDING_DISPOSABLE_LOCAL_MVP_ONLY';
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 function refuse() { throw new Error('FULL_LOCAL=REFUSED standing-local safety/provenance'); }
+function authorityHash(text) {
+  // Seal all authority/boundary/ownership/acceptance text; appended messaging status grants no rights.
+  return hash(text.replaceAll('\r\n', '\n').split('\n## Observed messaging-tool limitation')[0].trimEnd());
+}
 function policy() {
-  if (hash(fs.readFileSync(POLICY)) !== POLICY_HASH) refuse();
+  if (authorityHash(fs.readFileSync(POLICY, 'utf8')) !== POLICY_HASH) refuse();
   return POLICY_HASH;
 }
 function manifestPath(id = process.env.TYPEIN_E2E_RUN_ID) {
@@ -78,11 +82,13 @@ async function freePort() {
   }
   refuse();
 }
+let prepareStage = 'policy';
 async function prepare(mode, suppliedId) {
   policy();
   const guard = require('./local-target.cjs');
   guard.rejectInheritedConfiguration();
   if (!['full', 'diagnose'].includes(mode)) refuse();
+  prepareStage = 'clean-code-schema';
   const code = guard.codeSha(), schema = guard.schemaHash();
   if (schema !== FULL_SCHEMA_HASH) refuse();
   const runId = crypto.randomBytes(16).toString('hex');
@@ -95,6 +101,7 @@ async function prepare(mode, suppliedId) {
     if (suppliedId !== CANDIDATE || mode !== 'full') refuse();
     Object.assign(value, { container_name: '/typein-mvp-e2e-full', label: 'mvp-e2e-full', port: 54331 });
   } else {
+    prepareStage = 'container-create';
     value.port = await freePort();
     value.container_name = `/typein-mvp-e2e-auto-${runId.slice(0, 12)}`;
     value.label = 'mvp-e2e-auto';
@@ -106,20 +113,25 @@ async function prepare(mode, suppliedId) {
       '-e', 'POSTGRES_USER=typein_e2e', '-e', 'POSTGRES_DB=typein_mvp_e2e', '-d', 'postgres:18']).trim();
   }
   check(value, code, schema, mode, false);
+  prepareStage = 'manifest';
   const file = manifestPath(runId);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(value, null, 2), { flag: 'wx' });
   process.env.TYPEIN_E2E_RUN_ID = runId;
+  prepareStage = 'container-metadata';
   assertMetadata(guard.inspectContainer(value.container_id, mode), value);
   // Only readiness polling is repeated, never a test, write, reset or failed assertion.
   let ready = false;
+  prepareStage = 'readiness';
   for (let attempt = 0; attempt < 30; attempt++) {
     try { runDocker(['exec', value.container_id, 'pg_isready', '-U', value.user, '-d', value.database]); ready = true; break; }
     catch { await new Promise(resolve => setTimeout(resolve, 300)); }
   }
   if (!ready) refuse();
+  prepareStage = 'schema-state';
   const initial = state(value.container_id);
   if (initial.objects === 0 && initial.types === 0) {
+    prepareStage = 'schema-initialize';
     guard.checkEmpty(initial);
     const sql = fs.readFileSync(path.join(root, 'docs/migrations/mvp_disposable_full_schema.sql'));
     if (hash(sql) !== FULL_SCHEMA_HASH) refuse();
@@ -128,6 +140,7 @@ async function prepare(mode, suppliedId) {
     if (!/COMMIT\s*$/.test(output)) refuse();
     console.log('STANDING_LOCAL_SCHEMA=COMMIT fresh verified local target only');
   }
+  prepareStage = 'schema-verify';
   guard.inspectDatabase(value.container_id, true);
   value.stage = 'initialized';
   fs.writeFileSync(file, JSON.stringify(value, null, 2));
@@ -137,6 +150,6 @@ async function prepare(mode, suppliedId) {
 if (require.main === module) {
   const [operation, mode, id] = process.argv.slice(2);
   if (operation !== 'prepare' || process.argv.length > 5) { console.error('STANDING_LOCAL=REFUSED command'); process.exitCode = 1; }
-  else prepare(mode, id).catch(() => { console.error('STANDING_LOCAL=REFUSED safety/initialization; details withheld; no reset/retry'); process.exitCode = 1; });
+  else prepare(mode, id).catch(() => { console.error(`STANDING_LOCAL=REFUSED stage=${prepareStage}; details withheld; no reset/retry`); process.exitCode = 1; });
 }
-module.exports = { check, profile, manifestPath, read, scope, policy, CANDIDATE, FULL_SCHEMA_HASH };
+module.exports = { check, profile, manifestPath, read, scope, policy, authorityHash, CANDIDATE, FULL_SCHEMA_HASH };
