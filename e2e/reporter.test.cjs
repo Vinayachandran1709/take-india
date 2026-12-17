@@ -4,6 +4,13 @@ const Reporter = require('./safe-reporter.cjs');
 const fs = require('node:fs');
 
 const secret = 'synthetic-private-token-must-never-appear';
+test('browser diagnostics allow only static categories and routes', () => {
+  const { browserDiagnosis } = require('./safe-diagnostics.cjs');
+  const output = JSON.stringify(browserDiagnosis({ kind: secret, category: secret, route: secret,
+    url: secret, message: secret, headers: { authorization: secret } }));
+  assert.equal(output.includes(secret), false);
+  assert.deepEqual(JSON.parse(output), { kind: 'browser-error', category: 'error', route: 'other' });
+});
 const testCase = (id = 'one') => ({ id, location: { file: 'C:/repo/e2e/full/journeys.spec.mjs', line: 16 },
   titlePath: () => ['', 'desktop-chrome', `${secret}?token=${secret}`], expectedStatus: 'passed' });
 const attempt = (retry = 0) => ({ retry, status: 'failed', duration: 10,

@@ -2,7 +2,7 @@
 const path = require('node:path');
 const phases = new Set(['setup', 'test', 'cleanup']);
 const files = new Set(['journeys.spec.mjs', 'diagnosis.spec.mjs', 'helpers.mjs', 'flows.spec.mjs',
-  'reporter-lifecycle.spec.mjs', 'reporter.test.cjs']);
+  'reporter-lifecycle.spec.mjs', 'reporter.test.cjs', 'owner.spec.mjs', 'sender.spec.mjs', 'navigation.spec.mjs']);
 const routes = new Map([
   ['/api/v1/auth/signup', 'auth.signup'], ['/api/v1/auth/login', 'auth.login'],
   ['/api/v1/auth/me', 'auth.me'], ['/api/v1/auth/csrf', 'auth.csrf'],
@@ -60,6 +60,15 @@ function testIdentity(test) {
   return `${project} / ${at ? `${at.file}:${at.line}` : 'unlisted-test'}`;
 }
 module.exports = { diagnosis, source, testIdentity, numeric, httpStatus, routeFor };
+module.exports.browserDiagnosis = value => ({
+  kind: ['pageerror', 'console-error'].includes(value?.kind) ? value.kind : 'browser-error',
+  category: ['Error', 'TypeError', 'ReferenceError', 'SyntaxError', 'RangeError'].includes(value?.category) ? value.category : 'error',
+  route: ['agenda', 'bookings', 'customers', 'services', 'schedules', 'settings', 'billing', 'auth', 'public', 'other'].includes(value?.route) ? value.route : 'other',
+});
+module.exports.safeMetric = value => ({
+  name: ['warm_content_ms', 'cold_ready_ms', 'merchant_reads', 'booking_reads'].includes(value?.name) ? value.name : 'other',
+  value: numeric(value?.value),
+});
 module.exports.serverDiagnosis = value => {
   const categories = new Set(['IntegrityError', 'DBAPIError', 'StatementError', 'ProgrammingError',
     'MissingGreenlet', 'ValidationError', 'TypeError', 'ValueError', 'AttributeError', 'RuntimeError',

@@ -114,6 +114,8 @@ class State:
         self.subscriptions = {}
         self.mail_keys = {}
         self.failed_whatsapp = False
+        self.whatsapp_error_code = None
+        self.whatsapp_attempts = []
         self.failures = []
 
 
@@ -157,11 +159,15 @@ def external(request):
             state.mail_keys[key] = identifier
         return httpx.Response(200, json={"id": identifier})
     if host == "graph.facebook.com" and path.endswith("/synthetic_sender/messages"):
-        if state.failed_whatsapp:
-            return httpx.Response(400, json={"error": {"code": 131026}})
+        state.whatsapp_attempts.append({"template": payload["template"]["name"],
+            "recipient": payload["to"]})
+        if state.failed_whatsapp or state.whatsapp_error_code:
+            return httpx.Response(400, json={"error": {"code": state.whatsapp_error_code or 131026}})
         identifier = f"wamid.synthetic.{uuid4()}"
         state.messages.append({"id": identifier, "recipient": payload["to"],
-            "template": payload["template"]["name"]})
+            "template": payload["template"]["name"],
+            "language": payload["template"]["language"]["code"],
+            "parameters": [item["text"] for item in payload["template"]["components"][0]["parameters"]]})
         return httpx.Response(200, json={"messages": [{"id": identifier}]})
     if host == "api.razorpay.com":
         if path == "/v1/plans/plan_synthetic" and request.method == "GET":
@@ -216,6 +222,8 @@ async def scenario():
     state.now = NOW
     state.messages, state.emails, state.mail_keys = [], [], {}
     state.failed_whatsapp = False
+    state.whatsapp_error_code = None
+    state.whatsapp_attempts = []
     state.failures = []
     auth_limits.limiter = AuthRateLimiter()
     booking_limits.creation_limiter = AuthRateLimiter()
@@ -242,13 +250,18 @@ async def clock(request: Request):
 
 @control.post("/provider-mode")
 async def provider_mode(request: Request):
-    state.failed_whatsapp = (await request.json()).get("failed_whatsapp") is True
+    data = await request.json()
+    code = data.get("whatsapp_error_code")
+    if code not in {None, 131026, 132015, 130429}:
+        return JSONResponse({"error": "Unknown synthetic provider mode"}, status_code=400)
+    state.failed_whatsapp = data.get("failed_whatsapp") is True
+    state.whatsapp_error_code = code
     return {"configured": True}
 
 
 @control.get("/inbox")
 async def inbox():
-    return {"messages": state.messages, "emails": state.emails}
+    return {"messages": state.messages, "emails": state.emails, "whatsapp_attempts": state.whatsapp_attempts}
 
 
 @control.get("/diagnostics")
@@ -281,6 +294,7 @@ async def snapshot(request: Request):
             "status": b.booking_status, "advance": b.advance_status, "refund_due": b.refund_due,
             "demo": b.is_demo, "paid": str(b.amount_paid)} for b in bookings],
             "logs": [{"booking_id": str(m.booking_id), "template": m.template_name,
+                      "recipient": m.recipient,
                       "status": m.status, "attempts": m.attempts,
                       "provider_id": m.provider_message_id} for m in logs],
             "payment_count": len(payments), "auth_version": merchant.auth_version,

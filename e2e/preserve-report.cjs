@@ -4,12 +4,13 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { root } = require('./runtime.cjs');
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
-function preserveFullReport() {
-  const folder = path.join(root, 'work/browser-full'), json = path.join(folder, 'results.json');
+function preserveFullReport(mode = 'full') {
+  if (!['full', 'acceptance'].includes(mode)) throw new Error('Unknown artifact mode');
+  const folder = path.join(root, `work/browser-${mode}`), json = path.join(folder, 'results.json');
   if (!fs.existsSync(json)) return null;
   const bytes = fs.readFileSync(json), report = JSON.parse(bytes);
   if (!/^[a-f0-9]{40}$/.test(report.evidence?.code_sha ?? '')) throw new Error('Report identity unavailable');
-  const archive = path.join(root, 'work/browser-full-history', report.evidence.code_sha, hash(bytes));
+  const archive = path.join(root, `work/browser-${mode}-history`, report.evidence.code_sha, hash(bytes));
   fs.mkdirSync(archive, { recursive: true });
   for (const name of ['results.json', 'results.html', 'public-desktop-chrome.png', 'public-mobile-chrome.png']) {
     const source = path.join(folder, name), destination = path.join(archive, name);

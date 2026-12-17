@@ -1,9 +1,9 @@
 // Supported step-end lifecycle preserves the first failure, independently of cleanup.
 const fs = require('node:fs');
 const path = require('node:path');
-const { diagnosis, testIdentity, numeric, serverDiagnosis } = require('./safe-diagnostics.cjs');
+const { diagnosis, testIdentity, numeric, serverDiagnosis, browserDiagnosis, safeMetric } = require('./safe-diagnostics.cjs');
 class SafeReporter {
-  constructor(options = {}) { this.mode = ['full', 'diagnose'].includes(options.mode) ? options.mode : 'mocked'; }
+  constructor(options = {}) { this.mode = ['full', 'diagnose', 'acceptance'].includes(options.mode) ? options.mode : 'mocked'; }
   results = [];
   attempts = new WeakMap();
   globalErrors = 0;
@@ -43,6 +43,12 @@ class SafeReporter {
         firstFailure: state.firstFailure, cleanupFailures: state.cleanupFailures,
         recordedFailures: state.failedSteps.length,
         resultErrorCount: Array.isArray(result.errors) ? result.errors.length : Number(Boolean(result.error)),
+        metrics: (result.annotations ?? []).filter(item => item.type === 'typein-metric').slice(0, 10).flatMap(item => {
+          try { return [safeMetric(JSON.parse(item.description))]; } catch { return []; }
+        }),
+        browserFailures: (result.annotations ?? []).filter(item => item.type === 'typein-browser-diagnostic').slice(0, 20).flatMap(item => {
+          try { return [browserDiagnosis(JSON.parse(item.description))]; } catch { return []; }
+        }),
         serverFailures: (result.annotations ?? []).filter(item => item.type === 'typein-server-diagnostic').slice(0, 20).flatMap(item => {
           try { return [serverDiagnosis(JSON.parse(item.description))]; } catch { return []; }
         }),
@@ -59,7 +65,7 @@ class SafeReporter {
     const report = { mode: this.mode !== 'mocked' ? `${this.mode === 'diagnose' ? 'focused diagnostic; ' : ''}real local API/PostgreSQL; external providers doubled; no real delivery/payment proof` : 'mocked-browser; no database or provider proof',
       status: result.status === 'passed' && this.globalErrors === 0 ? 'passed' : 'failed', globalErrors: this.globalErrors, results: this.results };
     if (this.mode !== 'mocked') {
-      const approved = JSON.parse(fs.readFileSync(require('./local-target.cjs').approvalPath(this.mode), 'utf8'));
+      const approved = JSON.parse(fs.readFileSync(require('./local-target.cjs').approvalPath(this.mode === 'acceptance' ? 'full' : this.mode), 'utf8'));
       report.evidence = { code_sha: approved.code_sha, schema_sha256: approved.schema_sha256, container_id: approved.container_id };
       if (approved.run_id) report.evidence.run_id = approved.run_id;
       if (approved.policy_sha256) report.evidence.policy_sha256 = approved.policy_sha256;

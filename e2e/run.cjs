@@ -1,16 +1,17 @@
 const { spawnSync } = require('node:child_process');
 const { env } = require('./runtime.cjs');
 const mode = process.argv[2];
-if (process.argv.length !== 3 || !['mocked', 'full', 'diagnose'].includes(mode)) {
+if (process.argv.length !== 3 || !['mocked', 'full', 'diagnose', 'acceptance'].includes(mode)) {
   console.error('BROWSER_CHECK=REFUSED Use explicit mocked or authorized full/diagnose mode.');
   process.exit(1);
 }
 if (mode !== 'mocked') {
   try {
-    process.env.TYPEIN_E2E_TARGET = mode;
-    require('./local-target.cjs').verifyApproval({ mode });
-    require('./preserve-report.cjs').preserveFullReport();
-    env.TYPEIN_E2E_TARGET = mode;
+    const targetMode = mode === 'acceptance' ? 'full' : mode;
+    process.env.TYPEIN_E2E_TARGET = targetMode;
+    require('./local-target.cjs').verifyApproval({ mode: targetMode });
+    require('./preserve-report.cjs').preserveFullReport(mode === 'acceptance' ? 'acceptance' : 'full');
+    env.TYPEIN_E2E_TARGET = targetMode;
     if (process.env.TYPEIN_E2E_RUN_ID) env.TYPEIN_E2E_RUN_ID = process.env.TYPEIN_E2E_RUN_ID;
     const fs = require('node:fs');
     const python = process.env.TYPEIN_E2E_PYTHON;
