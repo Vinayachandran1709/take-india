@@ -66,9 +66,13 @@ test('cold auth warm tabs deep links and delayed or failed revalidation keep usa
     expect((await page.goto(`${STORE}${path}`)).status()).toBe(200);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   }
-  expect((await page.goto(`${STORE}/synthetic-does-not-exist`)).status()).toBe(404);
+  expect((await page.request.get(`${API}/storefront/synthetic-does-not-exist`)).status()).toBe(404);
+  // Next.js commits HTTP200 before a streamed notFound; assert its actual UI and indexing contract.
+  await page.goto(`${STORE}/synthetic-does-not-exist`);
+  await expect(page.getByRole('heading', { name: '404', exact: true })).toBeVisible();
+  await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
   await page.goto(`${DASH}/forgot-password`);
-  await expect(page.getByRole('button', { name: 'Send reset email', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send reset instructions', exact: true })).toBeVisible();
 });
 
 test('late GETs cannot undo mutations or expose another merchant after logout and login', async ({ page, browser }) => {
@@ -88,10 +92,10 @@ test('late GETs cannot undo mutations or expose another merchant after logout an
   await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await oldCaptured.done;
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Cancel booking', exact: true }).click();
-  await expect(page.getByText('CANCELLED', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list').getByText('CANCELLED', { exact: true })).toBeVisible();
   oldRead.release();
   await control(a.request, 'idle', {});
-  await expect(page.getByText('CANCELLED', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list').getByText('CANCELLED', { exact: true })).toBeVisible();
   await page.unroute(`${API}/merchants/me/bookings?*`);
   const stale = barrier(), staleCaptured = barrier();
   hold = true;

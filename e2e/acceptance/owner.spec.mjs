@@ -64,7 +64,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
       expect(savedDemo.is_free_demo && Number(savedDemo.price) === 0 && Number(savedDemo.advance_token_amount) === 0).toBe(true);
     }
     await page.goto(`${STORE}/${owner.merchant.slug}`);
-    await expect(page.getByText('Synthetic test street', { exact: false })).toBeVisible();
+    await expect(page.getByText('Synthetic test street', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Synthetic browser service/ }).first()).toBeVisible();
     await page.goto(`${STORE}/${owner.merchant.slug}/services/${service.id}?date=${DAY}`);
     await page.getByRole('button', { name: mode === 'BATCH' ? /12:00–13:00/ : '12:00', exact: mode !== 'BATCH' }).click();
