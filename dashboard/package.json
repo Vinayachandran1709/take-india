@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node ../scripts/check_frontend_release.cjs dashboard && tsc -b && vite build",
+    "build": "node check_release.cjs dashboard && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },

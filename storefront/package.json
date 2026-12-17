@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node ../scripts/check_frontend_release.cjs storefront && next build --webpack",
+    "build": "node check_release.cjs storefront && next build --webpack",
     "start": "next start",
     "lint": "eslint"
   },
