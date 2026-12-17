@@ -72,7 +72,7 @@ test('shared sender keeps same-phone bookings template parameters links consent 
   } finally { await context.close(); }
 });
 
-test('shared sender paused rate-limited and rejected sends remain bounded without crossing owner fallbacks', async ({ page, browser }) => {
+test('shared sender paused rate-limited and rejected sends remain bounded without crossing owner fallbacks', async ({ page, browser }, info) => {
   const { a, b, context } = await setupPair(page, browser);
   try {
     for (const [code, attempts, start_time] of [[132015, 1, '10:00'], [130429, 3, '11:00'], [131026, 1, '12:00']]) {
@@ -89,6 +89,7 @@ test('shared sender paused rate-limited and rejected sends remain bounded withou
       expect((await snapshot(b)).logs.length).toBe(0);
     }
     const inbox = await control(a.request, 'inbox');
+    info.annotations.push({ type: 'typein-metric', description: JSON.stringify({ name: 'send_attempts', value: inbox.whatsapp_attempts.length }) });
     expect(inbox.emails.length).toBe(3);
     expect(inbox.whatsapp_attempts.length).toBe(10); // two recipients x (1 + 3 + 1)
     await control(a.request, 'provider-mode', {});

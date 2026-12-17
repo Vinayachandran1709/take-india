@@ -18,6 +18,8 @@ const routes = new Map([
 const routeNames = new Set([...routes.values(), 'other']);
 const numeric = value => Number.isInteger(value) && value >= 0 && value < 10000000 ? value : null;
 const httpStatus = value => Number.isInteger(value) && value >= 100 && value <= 599 ? value : null;
+const applicationCodes = new Set(['SLOT_UNAVAILABLE', 'BATCH_FULL', 'VALIDATION_ERROR', 'VERIFICATION_REQUIRED',
+  'VERIFICATION_FAILED', 'VERIFICATION_UNAVAILABLE', 'UPI_UNAVAILABLE', 'NOT_FOUND']);
 function source(location) {
   const file = typeof location?.file === 'string' ? path.basename(location.file.replaceAll('\\', '/')) : '';
   return files.has(file) && numeric(location.line) > 0 ? { file, line: location.line } : null;
@@ -51,7 +53,9 @@ function diagnosis(step, error = step?.error) {
   const expected = httpStatus(Number(annotation(step, 'typein-expected-status')));
   const category = actual !== null && expected !== null && actual !== expected ? 'http-status' :
     error?.name === 'TimeoutError' ? 'timeout' : step?.category === 'expect' ? 'assertion' : 'failure';
+  const applicationCode = annotation(step, 'typein-application-code');
   return { phase: phaseFor(step), source: source(step?.location) ?? source(error?.location),
+    ...(applicationCodes.has(applicationCode) ? { applicationCode } : {}),
     route: routeNames.has(route) ? route : 'other', httpStatus: actual, expectedStatus: expected, category };
 }
 function testIdentity(test) {
@@ -66,7 +70,7 @@ module.exports.browserDiagnosis = value => ({
   route: ['agenda', 'bookings', 'customers', 'services', 'schedules', 'settings', 'billing', 'auth', 'public', 'other'].includes(value?.route) ? value.route : 'other',
 });
 module.exports.safeMetric = value => ({
-  name: ['warm_content_ms', 'cold_ready_ms', 'merchant_reads', 'booking_reads'].includes(value?.name) ? value.name : 'other',
+  name: ['warm_content_ms', 'cold_ready_ms', 'merchant_reads', 'booking_reads', 'send_attempts'].includes(value?.name) ? value.name : 'other',
   value: numeric(value?.value),
 });
 module.exports.serverDiagnosis = value => {

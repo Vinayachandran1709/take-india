@@ -26,6 +26,13 @@ export async function result(response, expected = 200) {
     step.annotations.push({ type: 'typein-route', description: route },
       { type: 'typein-status', description: String(status) },
       { type: 'typein-expected-status', description: String(expected) });
+    if (status !== expected) {
+      try {
+        const code = (await response.json())?.error?.code;
+        // The reporter admits only its fixed application-code allowlist.
+        step.annotations.push({ type: 'typein-application-code', description: typeof code === 'string' ? code : '' });
+      } catch { /* Preserve the original HTTP-status failure if a response is not JSON. */ }
+    }
     expect(status).toBe(expected);
     return status === 204 ? null : response.json();
   });

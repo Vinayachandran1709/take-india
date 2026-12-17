@@ -71,7 +71,9 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await page.getByLabel('Full name').fill('Synthetic Browser Customer');
     await page.getByLabel('Mobile number').fill('9000000002');
     expect(await page.getByRole('checkbox', { name: /WhatsApp/ }).isChecked()).toBe(false);
+    const confirmed = page.waitForResponse(response => response.url() === `${API}/bookings/initiate` && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+    await result(await confirmed, 201);
     if (mode === 'BATCH') {
       await expect(page.getByRole('heading', { name: 'Advance ₹25.00', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
