@@ -1,6 +1,5 @@
 """Authenticated merchant subscription billing API."""
 
-from datetime import UTC, datetime
 
 from fastapi import APIRouter, Response
 from sqlalchemy import select
@@ -122,6 +121,7 @@ async def confirm(
     payload: ConfirmRequest,
     merchant: CurrentMerchant,
     db: DatabaseSession,
+    clock: CurrentClock,
     response: Response,
 ) -> BillingActionResponse:
     _no_cache(response)
@@ -139,12 +139,12 @@ async def confirm(
     ):
         raise AppError("BILLING_CONFIRMATION_INVALID", "Subscription confirmation is invalid", 400)
     if merchant.subscription_authenticated_at is None:
-        merchant.checkout_confirmed_at = datetime.now(UTC)
+        merchant.checkout_confirmed_at = clock()
     await db.commit()
     # The webhook, not Checkout, controls entitlement and the effective status.
     return BillingActionResponse(
         status="authorized" if (
-            merchant.subscription_authenticated_at or merchant.trial_ends_at > datetime.now(UTC)
+            merchant.subscription_authenticated_at or merchant.trial_ends_at > clock()
         ) else "processing"
     )
 

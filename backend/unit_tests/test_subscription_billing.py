@@ -437,10 +437,11 @@ async def test_checkout_cannot_activate_or_confirm_another_subscription(monkeypa
                            razorpay_subscription_id="sub_example", razorpay_signature=signature)
     with pytest.raises(AppError):
         await billing.confirm(valid.model_copy(update={"razorpay_subscription_id": "sub_other"}),
-                              owner, Database(), Response())
-    await billing.confirm(valid, owner, Database(), Response())
+                              owner, Database(), lambda: NOW, Response())
+    result = await billing.confirm(valid, owner, Database(), lambda: NOW, Response())
+    assert result.status == "processing"
     assert owner.subscription_status == "trialing" and owner.current_period_end is None
-    assert owner.checkout_confirmed_at is not None
+    assert owner.checkout_confirmed_at == NOW
     assert billing_summary(owner, NOW)["locked"]
 
 
