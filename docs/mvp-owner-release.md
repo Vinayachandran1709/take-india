@@ -1,5 +1,10 @@
 # typein MVP owner release handoff
 
+**Recovery correction, 17 December:** the first full-local run at `3c59a26` failed 0/38.
+Its container/data must remain untouched. The original local-target/cleanup commands below are historical;
+do not run them against the preserved failed target. Use [full-local-recovery.md](full-local-recovery.md)
+for the new exact-SHA approval checkpoint, separate guarded target and safe diagnostics.
+
 17 December 2026, Asia/Calcutta. Repository: `Vinayachandran1709/take-india`.
 Feature worktree: `C:\Users\vinayachandran\Documents\Codex\typein-v1-mvp`, branch `codex/v1-mvp`.
 The canonical acceptance matrix and dated evidence remain in

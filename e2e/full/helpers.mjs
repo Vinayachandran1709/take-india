@@ -1,5 +1,6 @@
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import safe from '../safe-diagnostics.cjs';
 
 export const API = 'http://127.0.0.1:3999/api/v1';
 export const DASH = 'http://127.0.0.1:3517';
@@ -19,8 +20,14 @@ export function restrictRequests(request) {
 }
 
 export async function result(response, expected = 200) {
-  expect(response.status()).toBe(expected);
-  return response.status() === 204 ? null : response.json();
+  const route = safe.routeFor(response.url()), status = response.status();
+  return test.step('http-status', async step => {
+    step.annotations.push({ type: 'typein-route', description: route },
+      { type: 'typein-status', description: String(status) },
+      { type: 'typein-expected-status', description: String(expected) });
+    expect(status).toBe(expected);
+    return status === 204 ? null : response.json();
+  });
 }
 export async function control(request, path, data) {
   restrictRequests(request);

@@ -1,13 +1,16 @@
 const { spawnSync } = require('node:child_process');
 const { env } = require('./runtime.cjs');
 const mode = process.argv[2];
-if (process.argv.length !== 3 || !['mocked', 'full'].includes(mode)) {
-  console.error('BROWSER_CHECK=REFUSED Use explicit mocked or authorized full mode.');
+if (process.argv.length !== 3 || !['mocked', 'full', 'diagnose'].includes(mode)) {
+  console.error('BROWSER_CHECK=REFUSED Use explicit mocked or authorized full/diagnose mode.');
   process.exit(1);
 }
-if (mode === 'full') {
+if (mode !== 'mocked') {
   try {
-    require('./local-target.cjs').verifyApproval();
+    process.env.TYPEIN_E2E_TARGET = mode;
+    require('./local-target.cjs').verifyApproval({ mode });
+    require('./preserve-report.cjs').preserveFullReport();
+    env.TYPEIN_E2E_TARGET = mode;
     const fs = require('node:fs');
     const python = process.env.TYPEIN_E2E_PYTHON;
     if (!python || !fs.statSync(python).isFile()) throw new Error('Set TYPEIN_E2E_PYTHON to the installed Python executable');
@@ -16,5 +19,5 @@ if (mode === 'full') {
   } catch (error) { console.error(error.message.startsWith('FULL_LOCAL=') ? error.message : 'FULL_LOCAL=REFUSED target/Python prerequisite'); process.exit(1); }
 }
 const result = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test',
-  `--config=playwright.${mode === 'full' ? 'full' : 'mocked'}.config.mjs`], { cwd: __dirname, env, stdio: 'inherit' });
+  `--config=playwright.${mode}.config.mjs`], { cwd: __dirname, env, stdio: 'inherit' });
 process.exit(result.status ?? 1);

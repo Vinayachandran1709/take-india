@@ -6,10 +6,20 @@ import { API, DASH, STORE, DAY, result, control, clock, snapshot, createOwner, o
   intent, publicBooking, book, bookingId, claim, exception, billingEvent, providerRoutes, restrictRequests } from './helpers.mjs';
 
 test.beforeEach(async ({ page }) => {
-  await control(page.request, 'scenario', {});
-  await providerRoutes(page);
+  await test.step('phase:setup', async step => {
+    step.annotations.push({ type: 'typein-phase', description: 'setup' });
+    await control(page.request, 'scenario', {});
+    await providerRoutes(page);
+  });
 });
-test.afterEach(async ({ page }) => { await control(page.request, 'idle', {}); });
+test.afterEach(async ({ page }, testInfo) => {
+  await test.step('phase:cleanup', async step => {
+    step.annotations.push({ type: 'typein-phase', description: 'cleanup' });
+    await control(page.request, 'idle', {});
+    const diagnostics = await control(page.request, 'diagnostics');
+    for (const record of diagnostics) testInfo.annotations.push({ type: 'typein-server-diagnostic', description: JSON.stringify(record) });
+  });
+});
 
 for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal studio'], ['NAIL_STUDIO', 'Nail studio'],
   ['YOGA_DANCE', 'Yoga or dance studio'], ['BEAUTY_CLINIC', 'Beauty clinic'], ['HEALTH_WELLNESS', 'Health and wellness clinic']]) {

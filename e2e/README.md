@@ -1,5 +1,10 @@
 # Local browser verification
 
+Recovery after the failed `3c59a26` full run: see `../docs/full-local-recovery.md`.
+The original failed container and reports are preserved. `diagnose` requires its own approved empty
+PostgreSQL18 target on loopback54330; final `full` uses a different approved empty target on54331.
+Neither mode accepts the preserved old54329 target or its approval. Do not run a DB mode until exact approval.
+
 Run from Windows CMD in the feature checkout:
 
 ```bat

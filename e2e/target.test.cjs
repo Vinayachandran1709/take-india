@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const { checkManifest, checkContainer, checkDatabase, checkEmpty, checkEngine } = require('./local-target.cjs');
 const id = 'a'.repeat(64), sha = 'b'.repeat(40), hash = 'c'.repeat(64);
 const manifest = { scope: 'FULL_LOCAL_SYNTHETIC_WRITES_ONLY', container_id: id, code_sha: sha,
-  schema_sha256: hash, revision: '9e72b1a430c6', database: 'typein_mvp_e2e', port: 54329 };
-const container = { id, name: '/typein-mvp-e2e', image: 'postgres:18', running: true,
-  labels: { 'typein.disposable': 'mvp-e2e' }, ports: { '5432/tcp': [{ HostIp: '127.0.0.1', HostPort: '54329' }] } };
+  schema_sha256: hash, revision: '9e72b1a430c6', database: 'typein_mvp_e2e', target_mode: 'full', port: 54331 };
+const container = { id, name: '/typein-mvp-e2e-full', image: 'postgres:18', running: true,
+  labels: { 'typein.disposable': 'mvp-e2e-full' }, ports: { '5432/tcp': [{ HostIp: '127.0.0.1', HostPort: '54331' }] } };
 const database = { database: 'typein_mvp_e2e', user: 'typein_e2e', version: '180001', revision: ['9e72b1a430c6'], merchants: 0, waitlist: 0 };
 test('exact authorized code/schema/container/target identities pass pure guards', () => {
   assert.equal(checkManifest(manifest, sha, hash), manifest);
@@ -33,4 +33,14 @@ test('remote Docker engines are refused even if their port label says loopback',
   assert.equal(checkEngine('npipe:////./pipe/dockerDesktopLinuxEngine'), 'npipe:////./pipe/dockerDesktopLinuxEngine');
   assert.equal(checkEngine('unix:///var/run/docker.sock'), 'unix:///var/run/docker.sock');
   for (const endpoint of ['ssh://remote.example', 'tcp://127.0.0.1:2375', 'https://remote.example']) assert.throws(() => checkEngine(endpoint));
+});
+
+test('diagnostic and full approvals cannot cross targets or reuse the preserved target', () => {
+  assert.throws(() => checkManifest(manifest, sha, hash, 'diagnose'));
+  assert.throws(() => checkContainer(container, id, 'diagnose'));
+  const diagnostic = { ...manifest, target_mode: 'diagnose', port: 54330, scope: 'FULL_LOCAL_DIAGNOSE_SYNTHETIC_WRITES_ONLY' };
+  assert.equal(checkManifest(diagnostic, sha, hash, 'diagnose'), diagnostic);
+  assert.throws(() => checkManifest(diagnostic, sha, hash, 'full'));
+  assert.throws(() => checkContainer({ ...container, name: '/typein-mvp-e2e',
+    labels: { 'typein.disposable': 'mvp-e2e' }, ports: { '5432/tcp': [{ HostIp: '127.0.0.1', HostPort: '54329' }] } }, id));
 });

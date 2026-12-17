@@ -16,16 +16,21 @@ import secrets
 import socket
 import subprocess
 import sys
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 NONCE = os.environ.get("TYPEIN_FULL_NONCE", "")
+TARGET = os.environ.get("TYPEIN_E2E_TARGET")
+PORT = {"diagnose": 54330, "full": 54331}.get(TARGET)
+if PORT is None:
+    raise SystemExit("FULL_LOCAL=REFUSED explicit recovery target required")
 if not re.fullmatch(r"[0-9a-f]{64}", NONCE):
     raise SystemExit("FULL_LOCAL=REFUSED guarded runner required")
 # Metadata-only guard, before importing any app/database/provider fixture.
-checked = subprocess.run(["node", str(ROOT / "e2e/local-target.cjs"), "verify"],
+checked = subprocess.run(["node", str(ROOT / "e2e/local-target.cjs"), "verify", TARGET],
                          cwd=ROOT, capture_output=True, check=False)
 if checked.returncode:
     raise SystemExit("FULL_LOCAL=REFUSED exact owner target/schema authorization")
@@ -37,7 +42,7 @@ runtime_keys = {name: secrets.token_urlsafe(48) for name in (
     "META_WEBHOOK_VERIFY_TOKEN", "RESEND_API_KEY", "TURNSTILE_SECRET_KEY")}
 os.environ.update(runtime_keys)
 os.environ.update({"ENVIRONMENT": "test", "TAKE_INDIA_ENV_FILE": str(ROOT / "__NO_ENV_FILE__"),
-    "DATABASE_URL": "postgresql+asyncpg://typein_e2e@127.0.0.1:54329/typein_mvp_e2e",
+    "DATABASE_URL": f"postgresql+asyncpg://typein_e2e@127.0.0.1:{PORT}/typein_mvp_e2e",
     "PUBLIC_API_URL": "http://127.0.0.1:3999", "PUBLIC_STOREFRONT_URL": "http://127.0.0.1:3300",
     "PUBLIC_DASHBOARD_URL": "http://127.0.0.1:3517", "EMAIL_FROM": "typein <test@example.com>",
     "CORS_ORIGINS": "http://127.0.0.1:3517,http://127.0.0.1:3300",
@@ -56,7 +61,7 @@ def connect(sock, address):
     if caller.f_code.co_name == "_fallback_socketpair" and caller.f_code.co_filename == socket.__file__:
         return original_connect(sock, address)
     if (not isinstance(address, tuple) or address[0] not in {"127.0.0.1", "::1"}
-            or address[1] not in {54329, 3999}):
+            or address[1] not in {PORT, 3999}):
         raise RuntimeError("FULL_LOCAL=REFUSED outbound connection")
     return original_connect(sock, address)
 
@@ -70,7 +75,7 @@ import asyncpg
 import httpx
 import uvicorn
 from app.api.dependencies import get_clock
-from app.core import auth_limits, booking_limits
+from app.core import auth_limits, booking_limits, observability
 from app.core.auth_limits import AuthRateLimiter
 from app.core.database import SessionLocal, engine
 from app.models import BillingPayment, Booking, Merchant, MessageLog, Service
@@ -79,14 +84,15 @@ from app.v1_main import app
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import select, text
+from server_diagnostics import ROUTES, safe_exception
+from sqlalchemy import event, select, text
 
 real_pg_connect = asyncpg.connect
 
 
 async def isolated_pg_connect(*args, **kwargs):
     if (args or kwargs.get("dsn") or kwargs.get("host") != "127.0.0.1"
-            or kwargs.get("port") != 54329 or kwargs.get("database") != "typein_mvp_e2e"
+            or kwargs.get("port") != PORT or kwargs.get("database") != "typein_mvp_e2e"
             or kwargs.get("user") != "typein_e2e" or kwargs.get("password") not in {None, ""}):
         raise RuntimeError("FULL_LOCAL=REFUSED database connection target")
     return await real_pg_connect(**kwargs)
@@ -108,9 +114,24 @@ class State:
         self.subscriptions = {}
         self.mail_keys = {}
         self.failed_whatsapp = False
+        self.failures = []
 
 
 state = State()
+current_route = ContextVar("local_static_route", default="other")
+
+
+def capture_failure(exc):
+    value = safe_exception(exc, current_route.get())
+    if value not in state.failures and len(state.failures) < 20:
+        state.failures.append(value)
+
+
+# Observe errors through the existing error-reporting boundary/SQLAlchemy event.
+# No production handler or real DB operation is replaced.
+observability._capture = capture_failure
+event.listen(engine.sync_engine, "handle_error", lambda context: capture_failure(
+    context.original_exception))
 logger = logging.getLogger(__name__)
 app.dependency_overrides[get_clock] = lambda: lambda: state.now
 RealClient = httpx.AsyncClient
@@ -195,6 +216,7 @@ async def scenario():
     state.now = NOW
     state.messages, state.emails, state.mail_keys = [], [], {}
     state.failed_whatsapp = False
+    state.failures = []
     auth_limits.limiter = AuthRateLimiter()
     booking_limits.creation_limiter = AuthRateLimiter()
     return {"now": state.now.isoformat()}
@@ -227,6 +249,11 @@ async def provider_mode(request: Request):
 @control.get("/inbox")
 async def inbox():
     return {"messages": state.messages, "emails": state.emails}
+
+
+@control.get("/diagnostics")
+async def diagnostics():
+    return state.failures
 
 
 @control.get("/subscriptions")
@@ -358,9 +385,11 @@ async def main():
         if scope["type"] != "http":
             return await app(scope, receive, send)
         state.active += 1
+        marker = current_route.set(ROUTES.get(scope.get("path"), "other"))
         try:
             await app(scope, receive, send)
         finally:
+            current_route.reset(marker)
             state.active -= 1
     configs = [uvicorn.Config(target, host="127.0.0.1", port=port, access_log=False,
         proxy_headers=False, log_level="warning") for target, port in (

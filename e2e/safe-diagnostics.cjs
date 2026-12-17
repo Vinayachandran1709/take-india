@@ -1,0 +1,72 @@
+// Export only static identifiers and bounded numbers. Never serialize raw errors/requests.
+const path = require('node:path');
+const phases = new Set(['setup', 'test', 'cleanup']);
+const files = new Set(['journeys.spec.mjs', 'diagnosis.spec.mjs', 'helpers.mjs', 'flows.spec.mjs',
+  'reporter-lifecycle.spec.mjs', 'reporter.test.cjs']);
+const routes = new Map([
+  ['/api/v1/auth/signup', 'auth.signup'], ['/api/v1/auth/login', 'auth.login'],
+  ['/api/v1/auth/me', 'auth.me'], ['/api/v1/auth/csrf', 'auth.csrf'],
+  ['/api/v1/auth/refresh', 'auth.refresh'], ['/api/v1/auth/logout', 'auth.logout'],
+  ['/api/v1/onboarding', 'onboarding.state'], ['/api/v1/onboarding/identity', 'onboarding.identity'],
+  ['/api/v1/onboarding/first-service', 'onboarding.first-service'],
+  ['/api/v1/onboarding/finish', 'onboarding.finish'], ['/api/v1/services', 'services'],
+  ['/api/v1/bookings/initiate', 'booking.initiate'], ['/scenario', 'control.scenario'],
+  ['/idle', 'control.idle'], ['/diagnostics', 'control.diagnostics'],
+]);
+const routeNames = new Set([...routes.values(), 'other']);
+const numeric = value => Number.isInteger(value) && value >= 0 && value < 10000000 ? value : null;
+const httpStatus = value => Number.isInteger(value) && value >= 100 && value <= 599 ? value : null;
+function source(location) {
+  const file = typeof location?.file === 'string' ? path.basename(location.file.replaceAll('\\', '/')) : '';
+  return files.has(file) && numeric(location.line) > 0 ? { file, line: location.line } : null;
+}
+function routeFor(url) {
+  try {
+    const value = new URL(url);
+    if (value.protocol !== 'http:' || value.hostname !== '127.0.0.1' ||
+        !['3998', '3999'].includes(value.port)) return 'other';
+    return routes.get(value.pathname) ?? 'other';
+  } catch { return 'other'; }
+}
+function annotation(step, type) {
+  for (let cursor = step; cursor; cursor = cursor.parent) {
+    const value = cursor.annotations?.find(item => item.type === type)?.description;
+    if (value !== undefined) return value;
+  }
+}
+function phaseFor(step) {
+  const explicit = annotation(step, 'typein-phase');
+  if (phases.has(explicit)) return explicit;
+  for (let cursor = step; cursor; cursor = cursor.parent) {
+    if (['After Hooks', 'Worker Cleanup', 'afterEach hook', 'afterAll hook'].includes(cursor.title)) return 'cleanup';
+    if (['Before Hooks', 'beforeEach hook', 'beforeAll hook'].includes(cursor.title)) return 'setup';
+  }
+  return 'test';
+}
+function diagnosis(step, error = step?.error) {
+  const route = annotation(step, 'typein-route');
+  const actual = httpStatus(Number(annotation(step, 'typein-status')));
+  const expected = httpStatus(Number(annotation(step, 'typein-expected-status')));
+  const category = actual !== null && expected !== null && actual !== expected ? 'http-status' :
+    error?.name === 'TimeoutError' ? 'timeout' : step?.category === 'expect' ? 'assertion' : 'failure';
+  return { phase: phaseFor(step), source: source(step?.location) ?? source(error?.location),
+    route: routeNames.has(route) ? route : 'other', httpStatus: actual, expectedStatus: expected, category };
+}
+function testIdentity(test) {
+  const project = test.titlePath().find(item => ['desktop-chrome', 'mobile-chrome'].includes(item)) ?? 'test-project';
+  const at = source(test.location);
+  return `${project} / ${at ? `${at.file}:${at.line}` : 'unlisted-test'}`;
+}
+module.exports = { diagnosis, source, testIdentity, numeric, httpStatus, routeFor };
+module.exports.serverDiagnosis = value => {
+  const categories = new Set(['IntegrityError', 'DBAPIError', 'StatementError', 'ProgrammingError',
+    'MissingGreenlet', 'ValidationError', 'TypeError', 'ValueError', 'AttributeError', 'RuntimeError',
+    'ArgumentError', 'NotNullViolationError', 'ForeignKeyViolationError', 'UniqueViolationError', 'CheckViolationError']);
+  const states = new Set(['23502', '23503', '23505', '23514', '22003', '22P02', '42703', '42P01']);
+  const serverFiles = new Set(['onboarding.py', 'services.py', 'entities.py', 'session_service.py']);
+  const at = value?.source;
+  return { route: routeNames.has(value?.route) ? value.route : 'other',
+    category: categories.has(value?.category) ? value.category : 'failure',
+    sqlstate: states.has(value?.sqlstate) ? value.sqlstate : null,
+    source: serverFiles.has(at?.file) && numeric(at.line) > 0 ? { file: at.file, line: at.line } : null };
+};
