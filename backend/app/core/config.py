@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     whatsapp_webhook_verify_token: SecretStr | None = None
     public_storefront_url: str = "https://typein.co"
     public_dashboard_url: str = "https://app.typein.co"
+    turnstile_secret_key: SecretStr | None = None
     auth_cookie_domain: str | None = None
     auth_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     whatsapp_booking_confirmation_template: str = "booking_confirmation_v1"

@@ -221,6 +221,7 @@ async def dispatch_booking_message(
                 "typein booking update",
                 "<p>A booking update needs your attention. Open your typein dashboard.</p>",
                 "A booking update needs your attention. Open your typein dashboard.",
+                idempotency_key=f"owner-alert/{record_id}", max_attempts=3,
             )
     except Exception:
         # Logging must not include exception text: an HTTP library may include credentials.

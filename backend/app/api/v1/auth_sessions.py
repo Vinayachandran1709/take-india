@@ -122,7 +122,7 @@ async def send_reset_email(email, url, digest):
             "If you did not request it, ignore this email. Your password is unchanged.\n"
             "Questions? hello@typein.co")
     await send_email(email, "Reset your typein password", html, text,
-                     idempotency_key=f"password-reset/{digest}")
+                     idempotency_key=f"password-reset/{digest}", max_attempts=3)
 
 
 @router.post("/forgot-password")

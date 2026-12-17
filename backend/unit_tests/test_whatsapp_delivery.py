@@ -124,7 +124,9 @@ async def test_retry_is_bounded_and_owner_email_fallback_runs(monkeypatch):
         attempts.append(True)
         return whatsapp_service.SendResult(False, retryable=True, error_code="130429")
 
-    async def email(*args):
+    async def email(*args, **kwargs):
+        assert kwargs["idempotency_key"].startswith("owner-alert/")
+        assert kwargs["max_attempts"] == 3
         emails.append(args)
         return True
 
@@ -163,7 +165,7 @@ async def test_dispatch_stops_after_acceptance_or_permanent_failure(monkeypatch,
             error_code=None if accepted else "131026",
         )
 
-    async def email(*_args):
+    async def email(*_args, **_kwargs):
         emails.append(True)
 
     monkeypatch.setattr(whatsapp_service, "_send_template", send)

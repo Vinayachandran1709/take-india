@@ -10,6 +10,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    SecretStr,
     field_validator,
     model_validator,
 )
@@ -446,6 +447,7 @@ class AvailabilityResponse(ApiModel):
 
 
 class BookingInitiateRequest(ApiModel):
+    turnstile_token: SecretStr | None = Field(default=None, max_length=2048)
     service_id: uuid.UUID
     customer_name: str = Field(min_length=2, max_length=160)
     customer_phone: str

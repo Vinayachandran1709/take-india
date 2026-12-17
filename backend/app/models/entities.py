@@ -356,6 +356,7 @@ class Booking(TimestampMixin, Base):
         ),
         UniqueConstraint("booking_reference", name="uq_bookings_reference"),
         UniqueConstraint("management_token_hash", name="uq_bookings_management_token_hash"),
+        UniqueConstraint("captcha_token_hash", name="uq_bookings_captcha_token_hash"),
         UniqueConstraint("id", "merchant_id", name="uq_booking_id_merchant"),
         CheckConstraint(
             "advance_status IN ('PAY_AT_VENUE','AWAITING','CLAIMED','RECEIVED','NOT_RECEIVED')",
@@ -381,6 +382,7 @@ class Booking(TimestampMixin, Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     booking_reference: Mapped[str] = mapped_column(String(32), nullable=False)
+    captcha_token_hash: Mapped[str | None] = mapped_column(String(64))
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False,
                                         server_default=text("false"))
     merchant_id: Mapped[uuid.UUID] = mapped_column(

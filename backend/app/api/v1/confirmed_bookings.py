@@ -2,10 +2,11 @@
 
 import logging
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,10 +20,11 @@ from app.core.booking_limits import limit_public_booking
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
-from app.models import Customer, Merchant, Service
+from app.models import Booking, Customer, Merchant, Service
 from app.schemas.api import BookingInitiateRequest, BookingInitiateResponse
 from app.services.billing_service import billing_summary
 from app.services.booking_service import confirm_booking_without_payment
+from app.services.turnstile import verify_public_booking
 from app.services.upi import payment_instructions
 from app.services.whatsapp_service import dispatch_booking_message
 
@@ -112,6 +114,7 @@ async def get_notification_details(
 )
 async def create_confirmed_booking(
     payload: BookingInitiateRequest,
+    verification: Annotated[str | None, Depends(verify_public_booking)],
     db: DatabaseSession,
     clock: CurrentClock,
     response: Response,
@@ -119,8 +122,20 @@ async def create_confirmed_booking(
 ) -> BookingInitiateResponse:
     response.headers["Cache-Control"] = "no-store"
     async with db.begin():
+        if verification is not None:
+            # Siteverify reuse detection is eventually consistent. Serialize the
+            # hash across all tenants, then persist it in the booking transaction.
+            lock_key = int(verification[:16], 16) & ((1 << 63) - 1)
+            await db.execute(select(func.pg_advisory_xact_lock(lock_key)))
+            redeemed = await db.scalar(select(Booking.id).where(
+                Booking.captcha_token_hash == verification))
+            if redeemed:
+                raise AppError(
+                    "VERIFICATION_REQUIRED", "Refresh the booking verification and try again", 400,
+                )
         await require_booking_access(db, payload.service_id, clock())
         booking = await confirm_booking_without_payment(db, payload, clock=clock)
+        booking.captcha_token_hash = verification
         token, booking.management_token_hash = new_management_token()
     booking_response = BookingInitiateResponse.model_validate(booking).model_copy(
         update={"management_token": token, "payment": payment_instructions(booking),

@@ -7,6 +7,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { apiBaseUrl } from "@/lib/api";
 import { PaymentPanel } from "@/components/payment-panel";
+import { BookingVerification } from "@/components/booking-verification";
 import type {
   Availability,
   AvailabilitySlot,
@@ -33,6 +34,8 @@ export function BookingForm({ slug, service, businessName, minDate, initialDate,
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [remember, setRemember] = useState(false);
+  const [verification, setVerification] = useState("");
+  const [verificationAttempt, setVerificationAttempt] = useState(0);
   const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [responses, setResponses] = useState<Record<string, string | boolean>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -87,12 +90,13 @@ export function BookingForm({ slug, service, businessName, minDate, initialDate,
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSubmit || submitting) return;
+    if (!canSubmit || submitting || !verification) return;
     setSubmitting(true);
     setError("");
     try {
       const intent: Record<string, unknown> = {
         service_id: service.id,
+        turnstile_token: verification,
         customer_name: name,
         customer_phone: phone,
         whatsapp_consent: whatsappConsent,
@@ -127,6 +131,7 @@ export function BookingForm({ slug, service, businessName, minDate, initialDate,
       }
     } finally {
       setSubmitting(false);
+      setVerification(""); setVerificationAttempt(value => value + 1);
     }
   }
 
@@ -218,7 +223,8 @@ export function BookingForm({ slug, service, businessName, minDate, initialDate,
       </section>
 
       {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
-      <button type="submit" disabled={!canSubmit || submitting} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] font-bold text-white shadow-lg transition hover:bg-[#0b583c] disabled:cursor-not-allowed disabled:opacity-50">
+      <BookingVerification key={verificationAttempt} onToken={setVerification} />
+      <button type="submit" disabled={!canSubmit || submitting || !verification} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] font-bold text-white shadow-lg transition hover:bg-[#0b583c] disabled:cursor-not-allowed disabled:opacity-50">
         {submitting ? <><LoaderCircle className="animate-spin" size={19} /> Confirming booking…</> : <><Clock3 size={19} /> Confirm booking</>}
       </button>
     </form>

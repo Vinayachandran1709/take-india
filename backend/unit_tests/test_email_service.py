@@ -4,9 +4,41 @@ import json
 from types import SimpleNamespace
 
 import httpx
+import pytest
 from pydantic import SecretStr
 
 from app.services import email_service
+
+
+async def test_transient_retries_reuse_one_provider_key_and_stop_on_acceptance(monkeypatch):
+    calls = []
+    async def send(*args, **kwargs):
+        calls.append(kwargs["idempotency_key"])
+        email_service._last_response.set((503 if len(calls) < 3 else 200, None))
+        return len(calls) == 3
+    async def no_wait(_):
+        pass
+    monkeypatch.setattr(email_service, "_send_email_once", send)
+    monkeypatch.setattr(email_service.asyncio, "sleep", no_wait)
+    assert await email_service.send_email("synthetic@example.com", "Reset", "<p>Reset</p>",
+        idempotency_key="synthetic-reset-key", max_attempts=3)
+    assert calls == ["synthetic-reset-key"] * 3
+    with pytest.raises(ValueError):
+        await email_service.send_email(
+            "synthetic@example.com", "Reset", "<p>Reset</p>", max_attempts=3,
+        )
+
+
+async def test_permanent_email_failure_is_never_retried(monkeypatch):
+    calls = []
+    async def send(*args, **kwargs):
+        calls.append(True)
+        email_service._last_response.set((422, None))
+        return False
+    monkeypatch.setattr(email_service, "_send_email_once", send)
+    assert not await email_service.send_email("synthetic@example.com", "Reset", "<p>Reset</p>",
+        idempotency_key="synthetic-reset-key", max_attempts=3)
+    assert calls == [True]
 
 
 async def test_send_email_posts_expected_payload(monkeypatch):

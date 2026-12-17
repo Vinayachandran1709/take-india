@@ -4,6 +4,7 @@ test.beforeEach(async ({ page, request }) => {
   await request.post('http://127.0.0.1:3999/__reset');
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.origin === 'https://challenges.cloudflare.com' && url.pathname === '/turnstile/v0/api.js') return route.fulfill({ contentType: 'text/javascript', body: `window.turnstile={render:(el,options)=>{window.mockVerification=options;queueMicrotask(()=>options.callback(crypto.randomUUID()));return 'synthetic';},remove:()=>{},reset:()=>window.mockVerification.callback(crypto.randomUUID())};` });
     if (['http:', 'https:'].includes(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)) return route.abort();
     return route.continue();
   });
@@ -178,4 +179,30 @@ test('timetable filters preserve date/session and remembered details never retai
   await page.getByRole('checkbox', { name: 'Remember my name and phone on this device' }).uncheck();
   await page.reload();
   await expect(page.getByLabel('Full name')).toHaveValue('');
+});
+
+test('expired verification disables submission and a failed attempt gets a fresh token', async ({ page }) => {
+  const tokens = [];
+  await page.route('**/api/v1/bookings/initiate', route => {
+    tokens.push(route.request().postDataJSON().turnstile_token);
+    if (tokens.length === 1) return route.fulfill({ status: 400, contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:3300' },
+      body: JSON.stringify({ error: { code: 'VERIFICATION_REQUIRED', message: 'Refresh verification' } }) });
+    return route.continue();
+  });
+  await page.goto('/synthetic-studio/services/00000000-0000-4000-8000-000000000002');
+  await page.getByRole('button', { name: '10:00', exact: true }).click();
+  await page.getByLabel('Full name').fill('Synthetic Verification');
+  await page.getByLabel('Mobile number').fill('9000000002');
+  const submit = page.getByRole('button', { name: 'Confirm booking', exact: true });
+  await expect(submit).toBeEnabled();
+  await page.evaluate(() => window.mockVerification['expired-callback']());
+  await expect(submit).toBeDisabled();
+  await page.evaluate(() => window.mockVerification.callback(crypto.randomUUID()));
+  await submit.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Refresh verification' })).toHaveText('Refresh verification');
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByRole('heading', { name: 'Advance ₹25.00', exact: true })).toBeVisible();
+  expect(tokens.length === 2 && tokens[0] !== tokens[1]).toBe(true);
 });

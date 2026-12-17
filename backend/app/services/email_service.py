@@ -1,5 +1,6 @@
 """Minimal Resend email sender."""
 
+import asyncio
 import logging
 from contextvars import ContextVar
 
@@ -20,9 +21,27 @@ def get_last_response_details() -> tuple[int | None, str | None]:
 
 async def send_email(
     to: str, subject: str, html: str, text: str | None = None,
+    *, idempotency_key: str | None = None, max_attempts: int = 1,
+) -> bool:
+    """Retry only bounded transient failures with one provider idempotency key."""
+    if not 1 <= max_attempts <= 3 or (max_attempts > 1 and not idempotency_key):
+        raise ValueError("Email retries require one idempotency key and at most three attempts")
+    for attempt in range(max_attempts):
+        if await _send_email_once(to, subject, html, text, idempotency_key=idempotency_key):
+            return True
+        status, _ = get_last_response_details()
+        if status is not None and status != 429 and status < 500:
+            break
+        if attempt + 1 < max_attempts:
+            await asyncio.sleep(0.25 * 2 ** attempt)
+    return False
+
+
+async def _send_email_once(
+    to: str, subject: str, html: str, text: str | None = None,
     *, idempotency_key: str | None = None,
 ) -> bool:
-    """Send one email; never raise an HTTP or transport error to the caller."""
+    """Send once; never raise an HTTP or transport error to the caller."""
     _last_response.set((None, None))
     settings = get_settings()
     api_key = settings.resend_api_key.get_secret_value() if settings.resend_api_key else None
