@@ -21,9 +21,13 @@ const services = [{ ...common, id: serviceId, title: 'Synthetic appointment', bo
   price: '100.00', advance_token_amount: '25.00', is_free_demo: false },
 { ...common, id: demoId, title: 'Synthetic demo', booking_mode: 'BATCH', price: '0.00',
   advance_token_amount: '0.00', max_capacity: 5, is_free_demo: true }];
+const baselineMerchant = { ...merchant };
+const hours = [{ day_of_week: 1, is_closed: false, open_time: '10:00:00', close_time: '19:00:00' }];
+const verticals = ['SALON', 'BRIDAL_STUDIO', 'NAIL_STUDIO', 'YOGA_DANCE', 'BEAUTY_CLINIC', 'HEALTH_WELLNESS'];
 const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG3sAAAAASUVORK5CYII=';
 let token, status, ownerBooking, exceptions, confirmations, session, csrf;
 function reset() {
+  Object.assign(merchant, baselineMerchant);
   merchant.onboarding_status = 'complete'; merchant.slug = 'synthetic-studio';
   session = null; csrf = randomBytes(32).toString('hex');
   token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT';
@@ -87,12 +91,21 @@ http.createServer(async (request, response) => {
   if (path === '/api/v1/onboarding/finish') { Object.assign(merchant, input, { onboarding_status: 'complete' }); return reply({ merchant, first_service: services[0] }); }
   if (path === '/api/v1/merchants/me/share') return reply({ url: `http://127.0.0.1:3300/${merchant.slug}`, qr_image: tinyPng });
   if (path === '/api/v1/auth/slug-available') return reply({ available: true });
+  if (path === '/api/v1/storefront') return reply({ slugs: ['synthetic-studio'] });
   if (path === '/api/v1/services') return reply(services);
   if (path === '/api/v1/staff') return reply([]);
   if (path.endsWith('/batch-schedules')) return reply([]);
   if (path.endsWith('/custom-fields')) return reply([]);
-  if (path === '/api/v1/storefront/synthetic-studio') return reply({ merchant, services, categories: ['Services'] });
-  if (path.endsWith('/available-slots')) return reply({ available_slots: [{ start_time: '10:00', end_time: '11:00', available: true, available_staff: [], batch_schedule_id: demoId, remaining_capacity: 5 }] });
+  if (path === '/api/v1/storefront/synthetic-studio') return reply({ merchant, services, hours, categories: ['Services'] });
+  if (path.startsWith('/api/v1/storefront/synthetic-type-')) {
+    const type = Number(path.split('-').at(-1));
+    if (verticals[type]) return reply({ merchant: { ...merchant, slug: `synthetic-type-${type}`, business_vertical: verticals[type], address: 'Synthetic street', city: 'Chennai' }, services, hours, categories: ['Services'] });
+  }
+  if (path.endsWith('/available-slots')) return reply({ available_slots: [{ start_time: '10:00', end_time: '11:00', available: true, available_staff: [], batch_schedule_id: demoId, remaining_capacity: 5, teacher_name: 'Synthetic Teacher' }] });
+  if (path === `/api/v1/manage/${token}/calendar`) {
+    response.setHeader('Content-Type', 'text/calendar'); response.setHeader('Content-Disposition', 'attachment; filename="typein-booking.ics"');
+    response.writeHead(200).end('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n'); return;
+  }
   if (path === '/api/v1/bookings/initiate') return reply(booking(), 201);
   if (path === '/api/v1/bookings/manual') { ownerBooking.customer_name = input.customer_name; return reply({ booking_reference: 'TI-SYNTHETIC-MANUAL', booking_status: 'PENDING_PAYMENT' }, 201); }
   if (path === `/api/v1/manage/${token}`) return reply(booking());

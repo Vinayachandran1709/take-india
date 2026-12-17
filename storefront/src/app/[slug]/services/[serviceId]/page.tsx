@@ -1,24 +1,38 @@
 import { ArrowLeft, BadgeIndianRupee, Clock3 } from "lucide-react";
 import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { BookingForm } from "@/components/booking-form";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { getStorefront, rupees } from "@/lib/api";
+import { BusinessActions } from "@/components/business-details";
+import { merchantMetadata, merchantToday } from "@/lib/merchant-page";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({ params }: PageProps<"/[slug]/services/[serviceId]">): Promise<Metadata> {
+  const { slug, serviceId } = await params;
+  const storefront = await getStorefront(slug);
+  const service = storefront?.services.find(item => item.id === serviceId);
+  return storefront && service ? merchantMetadata(storefront, service) : { title: "Service not found | typein", robots: { index: false } };
+}
+
 export default async function ServicePage({
   params,
+  searchParams,
 }: PageProps<"/[slug]/services/[serviceId]">) {
   const { slug, serviceId } = await params;
   const storefront = await getStorefront(slug);
   if (!storefront) notFound();
   const service = storefront.services.find((item) => item.id === serviceId);
   if (!service) notFound();
+  const query = await searchParams;
+  const today = merchantToday(storefront.merchant.timezone);
+  const date = typeof query.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.date) && query.date >= today ? query.date : today;
 
   return (
-    <main className="min-h-screen">
+    <main className="min-h-screen pb-20">
       <StorefrontHeader storefront={storefront} />
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-12">
         <Link href={`/${slug}`} className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--brand)]"><ArrowLeft size={16} /> All services</Link>
@@ -32,10 +46,12 @@ export default async function ServicePage({
               <span className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 py-2"><BadgeIndianRupee size={17} />{rupees(service.price)}</span>
               <span className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 py-2"><Clock3 size={17} />{service.duration_minutes ? `${service.duration_minutes} minutes` : service.booking_mode === "CUSTOM_ORDER" ? `${service.prep_lead_time_hours ?? 0}h lead time` : "Fixed schedule"}</span>
             </div>
+            <p className="mt-6 text-sm leading-6 text-[var(--muted)]">{storefront.merchant.change_cutoff_hours == null ? `Cancellation ${service.allow_cancellations ? `requires more than ${service.cancel_cutoff_hours} hours' notice` : "requires owner action"}. Rescheduling ${service.reschedule_cutoff_hours == null ? "requires owner action" : `requires more than ${service.reschedule_cutoff_hours} hours' notice`}.` : `Customer cancellation/rescheduling requires more than ${storefront.merchant.change_cutoff_hours} hours' notice. At the cutoff or later, contact the owner.`} All times are in {storefront.merchant.timezone}.</p>
           </section>
-          {storefront.merchant.accepting_bookings ? <BookingForm slug={slug} service={service} businessName={storefront.merchant.business_name} /> : <p role="status" className="rounded-3xl border border-[#e6cf9b] bg-[#fff8e9] p-6 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}
+          {storefront.merchant.accepting_bookings ? <BookingForm slug={slug} service={service} businessName={storefront.merchant.business_name} minDate={today} initialDate={date} initialSession={typeof query.session === "string" ? query.session : ""} /> : <p role="status" className="rounded-3xl border border-[#e6cf9b] bg-[#fff8e9] p-6 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}
         </div>
       </div>
+      <BusinessActions merchant={storefront.merchant} bookHref="#booking-form" />
     </main>
   );
 }

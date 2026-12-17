@@ -3,6 +3,9 @@ export type Merchant = {
   onboarding_first_service_id: string | null
   business_vertical: string | null
   city: string | null
+  logo_url: string | null
+  cover_image_url: string | null
+  google_place_id: string | null
   id: string
   business_name: string
   slug: string

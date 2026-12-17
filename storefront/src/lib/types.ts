@@ -24,6 +24,9 @@ export type Service = {
   max_capacity: number | null;
   prep_lead_time_hours: number | null;
   custom_fields: CustomField[];
+  allow_cancellations: boolean;
+  cancel_cutoff_hours: number;
+  reschedule_cutoff_hours: number | null;
 };
 
 export type Storefront = {
@@ -36,7 +39,13 @@ export type Storefront = {
     address: string | null;
     timezone: string;
     accepting_bookings: boolean;
+    phone_number: string;
+    business_vertical: string | null;
+    city: string | null;
+    google_place_id: string | null;
+    change_cutoff_hours: number | null;
   };
+  hours: { day_of_week: number; is_closed: boolean; open_time: string | null; close_time: string | null }[];
   categories: string[];
   services: Service[];
 };

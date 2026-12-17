@@ -136,3 +136,46 @@ test('reset form removes the fragment and validates matching passwords', async (
   await page.getByRole('button', { name: 'Save new password' }).click();
   await expect(page.getByRole('status')).toHaveText('Password updated. Sign in again.');
 });
+
+for (const [index, label] of ['Salon', 'Bridal studio', 'Nail studio', 'Yoga or dance studio', 'Beauty clinic', 'Health and wellness clinic'].entries()) {
+  test(`one storefront template supports ${label}, contact actions and metadata`, async ({ page }) => {
+    await page.goto(`/synthetic-type-${index}`);
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
+    const actions = page.getByRole('navigation', { name: 'Contact and booking' });
+    await expect(actions.getByRole('link', { name: 'Call', exact: true })).toHaveAttribute('href', 'tel:+919000000001');
+    await expect(actions.getByRole('link', { name: 'WhatsApp', exact: true })).toHaveAttribute('href', 'https://wa.me/919000000001');
+    await expect(actions.getByRole('link', { name: 'Directions', exact: true })).toHaveAttribute('href', /google\.com\/maps\/search/);
+    await expect(page.getByRole('heading', { name: 'Business hours', exact: true })).toBeVisible();
+    const structured = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+    expect(structured['@type']).toBe('LocalBusiness');
+    expect(structured.openingHoursSpecification[0].opens).toBe('10:00');
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Synthetic Studio');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
+test('timetable filters preserve date/session and remembered details never retain consent', async ({ page }) => {
+  await page.goto('/synthetic-studio');
+  await page.getByLabel('Class date', { exact: true }).fill('2030-01-07');
+  await page.getByLabel('Teacher filter').selectOption('Synthetic Teacher');
+  await page.getByRole('link', { name: 'Book class', exact: true }).click();
+  await expect(page.getByLabel('Booking date', { exact: true })).toHaveValue('2030-01-07');
+  await expect(page.getByRole('button', { name: 'Confirm booking', exact: true })).toBeDisabled();
+  await page.goto('/synthetic-studio/services/00000000-0000-4000-8000-000000000002');
+  await page.getByRole('button', { name: '10:00', exact: true }).click();
+  await page.getByLabel('Full name').fill('Remembered Synthetic');
+  await page.getByLabel('Mobile number').fill('9000000002');
+  await page.getByRole('checkbox', { name: 'Remember my name and phone on this device' }).check();
+  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+  await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Add to calendar (.ics)' }).click();
+  expect((await downloaded).suggestedFilename()).toBe('typein-booking.ics');
+  await page.reload();
+  await expect(page.getByLabel('Full name')).toHaveValue('Remembered Synthetic');
+  await expect(page.getByLabel('Mobile number')).toHaveValue('9000000002');
+  await expect(page.getByRole('checkbox', { name: /By booking, you agree/ })).not.toBeChecked();
+  await page.getByRole('checkbox', { name: 'Remember my name and phone on this device' }).uncheck();
+  await page.reload();
+  await expect(page.getByLabel('Full name')).toHaveValue('');
+});

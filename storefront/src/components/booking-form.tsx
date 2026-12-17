@@ -16,17 +16,12 @@ import type {
 
 type ApiError = { error?: { code?: string; message?: string } };
 
-function today(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
-
 function shortTime(value: string): string {
   return value.slice(0, 5);
 }
 
-export function BookingForm({ slug, service, businessName }: { slug: string; service: Service; businessName: string }) {
-  const [bookingDate, setBookingDate] = useState(today());
+export function BookingForm({ slug, service, businessName, minDate, initialDate, initialSession }: { slug: string; service: Service; businessName: string; minDate: string; initialDate: string; initialSession: string }) {
+  const [bookingDate, setBookingDate] = useState(initialDate);
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [availabilityState, setAvailabilityState] = useState<"loading" | "ready" | "error">(
     "loading",
@@ -37,11 +32,26 @@ export function BookingForm({ slug, service, businessName }: { slug: string; ser
   const [customEnd, setCustomEnd] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [remember, setRemember] = useState(false);
   const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [responses, setResponses] = useState<Record<string, string | boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<BookingResult | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      try {
+        const saved = JSON.parse(localStorage.getItem(`typein:booking:${slug}`) ?? "null");
+        if (saved && typeof saved.name === "string" && saved.name.length <= 160 && typeof saved.phone === "string" && saved.phone.length <= 40) {
+          setName(saved.name); setPhone(saved.phone); setRemember(true);
+        }
+      } catch { /* Storage denial must not block booking. */ }
+    });
+    return () => { cancelled = true; };
+  }, [slug]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -53,12 +63,13 @@ export function BookingForm({ slug, service, businessName }: { slug: string; ser
       .then(({ data }) => {
         setAvailability(data);
         setAvailabilityState("ready");
+        if (bookingDate === initialDate && initialSession) setSelectedSlot(data.available_slots.find(slot => slot.available && slot.batch_schedule_id === initialSession) ?? null);
       })
       .catch((requestError) => {
         if (!axios.isCancel(requestError)) setAvailabilityState("error");
       });
     return () => controller.abort();
-  }, [bookingDate, service.id, slug]);
+  }, [bookingDate, service.id, slug, initialDate, initialSession]);
 
   const slots = availability?.available_slots ?? [];
   const canSubmit = useMemo(() => {
@@ -98,6 +109,10 @@ export function BookingForm({ slug, service, businessName }: { slug: string; ser
         intent.end_time = customEnd;
       }
       const { data } = await axios.post<BookingResult>(`${apiBaseUrl}/bookings/initiate`, intent);
+      try {
+        if (remember) localStorage.setItem(`typein:booking:${slug}`, JSON.stringify({ name, phone }));
+        else localStorage.removeItem(`typein:booking:${slug}`);
+      } catch { /* Local prefill is optional; no credentials or consent stored. */ }
       setResult(data);
     } catch (requestError) {
       if (axios.isAxiosError<ApiError>(requestError)) {
@@ -138,15 +153,16 @@ export function BookingForm({ slug, service, businessName }: { slug: string; ser
           href={`/manage/${encodeURIComponent(result.management_token)}`}>
           View or manage this booking
         </Link>}
+        {result.management_token && result.booking_status === "CONFIRMED" && <a className="mt-4 block font-semibold text-[var(--brand)] underline" href={`${apiBaseUrl}/manage/${encodeURIComponent(result.management_token)}/calendar`} referrerPolicy="no-referrer">Add to calendar (.ics)</a>}
       </section>
     );
   }
 
   return (
-    <form onSubmit={submit} className="min-w-0 space-y-7">
+    <form id="booking-form" onSubmit={submit} className="min-w-0 scroll-mt-5 space-y-7">
       <section className="min-w-0 overflow-hidden rounded-3xl border border-[var(--border)] bg-white p-5 shadow-sm sm:p-7">
         <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarDays size={19} /> Choose a date</h2>
-        <input type="date" min={today()} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-4 h-12 w-full rounded-xl border border-[var(--border)] px-4 outline-none focus:border-[var(--brand)]" />
+        <label className="mt-4 block text-sm font-semibold">Booking date<input type="date" min={minDate} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4 outline-none focus:border-[var(--brand)]" /></label>
         <div className="mt-5">
           {availabilityState === "loading" && <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><LoaderCircle className="animate-spin" size={17} /> Checking live availability…</p>}
           {availabilityState === "error" && <p className="text-sm text-red-700">Availability could not be loaded. Try another date.</p>}
@@ -192,6 +208,7 @@ export function BookingForm({ slug, service, businessName }: { slug: string; ser
           <input type="checkbox" checked={whatsappConsent} onChange={(event) => setWhatsappConsent(event.target.checked)} className="mt-1 size-4 shrink-0 accent-[var(--brand)]" />
           <span>By booking, you agree {businessName} and typein may contact you on WhatsApp about this booking.</span>
         </label>
+        <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>
         {service.custom_fields.length > 0 && <div className="mt-5 grid gap-4">{service.custom_fields.map((field) => {
           if (field.field_type === "FILE_UPLOAD") return <p key={field.id} className="rounded-xl bg-[#f4f5f4] p-3 text-sm text-[var(--muted)]">{field.field_label}: file upload will be available in a later phase.</p>;
           if (field.field_type === "BOOLEAN") return <label key={field.id} className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={Boolean(responses[field.field_label])} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.checked })} className="size-5 accent-[var(--brand)]" />{field.field_label}{field.is_required && " *"}</label>;

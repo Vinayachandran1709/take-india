@@ -1,7 +1,9 @@
 import Link from "next/link";
+import Image from "next/image";
 import { MapPin, Sparkles } from "lucide-react";
 
 import type { Storefront } from "@/lib/types";
+import { publicImage, verticalNames } from "@/lib/merchant-page";
 
 export function StorefrontHeader({ storefront }: { storefront: Storefront }) {
   return (
@@ -9,7 +11,7 @@ export function StorefrontHeader({ storefront }: { storefront: Storefront }) {
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
         <Link href={`/${storefront.merchant.slug}`} className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--brand)] text-white">
-            <Sparkles aria-hidden="true" size={20} />
+            {publicImage(storefront.merchant.logo_url) ? <Image src={publicImage(storefront.merchant.logo_url)!} width={44} height={44} unoptimized referrerPolicy="no-referrer" alt="" className="size-11 rounded-2xl object-cover" /> : <Sparkles aria-hidden="true" size={20} />}
           </span>
           <span className="min-w-0">
             <span className="block truncate font-bold tracking-tight">
@@ -22,7 +24,7 @@ export function StorefrontHeader({ storefront }: { storefront: Storefront }) {
           </span>
         </Link>
         <span className="shrink-0 rounded-full bg-[#eef7f1] px-3 py-1.5 text-xs font-semibold text-[var(--brand)]">
-          Secure hold
+          {verticalNames[storefront.merchant.business_vertical ?? ""] || "Book direct"}
         </span>
       </div>
     </header>

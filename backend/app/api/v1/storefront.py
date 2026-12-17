@@ -7,10 +7,11 @@ from sqlalchemy import select
 
 from app.api.dependencies import CurrentClock, DatabaseSession
 from app.core.exceptions import AppError
-from app.models import Merchant, Service, ServiceCustomField
+from app.models import Merchant, OperatingHour, Service, ServiceCustomField
 from app.schemas.api import (
     AvailabilityResponse,
     CustomFieldOut,
+    OperatingHourIn,
     PublicMerchantOut,
     PublicServiceOut,
     StorefrontResponse,
@@ -19,6 +20,18 @@ from app.services.availability_service import get_availability
 from app.services.billing_service import billing_summary
 
 router = APIRouter(prefix="/storefront", tags=["storefront"])
+
+
+@router.get("")
+async def public_page_index(
+    db: DatabaseSession, offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=500, ge=1, le=500),
+):
+    # Public page identities only: never emails, owner IDs, tokens or customers.
+    slugs = await db.scalars(select(Merchant.slug).where(
+        Merchant.is_active.is_(True), Merchant.onboarding_status == "complete",
+    ).order_by(Merchant.slug).offset(offset).limit(limit))
+    return {"slugs": list(slugs)}
 
 
 async def public_merchant(slug: str, db: DatabaseSession) -> Merchant:
@@ -95,6 +108,9 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
         ),
         categories=sorted({service.category for service in services}),
         services=public_services,
+        hours=[OperatingHourIn.model_validate(item) for item in await db.scalars(
+            select(OperatingHour).where(OperatingHour.merchant_id == merchant.id)
+            .order_by(OperatingHour.day_of_week))],
     )
 
 

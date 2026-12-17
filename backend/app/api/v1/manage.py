@@ -23,6 +23,7 @@ from app.services.availability_service import (
 )
 from app.services.booking_changes import move_booking
 from app.services.booking_service import _COUNTED_BOOKING_STATUSES, PUBLIC_BOOKINGS_PER_PHONE_24H
+from app.services.calendar_export import booking_calendar
 from app.services.change_policy import cancel_booking, customer_permissions
 from app.services.upi import effective_booking_status, payment_instructions
 from app.services.whatsapp_service import dispatch_booking_message
@@ -75,6 +76,21 @@ def _permissions(
     booking: Booking, service: Service, merchant: Merchant, now_utc: datetime
 ) -> tuple[bool, bool]:
     return customer_permissions(booking, service, merchant, now_utc)
+
+
+@router.get("/{token}/calendar")
+async def download_calendar(token: str, db: DatabaseSession, clock: CurrentClock):
+    booking, service, merchant = await _get_booking_by_token(db, token)
+    if effective_booking_status(booking, clock()) != BookingStatus.CONFIRMED:
+        raise AppError(
+            "CALENDAR_UNAVAILABLE", "Only confirmed bookings can be added to calendar", 409,
+        )
+    return Response(booking_calendar(booking, service, merchant, clock()),
+                    media_type="text/calendar; charset=utf-8", headers={
+        "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow",
+        "Content-Disposition": 'attachment; filename="typein-booking.ics"',
+    })
 
 
 @router.get("/{token}", response_model=ManageBookingResponse)

@@ -114,6 +114,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           <div><dt className="text-[var(--muted)]">Reference</dt><dd className="font-semibold">{booking.booking_reference}</dd></div>
         </dl>
         <p className="mt-4 text-xs text-[var(--muted)]">Times shown in {booking.timezone}.</p>
+        {booking.booking_status === "CONFIRMED" && <a className="mt-4 inline-block font-semibold text-[var(--brand)] underline" referrerPolicy="no-referrer" href={`${apiBaseUrl}/manage/${encodeURIComponent(token)}/calendar`}>Add to calendar (.ics)</a>}
         <p className="mt-3 text-sm text-[var(--muted)]">{booking.change_cutoff_hours != null
           ? `You can cancel or reschedule only when more than ${booking.change_cutoff_hours} hours remain. At or after the cutoff, contact the business.`
           : "Your original service change policy applies. Contact the business when self-service changes are unavailable."}</p>

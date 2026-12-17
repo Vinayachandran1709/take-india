@@ -2,6 +2,7 @@ import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
@@ -131,6 +132,8 @@ class ResetPasswordRequest(ApiModel):
 
 
 class MerchantUpdate(ApiModel):
+    google_place_id: str | None = Field(default=None, min_length=1, max_length=255,
+                                       pattern=r"^[A-Za-z0-9_-]+$")
     city: str | None = Field(default=None, min_length=2, max_length=120)
     business_vertical: str | None = None
     business_name: str | None = Field(default=None, min_length=2, max_length=160)
@@ -145,6 +148,16 @@ class MerchantUpdate(ApiModel):
     upi_payee_name: str | None = Field(default=None, min_length=2, max_length=120)
 
     _validate_upi = field_validator("upi_id")(validate_upi_id)
+
+    @field_validator("logo_url", "cover_image_url")
+    @classmethod
+    def public_image_url(cls, value):
+        if value is None:
+            return value
+        parts = urlsplit(value)
+        if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
+            raise ValueError("Use a public HTTPS image URL without sign-in credentials")
+        return value
 
     @model_validator(mode="after")
     def require_explicit_policy(self):
@@ -387,6 +400,11 @@ class PublicMerchantOut(ApiModel):
     address: str | None
     timezone: str
     accepting_bookings: bool = True
+    phone_number: str = ""
+    city: str | None = None
+    business_vertical: str | None = None
+    google_place_id: str | None = None
+    change_cutoff_hours: int | None = None
 
 
 class PublicStaffOut(ApiModel):
@@ -416,6 +434,7 @@ class StorefrontResponse(ApiModel):
     merchant: PublicMerchantOut
     categories: list[str]
     services: list[PublicServiceOut]
+    hours: list[OperatingHourIn] = Field(default_factory=list)
 
 
 class AvailabilityResponse(ApiModel):
