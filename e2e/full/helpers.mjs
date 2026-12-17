@@ -1,0 +1,120 @@
+import { expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+
+export const API = 'http://127.0.0.1:3999/api/v1';
+export const DASH = 'http://127.0.0.1:3517';
+export const STORE = 'http://127.0.0.1:3300';
+export const DAY = '2030-01-07';
+const guardedRequests = new WeakSet();
+export function restrictRequests(request) {
+  if (guardedRequests.has(request)) return;
+  const fetch = request.fetch.bind(request);
+  request.fetch = (url, options = {}) => {
+    const target = new URL(url);
+    if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || target.username || target.password ||
+        !['3300', '3517', '3998', '3999'].includes(target.port)) throw new Error('FULL_LOCAL=REFUSED request destination');
+    return fetch(url, { ...options, maxRedirects: 0 });
+  };
+  guardedRequests.add(request);
+}
+
+export async function result(response, expected = 200) {
+  expect(response.status()).toBe(expected);
+  return response.status() === 204 ? null : response.json();
+}
+export async function control(request, path, data) {
+  restrictRequests(request);
+  return result(await request.fetch(`http://127.0.0.1:3998/${path}`, {
+    method: data === undefined ? 'GET' : 'POST', data,
+    headers: { 'X-Control-Key': process.env.TYPEIN_FULL_NONCE },
+  }));
+}
+export async function clock(request, now) { return control(request, 'clock', { now }); }
+export async function snapshot(owner) { return control(owner.request, 'snapshot', { merchant_id: owner.merchant.id }); }
+
+export async function ownerSession(request, merchant, email, password, csrf) {
+  const owner = { request, merchant, email, password, csrf };
+  owner.login = async () => {
+    const data = await result(await request.post(`${API}/auth/login`, { data: { email: owner.email, password: owner.password }, headers: { Origin: DASH } }));
+    owner.csrf = data.csrf_token; owner.merchant = data.merchant;
+  };
+  owner.call = async (method, path, data) => {
+    const execute = () => request.fetch(`${API}${path}`, { method: method.toUpperCase(), data,
+      headers: { Origin: DASH, 'X-CSRF-Token': owner.csrf } });
+    let response = await execute();
+    if (response.status() === 401) {
+      const nonce = await request.get(`${API}/auth/csrf`, { headers: { Origin: DASH } });
+      if (nonce.status() === 200) {
+        owner.csrf = (await nonce.json()).csrf_token;
+        const refresh = await request.post(`${API}/auth/refresh`, { data: {}, headers: { Origin: DASH, 'X-CSRF-Token': owner.csrf } });
+        if (refresh.status() === 200) response = await execute();
+      }
+    }
+    return response;
+  };
+  owner.service = (await result(await owner.call('GET', '/services')))[0];
+  owner.batches = await result(await owner.call('GET', `/services/${owner.service.id}/batch-schedules`));
+  return owner;
+}
+
+export async function createOwner(request, { vertical = 'SALON', mode = 'APPOINTMENT', capacity = 2, advance = '0', demo = false } = {}) {
+  restrictRequests(request);
+  const id = randomUUID().slice(0, 8);
+  const email = `synthetic-${id}@example.com`, password = randomUUID() + randomUUID();
+  const auth = await result(await request.post(`${API}/auth/signup`, { data: { email, password }, headers: { Origin: DASH } }), 201);
+  const headers = { Origin: DASH, 'X-CSRF-Token': auth.csrf_token };
+  const identity = await result(await request.post(`${API}/onboarding/identity`, { headers, data: {
+    business_name: `Synthetic ${id}`, owner_name: 'Synthetic Owner', business_vertical: vertical,
+    phone_number: '9000000001', city: 'Chennai', slug: `synthetic-${id}`,
+  } }));
+  const batch = mode === 'BATCH';
+  await result(await request.post(`${API}/onboarding/first-service`, { headers, data: {
+    service: { title: 'Synthetic service', category: batch ? 'Classes' : 'Services', booking_mode: mode,
+      price: demo ? '0' : '100', advance_token_amount: advance, is_free_demo: demo,
+      duration_minutes: batch ? null : 60, max_capacity: batch ? capacity : null, staff_member_ids: [] },
+    classes: batch ? [{ day_of_week: 1, start_time: '10:00', end_time: '11:00', max_capacity: capacity }] : [],
+    teacher_name: batch ? 'Synthetic Teacher' : null,
+  } }));
+  const finished = await result(await request.post(`${API}/onboarding/finish`, { headers, data: { change_cutoff_hours: 24 } }));
+  const owner = await ownerSession(request, finished.merchant || identity.merchant, email, password, auth.csrf_token);
+  if (Number(advance) > 0) await result(await owner.call('PATCH', '/merchant/me', { upi_id: 'synthetic@upi', upi_payee_name: 'Synthetic Studio' }));
+  return owner;
+}
+
+export function intent(owner, changes = {}) {
+  return { service_id: owner.service.id, customer_name: 'Synthetic Customer', customer_phone: '9000000002',
+    booking_date: DAY, ...(owner.service.booking_mode === 'BATCH' ? { batch_schedule_id: owner.batches[0].id } : { start_time: '10:00' }),
+    turnstile_token: `synthetic-${randomUUID()}`, whatsapp_consent: false, ...changes };
+}
+export function publicBooking(owner, changes = {}) {
+  return owner.request.post(`${API}/bookings/initiate`, { data: intent(owner, changes), headers: { Origin: STORE } });
+}
+export async function book(owner, changes = {}) { return result(await publicBooking(owner, changes), 201); }
+export async function bookingId(owner, reference) {
+  const page = await result(await owner.call('GET', '/merchants/me/bookings?period=all'));
+  const item = page.items.find(row => row.booking_reference === reference);
+  expect(Boolean(item)).toBe(true);
+  return item.id;
+}
+export async function claim(owner, booking) {
+  return result(await owner.request.post(`${API}/manage/${booking.management_token}/payment-claim`, { data: { transaction_reference: 'SYNTHETIC-CLAIM' } }));
+}
+export async function exception(owner, draft) {
+  const operation = { request_id: randomUUID(), action: 'create', draft };
+  const preview = await result(await owner.call('POST', '/merchants/me/schedule-exceptions/preview', operation));
+  const confirmation = { operation, preview_hash: preview.preview_hash, confirm_cancellations: true };
+  return { preview, confirmation, confirm: () => owner.call('POST', '/merchants/me/schedule-exceptions/confirm', confirmation) };
+}
+export async function billingEvent(owner, subscription, event, extra = {}) {
+  return control(owner.request, 'billing-event', { subscription_id: subscription, event, ...extra });
+}
+
+export async function providerRoutes(page) {
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === 'https://challenges.cloudflare.com' && url.pathname === '/turnstile/v0/api.js') return route.fulfill({ contentType: 'text/javascript', body: `window.turnstile={render:(el,options)=>{window.syntheticVerification=options;queueMicrotask(()=>options.callback('synthetic-'+crypto.randomUUID()));return 'synthetic';},remove:()=>{},reset:()=>window.syntheticVerification.callback('synthetic-'+crypto.randomUUID())};` });
+    if (url.origin === 'https://checkout.razorpay.com' && url.pathname === '/v1/checkout.js') return route.fulfill({ contentType: 'text/javascript', body: `window.Razorpay=class{constructor(options){this.options=options;}on(){} async open(){const r=await fetch('http://127.0.0.1:3998/checkout',{method:'POST',headers:{'Content-Type':'application/json','X-Control-Key':'${process.env.TYPEIN_FULL_NONCE}'},body:JSON.stringify({subscription_id:this.options.subscription_id})});this.options.handler(await r.json());}};` });
+    if (['http:', 'https:'].includes(url.protocol) && url.hostname !== '127.0.0.1') return route.abort();
+    return route.continue();
+  });
+}

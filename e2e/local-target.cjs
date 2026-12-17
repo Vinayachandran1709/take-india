@@ -1,0 +1,101 @@
+// No fixture imports or writes before exact owner authorization and target checks.
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { root, env } = require('./runtime.cjs');
+const schema = path.join(root, 'docs/migrations/mvp_disposable_full_schema.sql');
+const approval = path.join(root, 'work/full-local-approval.json');
+const revision = '9e72b1a430c6';
+const scope = 'FULL_LOCAL_SYNTHETIC_WRITES_ONLY';
+
+function refuse(reason) { throw new Error(`FULL_LOCAL=REFUSED ${reason}`); }
+function schemaHash() { return crypto.createHash('sha256').update(fs.readFileSync(schema)).digest('hex'); }
+function codeSha() {
+  const options = { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true };
+  if (execFileSync('git', ['status', '--porcelain'], options).trim()) refuse('uncommitted source changes');
+  return execFileSync('git', ['rev-parse', 'HEAD'], options).trim();
+}
+function checkManifest(value, sha, hash) {
+  if (!value || value.scope !== scope || !/^[a-f0-9]{64}$/.test(value.container_id ?? '') ||
+      value.code_sha !== sha || value.schema_sha256 !== hash || value.revision !== revision ||
+      value.database !== 'typein_mvp_e2e' || value.port !== 54329) refuse('owner authorization/schema/code identity');
+  return value;
+}
+function checkContainer(data, id) {
+  if (data.id !== id || data.name !== '/typein-mvp-e2e' || data.image !== 'postgres:18' || data.running !== true ||
+      data.labels?.['typein.disposable'] !== 'mvp-e2e') refuse('dedicated container identity');
+  const ports = data.ports?.['5432/tcp'];
+  if (!Array.isArray(ports) || ports.length !== 1 || ports[0].HostIp !== '127.0.0.1' || ports[0].HostPort !== '54329') refuse('loopback database binding');
+  return data;
+}
+function checkEngine(endpoint) {
+  if (typeof endpoint !== 'string' || !/^(npipe:|unix:)/.test(endpoint)) refuse('local Docker engine required');
+  return endpoint;
+}
+function inspectContainer(id) {
+  // Guaranteed metadata-only projection. Never retrieve Config.Env.
+  const format = '{"id":{{json .Id}},"name":{{json .Name}},"image":{{json .Config.Image}},"labels":{{json .Config.Labels}},"ports":{{json .NetworkSettings.Ports}},"running":{{json .State.Running}}}';
+  try {
+    const endpoint = JSON.parse(execFileSync('docker', ['context', 'inspect', '--format', '{{json .Endpoints.docker.Host}}'],
+      { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000, windowsHide: true }));
+    checkEngine(endpoint);
+    return checkContainer(JSON.parse(execFileSync('docker', ['inspect', '--format', format, id],
+    { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000 })), id); }
+  catch { refuse('container metadata check'); }
+}
+function checkEmpty(data) {
+  if (data.database !== 'typein_mvp_e2e' || data.user !== 'typein_e2e' ||
+      !(Number(data.version) >= 180000 && Number(data.version) < 190000) || data.objects !== 0 || data.types !== 0) refuse('fresh empty local database required');
+  return data;
+}
+function inspectEmpty(id) {
+  const sql = `BEGIN READ ONLY; SELECT json_build_object('database',current_database(),'user',current_user,'version',current_setting('server_version_num'),'objects',(SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace),'types',(SELECT count(*) FROM pg_type WHERE typnamespace='public'::regnamespace)); ROLLBACK;`;
+  try {
+    const output = execFileSync('docker', ['exec', id, 'psql', '-X', '-U', 'typein_e2e', '-d', 'typein_mvp_e2e', '-v', 'ON_ERROR_STOP=1', '-tA', '-c', sql], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000, windowsHide: true });
+    return checkEmpty(JSON.parse(output.split(/\r?\n/).find(line => line.startsWith('{'))));
+  } catch { refuse('empty database preflight'); }
+}
+function checkDatabase(data, requireEmpty = true) {
+  if (data.database !== 'typein_mvp_e2e' || data.user !== 'typein_e2e' || data.revision?.length !== 1 ||
+      data.revision[0] !== revision || !(Number(data.version) >= 180000 && Number(data.version) < 190000) ||
+      (requireEmpty && (data.merchants !== 0 || data.waitlist !== 0))) refuse('owner-initialized PostgreSQL18 schema/empty target');
+  return data;
+}
+function inspectDatabase(id, requireEmpty) {
+  const query = `BEGIN READ ONLY; SELECT json_build_object('database',current_database(),'user',current_user,'version',current_setting('server_version_num'),'revision',(SELECT json_agg(version_num ORDER BY version_num) FROM alembic_version),'merchants',(SELECT count(*) FROM merchants),'waitlist',(SELECT count(*) FROM waitlist_entries)); ROLLBACK;`;
+  try {
+    const output = execFileSync('docker', ['exec', id, 'psql', '-X', '-U', 'typein_e2e', '-d', 'typein_mvp_e2e', '-v', 'ON_ERROR_STOP=1', '-tA', '-c', query],
+      { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000 });
+    return checkDatabase(JSON.parse(output.split(/\r?\n/).find(line => line.startsWith('{'))), requireEmpty);
+  } catch { refuse('read-only schema/identity check'); }
+}
+function rejectInheritedConfiguration() {
+  if (Object.keys(process.env).some(name => /^(DATABASE_URL|DIRECT_DATABASE_URL|TEST_DATABASE_URL|JWT_SECRET_KEY|RAZORPAY_|WHATSAPP_|META_|RESEND_API_KEY|SENTRY_DSN|TURNSTILE_SECRET_KEY)/.test(name))) refuse('inherited provider/database configuration; use a clean CMD process');
+}
+function verifyApproval({ requireEmpty = true } = {}) {
+  rejectInheritedConfiguration();
+  if (!fs.existsSync(approval)) refuse('specific owner approval file missing');
+  if (fs.realpathSync(approval) !== approval) refuse('approval path must be task-local');
+  const value = checkManifest(JSON.parse(fs.readFileSync(approval, 'utf8')), codeSha(), schemaHash());
+  inspectContainer(value.container_id); inspectDatabase(value.container_id, requireEmpty);
+  return value;
+}
+if (require.main === module) {
+  try {
+    const [mode, id, suppliedHash] = process.argv.slice(2);
+    const acceptedHash = suppliedHash?.toLowerCase();
+    if (mode === 'authorize' && process.argv.length === 5 && /^[a-f0-9]{64}$/.test(id ?? '') && acceptedHash === schemaHash()) {
+      // OWNER-RUN ONLY: records exact local write authorization; no DB writes.
+      rejectInheritedConfiguration(); inspectContainer(id); inspectDatabase(id);
+      fs.mkdirSync(path.dirname(approval), { recursive: true });
+      fs.writeFileSync(approval, JSON.stringify({ scope, container_id: id, database: 'typein_mvp_e2e',
+        port: 54329, code_sha: codeSha(), schema_sha256: acceptedHash, revision }, null, 2));
+      console.log('FULL_LOCAL_OWNER_AUTHORIZATION=RECORDED');
+    } else if (mode === 'check-empty' && process.argv.length === 4 && /^[a-f0-9]{64}$/.test(id ?? '')) {
+      rejectInheritedConfiguration(); inspectContainer(id); inspectEmpty(id); console.log('FULL_LOCAL_EMPTY_TARGET=PASS');
+    } else if (mode === 'verify' && process.argv.length === 3) { verifyApproval(); console.log('FULL_LOCAL_TARGET=PASS'); }
+    else refuse('use documented owner authorization or verify command');
+  } catch (error) { console.error(error.message.startsWith('FULL_LOCAL=') ? error.message : 'FULL_LOCAL=REFUSED safe target validation'); process.exitCode = 1; }
+}
+module.exports = { verifyApproval, checkManifest, checkContainer, checkDatabase, checkEmpty, checkEngine, schemaHash, revision };
