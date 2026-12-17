@@ -11,6 +11,7 @@ if (mode !== 'mocked') {
     require('./local-target.cjs').verifyApproval({ mode });
     require('./preserve-report.cjs').preserveFullReport();
     env.TYPEIN_E2E_TARGET = mode;
+    if (process.env.TYPEIN_E2E_RUN_ID) env.TYPEIN_E2E_RUN_ID = process.env.TYPEIN_E2E_RUN_ID;
     const fs = require('node:fs');
     const python = process.env.TYPEIN_E2E_PYTHON;
     if (!python || !fs.statSync(python).isFile()) throw new Error('Set TYPEIN_E2E_PYTHON to the installed Python executable');

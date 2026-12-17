@@ -14,10 +14,17 @@ const profiles = Object.freeze({
     scope: 'FULL_LOCAL_SYNTHETIC_WRITES_ONLY' },
 });
 function target(mode = process.env.TYPEIN_E2E_TARGET ?? 'full') {
+  if (process.env.TYPEIN_E2E_RUN_ID) {
+    const standing = require('./standing-local.cjs');
+    return standing.profile(standing.read(mode, false));
+  }
   if (!Object.hasOwn(profiles, mode)) refuse('explicit recovery target required');
   return { ...profiles[mode], mode };
 }
-function approvalPath(mode) { return path.join(root, `work/full-local-${target(mode).mode}-approval.json`); }
+function approvalPath(mode) {
+  if (process.env.TYPEIN_E2E_RUN_ID) return require('./standing-local.cjs').manifestPath();
+  return path.join(root, `work/full-local-${target(mode).mode}-approval.json`);
+}
 
 function refuse(reason) { throw new Error(`FULL_LOCAL=REFUSED ${reason}`); }
 function schemaHash() { return crypto.createHash('sha256').update(fs.readFileSync(schema)).digest('hex'); }
@@ -27,6 +34,7 @@ function codeSha() {
   return execFileSync('git', ['rev-parse', 'HEAD'], options).trim();
 }
 function checkManifest(value, sha, hash, mode) {
+  if (process.env.TYPEIN_E2E_RUN_ID) return require('./standing-local.cjs').check(value, sha, hash, mode ?? process.env.TYPEIN_E2E_TARGET);
   const selected = target(mode);
   if (!value || value.scope !== selected.scope || value.target_mode !== selected.mode || !/^[a-f0-9]{64}$/.test(value.container_id ?? '') ||
       value.code_sha !== sha || value.schema_sha256 !== hash || value.revision !== revision ||
@@ -39,6 +47,10 @@ function checkContainer(data, id, mode) {
       data.labels?.['typein.disposable'] !== selected.label) refuse('dedicated container identity');
   const ports = data.ports?.['5432/tcp'];
   if (!Array.isArray(ports) || ports.length !== 1 || ports[0].HostIp !== '127.0.0.1' || ports[0].HostPort !== String(selected.port)) refuse('loopback database binding');
+  if (selected.standing && (data.privileged !== false || !['bridge', 'default'].includes(data.network) ||
+      !Array.isArray(data.mounts) || data.mounts.some(mount => mount.Type !== 'volume' ||
+        !['/var/lib/postgresql', '/var/lib/postgresql/data'].includes(mount.Destination)) ||
+      (selected.run_id && data.labels?.['typein.run'] !== selected.run_id))) refuse('isolated local container mount/network/ownership');
   return data;
 }
 function checkEngine(endpoint) {
@@ -47,7 +59,7 @@ function checkEngine(endpoint) {
 }
 function inspectContainer(id, mode) {
   // Guaranteed metadata-only projection. Never retrieve Config.Env.
-  const format = '{"id":{{json .Id}},"name":{{json .Name}},"image":{{json .Config.Image}},"labels":{{json .Config.Labels}},"ports":{{json .NetworkSettings.Ports}},"running":{{json .State.Running}}}';
+  const format = '{"id":{{json .Id}},"name":{{json .Name}},"image":{{json .Config.Image}},"labels":{{json .Config.Labels}},"ports":{{json .NetworkSettings.Ports}},"running":{{json .State.Running}},"privileged":{{json .HostConfig.Privileged}},"network":{{json .HostConfig.NetworkMode}},"mounts":{{json .Mounts}}}';
   try {
     const endpoint = JSON.parse(execFileSync('docker', ['context', 'inspect', '--format', '{{json .Endpoints.docker.Host}}'],
       { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000, windowsHide: true }));
@@ -109,7 +121,11 @@ if (require.main === module) {
     } else if (operation === 'check-empty' && process.argv.length === 5 && /^[a-f0-9]{64}$/.test(id ?? '')) {
       rejectInheritedConfiguration(); inspectContainer(id, mode); inspectEmpty(id); console.log('FULL_LOCAL_EMPTY_TARGET=PASS');
     } else if (operation === 'verify' && process.argv.length === 4) { verifyApproval({ mode }); console.log('FULL_LOCAL_TARGET=PASS'); }
+    else if (operation === 'runtime' && process.argv.length === 4) {
+      verifyApproval({ mode }); console.log(JSON.stringify({ port: target(mode).port }));
+    }
     else refuse('use documented owner authorization or verify command');
   } catch (error) { console.error(error.message.startsWith('FULL_LOCAL=') ? error.message : 'FULL_LOCAL=REFUSED safe target validation'); process.exitCode = 1; }
 }
-module.exports = { verifyApproval, checkManifest, checkContainer, checkDatabase, checkEmpty, checkEngine, schemaHash, revision, target, approvalPath };
+module.exports = { verifyApproval, checkManifest, checkContainer, checkDatabase, checkEmpty, checkEngine, schemaHash, revision, target, approvalPath,
+  inspectContainer, inspectDatabase, rejectInheritedConfiguration, codeSha };

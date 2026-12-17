@@ -1,5 +1,15 @@
 # Full-local E2E recovery checkpoint
 
+**Standing local automation supersedes the manual local checkpoints below (17 December).**
+The direct human instruction in coordination chat01a27a62-4fdf-7b82-b4f2-56dd1b0716b7 and canonical
+AGENTS.md/LOCAL_AUTOMATION_AUTHORIZATION.md authorize automated fresh disposable-local setup/schema/test/fix cycles.
+Per-run SHA/schema/container provenance and empty-target guards remain; no owner CMD relay is needed.
+`e2e/standing-local.cjs prepare full` creates a uniquely owned loopback-only target and initializes only the
+sealed reviewed local schema, then records a separate standing manifest. The exact existing owner full candidate
+may be adopted once if empty. Original/diagnostic targets and every failed resource/report remain preserved;
+old one-run approval files are never rewritten. Shared DBs, push/deploy/provider/real delivery/finance remain excluded.
+The historical manual instructions below are evidence, not new per-iteration approval requirements.
+
 17 December 2026, Asia/Calcutta. Worktree:
 `C:\Users\vinayachandran\Documents\Codex\typein-v1-mvp`, branch `codex/v1-mvp`.
 Canonical progress/evidence remain in the underscore worktree's MVP_PROGRESS.md and LIVE_AUDIT_STATE.md.

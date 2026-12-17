@@ -55,6 +55,8 @@ class SafeReporter {
     if (this.mode !== 'mocked') {
       const approved = JSON.parse(fs.readFileSync(require('./local-target.cjs').approvalPath(this.mode), 'utf8'));
       report.evidence = { code_sha: approved.code_sha, schema_sha256: approved.schema_sha256, container_id: approved.container_id };
+      if (approved.run_id) report.evidence.run_id = approved.run_id;
+      if (approved.policy_sha256) report.evidence.policy_sha256 = approved.policy_sha256;
     }
     fs.writeFileSync(path.join(folder, 'results.json'), JSON.stringify(report, null, 2));
     const escape = value => String(value).replace(/[&<>"']/g, letter => `&#${letter.charCodeAt(0)};`);

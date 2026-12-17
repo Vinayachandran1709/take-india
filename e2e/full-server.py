@@ -24,16 +24,16 @@ from uuid import UUID, uuid4
 ROOT = Path(__file__).resolve().parents[1]
 NONCE = os.environ.get("TYPEIN_FULL_NONCE", "")
 TARGET = os.environ.get("TYPEIN_E2E_TARGET")
-PORT = {"diagnose": 54330, "full": 54331}.get(TARGET)
-if PORT is None:
+if TARGET not in {"diagnose", "full"}:
     raise SystemExit("FULL_LOCAL=REFUSED explicit recovery target required")
 if not re.fullmatch(r"[0-9a-f]{64}", NONCE):
     raise SystemExit("FULL_LOCAL=REFUSED guarded runner required")
 # Metadata-only guard, before importing any app/database/provider fixture.
-checked = subprocess.run(["node", str(ROOT / "e2e/local-target.cjs"), "verify", TARGET],
+checked = subprocess.run(["node", str(ROOT / "e2e/local-target.cjs"), "runtime", TARGET],
                          cwd=ROOT, capture_output=True, check=False)
 if checked.returncode:
     raise SystemExit("FULL_LOCAL=REFUSED exact owner target/schema authorization")
+PORT = json.loads(checked.stdout)["port"]
 
 NOW = datetime(2030, 1, 1, tzinfo=UTC)
 runtime_keys = {name: secrets.token_urlsafe(48) for name in (
