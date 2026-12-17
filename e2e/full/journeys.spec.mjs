@@ -198,7 +198,8 @@ test('all five exceptions stale-preview rejection overlapping resources and idem
   const collision = { request_id: randomUUID(), action: 'create', draft: { kind: 'CANCEL_SESSION', booking_date: DAY, batch_schedule_id: owner.batches[0].id } };
   expect((await owner.call('POST', '/merchants/me/schedule-exceptions/preview', collision)).status()).toBe(409);
   const next = await book(owner, { customer_phone: '9000000004' }); await claim(owner, next);
-  expect((await publicBooking(owner, { customer_phone: '9000000005' })).status()).toBe(400);
+  const fullSession = await result(await publicBooking(owner, { customer_phone: '9000000005' }), 409);
+  expect(fullSession.error.code).toBe('BATCH_FULL');
   const extra = await exception(owner, { kind: 'EXTRA_SESSION', service_id: owner.service.id, booking_date: '2030-01-08', start_time: '14:00', end_time: '15:00', max_capacity: 3 });
   await result(await extra.confirm());
   const slots = await result(await owner.request.get(`${API}/storefront/${owner.merchant.slug}/available-slots?service_id=${owner.service.id}&date=2030-01-08`));
@@ -250,7 +251,7 @@ test('manual overrides attendance customer definitions safe CSV and tenant isola
   expect(csv.status()).toBe(200);
   expect((await csv.text()).includes("'=HYPERLINK")).toBe(true);
   await page.goto(`${DASH}/dashboard/bookings`);
-  await page.getByLabel('Dates', { exact: true }).selectOption('all');
+  await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('all');
   await expect(page.getByText(entries[0].booking_reference, { exact: false })).toBeVisible();
   await page.goto(`${DASH}/dashboard/customers`);
   await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
