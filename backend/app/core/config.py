@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     )
 
     environment: str = "development"
+    sentry_dsn: SecretStr | None = None
+    app_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{7,40}$")
     database_url: str | None = None
     direct_database_url: str | None = None
     test_database_url: str | None = None
@@ -83,4 +85,6 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings(_env_file=os.environ.get("TAKE_INDIA_ENV_FILE", ".env"))
+    mode = os.environ.get("ENVIRONMENT", "development")
+    return Settings(_env_file=None if mode == "production" else os.environ.get(
+        "TAKE_INDIA_ENV_FILE", ".env"))

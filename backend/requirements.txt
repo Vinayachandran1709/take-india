@@ -17,3 +17,4 @@ pytest-asyncio==1.4.0
 ruff==0.16.6
 cryptography==50.0.1
 qrcode==8.3
+sentry-sdk==2.78.0

@@ -30,11 +30,16 @@ from app.api.v1 import (
 from app.core.config import get_settings
 from app.core.database import engine
 from app.core.exceptions import install_exception_handlers
+from app.core.observability import PrivateErrorBoundary, initialize_error_reporting
+from app.core.runtime_readiness import EXPECTED_SCHEMA_REVISION, require_production_settings
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 
 settings = get_settings()
+require_production_settings(settings)
+initialize_error_reporting(settings)
 app = FastAPI(title="typein V1 API", version="1.0.0")
+app.add_middleware(PrivateErrorBoundary)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -73,7 +78,7 @@ for router in (
 
 @app.get("/health", tags=["system"])
 async def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", **({"commit": settings.app_revision} if settings.app_revision else {})}
 
 
 @app.get("/ready", tags=["system"])
@@ -85,7 +90,21 @@ async def ready() -> dict[str, str]:
         async with asyncio.timeout(3):
             async with engine.connect() as connection:
                 await connection.execute(text("SELECT 1"))
+                result = await connection.execute(text(
+                    "SELECT version_num FROM alembic_version ORDER BY version_num"))
+                versions = result.scalars().all()
+                if versions != [EXPECTED_SCHEMA_REVISION]:
+                    raise RuntimeError("Schema revision mismatch")
+                # Metadata only; no customer/merchant rows or connection details.
+                present = (await connection.execute(text("""
+                    SELECT to_regclass('public.auth_sessions'), to_regclass('public.message_log'),
+                           to_regclass('public.whatsapp_webhook_events'),
+                           to_regclass('public.meta_webhook_events')
+                """))).one()
+                if not all(present):
+                    raise RuntimeError("Required schema objects missing")
     except Exception as exc:
         logging.getLogger(__name__).warning("Database readiness failed: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Database unavailable") from exc
-    return {"status": "ready"}
+    return {"status": "ready", "schema": EXPECTED_SCHEMA_REVISION,
+            **({"commit": settings.app_revision} if settings.app_revision else {})}
