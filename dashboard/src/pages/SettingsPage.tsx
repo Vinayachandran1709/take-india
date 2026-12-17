@@ -1,29 +1,27 @@
 import { SharePage } from '../components/SharePage'
 import { UpiSettings } from '../components/UpiSettings'
 import { Save } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { ChangePolicySettings } from '../components/ChangePolicySettings'
 import { api, errorMessage } from '../lib/api'
 import type { Merchant, OperatingHour } from '../lib/types'
+import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const defaultHours: OperatingHour[] = dayNames.map((_, day) => ({ day_of_week: day, open_time: '10:00', close_time: '19:00', is_closed: day === 0 }))
 const verticals = [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal studio'], ['NAIL_STUDIO', 'Nail studio'], ['YOGA_DANCE', 'Yoga or dance studio'], ['BEAUTY_CLINIC', 'Beauty clinic'], ['HEALTH_WELLNESS', 'Health and wellness clinic']]
 
 export function SettingsPage() {
-  const [merchant, setMerchant] = useState<Merchant | null>(null)
-  const [hours, setHours] = useState<OperatingHour[]>(defaultHours)
+  const profile = useDashboardQuery<Merchant>('/merchant/me')
+  const schedule = useDashboardQuery<OperatingHour[]>('/operating-hours')
+  const [savedMerchant, setMerchant] = useState<Merchant | null>(null)
+  const [draftHours, setHours] = useState<OperatingHour[] | null>(null)
+  const merchant = savedMerchant ?? profile.data
+  const hours = draftHours ?? defaultHours.map(fallback => schedule.data?.find(item => item.day_of_week === fallback.day_of_week) ?? fallback)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const [loadError, setLoadError] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    Promise.all([api.get<Merchant>('/merchant/me', { signal: controller.signal }), api.get<OperatingHour[]>('/operating-hours', { signal: controller.signal })])
-      .then(([me, schedule]) => { if (!controller.signal.aborted) { setMerchant(me.data); if (schedule.data.length) setHours(defaultHours.map(fallback => schedule.data.find(item => item.day_of_week === fallback.day_of_week) ?? fallback)) } })
-      .catch(error => { if (!controller.signal.aborted) setLoadError(errorMessage(error)) })
-    return () => controller.abort()
-  }, [])
-  if (!merchant) return <div>{loadError ? <p role="alert">Settings could not be loaded: {loadError} <button className="underline" onClick={() => window.location.reload()}>Try again</button></p> : <p role="status">Loading settings…</p>}</div>
+  const loadError = profile.error || schedule.error
+  if (!merchant || !schedule.data) return <div><h1 className="text-3xl font-bold">Business settings</h1>{loadError ? <p role="alert">Settings could not be loaded: {loadError} <button className="underline" onClick={() => { profile.reload(); schedule.reload() }}>Try again</button></p> : <div role="status" aria-label="Loading settings" className="panel mt-6 h-48 animate-pulse" />}</div>
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return

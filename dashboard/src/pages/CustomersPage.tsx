@@ -1,28 +1,17 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
 import type { CustomerPage } from '../lib/types'
+import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 export function CustomersPage() {
-  const [result, setResult] = useState<{ key: string; page: CustomerPage | null; error: string }>({ key: '', page: null, error: '' })
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [offset, setOffset] = useState(0)
   const [exporting, setExporting] = useState(false)
   const [exportError, setError] = useState('')
-  const requestKey = JSON.stringify([offset, query])
-  const loading = result.key !== requestKey
-  const page = loading ? null : result.page
-  const error = exportError || (loading ? '' : result.error)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    api.get<CustomerPage>('/merchants/me/customers', {
-      signal: controller.signal, params: { search: query, offset, limit: 25 },
-    }).then(({ data }) => { if (!controller.signal.aborted) setResult({ key: requestKey, page: data, error: '' }) })
-      .catch((requestError) => { if (!controller.signal.aborted) setResult({ key: requestKey, page: null, error: errorMessage(requestError) }) })
-    return () => controller.abort()
-  }, [offset, query, requestKey])
+  const { data: page, loading, error: queryError } = useDashboardQuery<CustomerPage>('/merchants/me/customers', { search: query, offset, limit: 25 })
+  const error = exportError || queryError
 
   async function exportCsv() {
     setExporting(true)
@@ -57,8 +46,8 @@ export function CustomersPage() {
       <button className="primary" type="submit">Search customers</button>
     </form>
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
-    {loading && <p role="status" className="mt-6">Loading customers…</p>}
-    {!loading && !error && page && <>
+    {loading && <div role="status" aria-label="Loading customers" className="panel mt-6 h-48 animate-pulse" />}
+    {page && <>
       {page.items.length === 0 ? <p className="panel mt-6">No customers match your search.</p> : <ul className="mt-6 space-y-3">
         {page.items.map((customer) => <li key={customer.id} className="panel grid gap-2 sm:grid-cols-2">
           <div><h2>{customer.full_name}</h2><a className="mt-1 inline-block underline" href={`tel:${customer.phone_number}`}>{customer.phone_number}</a></div>

@@ -2,7 +2,9 @@ import { CreditCard, LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { api, errorMessage } from '../lib/api'
-import type { BillingDetail, Merchant } from '../lib/types'
+import type { BillingDetail } from '../lib/types'
+import { useDashboardQuery } from '../lib/useDashboardQuery'
+import { useSession } from '../lib/session'
 
 type CheckoutResult = {
   razorpay_payment_id: string
@@ -47,34 +49,18 @@ function displayDate(value: string | null): string {
 }
 
 export function BillingPage() {
-  const [billing, setBilling] = useState<BillingDetail | null>(null)
-  const [merchant, setMerchant] = useState<Merchant | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { data: billing, loading, error: queryError, reload } = useDashboardQuery<BillingDetail>('/billing')
+  const { merchant } = useSession()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [actionError, setError] = useState('')
+  const error = actionError || queryError
   const [confirmCancel, setConfirmCancel] = useState(false)
 
   const refresh = useCallback(async () => {
-    try {
-      const [billingResponse, merchantResponse] = await Promise.all([
-        api.get<BillingDetail>('/billing'),
-        api.get<Merchant>('/merchant/me'),
-      ])
-      setBilling(billingResponse.data)
-      setMerchant(merchantResponse.data)
-      window.dispatchEvent(new Event('typein:billing-updated'))
-      setError('')
-    } catch (requestError) {
-      setError(errorMessage(requestError))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => { void refresh() }, 0)
-    return () => window.clearTimeout(timer)
-  }, [refresh])
+    reload()
+    window.dispatchEvent(new Event('typein:billing-updated'))
+    setError('')
+  }, [reload])
   useEffect(() => {
     if (!billing?.summary.processing) return
     const timer = window.setInterval(() => { void refresh() }, 5000)
@@ -140,7 +126,7 @@ export function BillingPage() {
         <p className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-[#166b4a]"><CreditCard size={17} /> Billing</p>
         <h1 className="mt-2 text-3xl font-bold text-[#123c2d]">Your subscription</h1>
       </header>
-      {loading && <p role="status" className="text-[#456254]">Loading billing details…</p>}
+      {loading && <div role="status" aria-label="Loading billing details" className="panel h-48 animate-pulse" />}
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>}
       {summary && <section className="rounded-3xl border border-[#dce4df] bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">

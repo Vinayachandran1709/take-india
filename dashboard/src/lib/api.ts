@@ -1,10 +1,11 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios'
 
 import { clearSessionState, getCsrf, setCsrf } from './auth'
+import { invalidateDashboardQueries, queryIdentity } from './dashboard-cache'
 
 export type ApiError = { detail?: string; error?: { code?: string; message?: string; details?: unknown } }
 
-type RetryConfig = InternalAxiosRequestConfig & { sessionRetried?: boolean; csrfRetried?: boolean }
+type RetryConfig = InternalAxiosRequestConfig & { sessionRetried?: boolean; csrfRetried?: boolean; sessionIdentity?: number }
 const options = { baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1', withCredentials: true }
 export const api = axios.create(options)
 const sessionApi = axios.create(options)
@@ -27,24 +28,38 @@ async function refreshSession() {
 }
 
 api.interceptors.request.use(async config => {
+  const request = config as RetryConfig
+  request.sessionIdentity ??= queryIdentity()
   if (!['get', 'head', 'options'].includes(config.method ?? 'get') && !publicAuth.has(config.url ?? '')) {
     config.headers['X-CSRF-Token'] = getCsrf() || await loadCsrf()
   }
+  if (!publicAuth.has(config.url ?? '') && request.sessionIdentity !== queryIdentity()) throw new Error('Session changed')
   return config
 })
 
-api.interceptors.response.use(response => response, async error => {
+api.interceptors.response.use(response => {
+  if (!publicAuth.has(response.config.url ?? '') && (response.config as RetryConfig).sessionIdentity !== queryIdentity()) return Promise.reject(new Error('Session changed'))
+  if (!['get', 'head', 'options'].includes(response.config.method ?? 'get')) invalidateDashboardQueries()
+  return response
+}, async error => {
     const config = error.config as RetryConfig | undefined
+    if (config && config.sessionIdentity !== queryIdentity()) return Promise.reject(new Error('Session changed'))
     const code = error.response?.data?.error?.code
     if (config && code === 'CSRF_REJECTED' && !config.csrfRetried) {
       config.csrfRetried = true
       config.headers['X-CSRF-Token'] = await loadCsrf()
+      if (config.sessionIdentity !== queryIdentity()) return Promise.reject(new Error('Session changed'))
       return api.request(config)
     }
     if (config && error.response?.status === 401 && !config.sessionRetried && !publicAuth.has(config.url ?? '') && config.url !== '/auth/logout') {
       config.sessionRetried = true
-      try { await refreshSession(); return api.request(config) }
+      try {
+        await refreshSession()
+        if (config.sessionIdentity !== queryIdentity()) return Promise.reject(new Error('Session changed'))
+        return api.request(config)
+      }
       catch (failure) {
+        if (config.sessionIdentity !== queryIdentity()) return Promise.reject(new Error('Session changed'))
         if (axios.isAxiosError(failure) && failure.response?.status === 401) {
           clearSessionState(); window.dispatchEvent(new Event('typein:session-ended'))
         }

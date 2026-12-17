@@ -1,23 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
+import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 type Policy = { change_cutoff_hours: number | null; requires_owner_choice: boolean;
   legacy_service_policies: { service_id: string; title: string; allow_cancellations: boolean;
     cancel_cutoff_hours: number; reschedule_cutoff_hours: number | null }[] }
 
 export function ChangePolicySettings() {
-  const [policy, setPolicy] = useState<Policy | null>(null)
-  const [error, setError] = useState('')
+  const query = useDashboardQuery<Policy>('/merchant/me/change-policy')
+  const [savedPolicy, setPolicy] = useState<Policy | null>(null)
+  const policy = savedPolicy ?? query.data
+  const [actionError, setError] = useState('')
+  const error = actionError || query.error
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    api.get<Policy>('/merchant/me/change-policy', { signal: controller.signal })
-      .then(({ data }) => setPolicy(data))
-      .catch((requestError) => { if (!controller.signal.aborted) setError(errorMessage(requestError)) })
-    return () => controller.abort()
-  }, [])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -28,7 +25,7 @@ export function ChangePolicySettings() {
     setSaved(false)
     try {
       await api.patch('/merchant/me', { change_cutoff_hours: cutoff })
-      setPolicy((current) => current ? { ...current, change_cutoff_hours: cutoff, requires_owner_choice: false } : current)
+      if (policy) setPolicy({ ...policy, change_cutoff_hours: cutoff, requires_owner_choice: false })
       setSaved(true)
     } catch (requestError) { setError(errorMessage(requestError)) }
     finally { setBusy(false) }
@@ -46,6 +43,6 @@ export function ChangePolicySettings() {
     </form>}
     {saved && <p role="status" className="mt-3">Unified policy saved for all services.</p>}
     {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
-    {!policy && !error && <p role="status" className="mt-3">Loading policy…</p>}
+    {!policy && !error && <div role="status" aria-label="Loading policy" className="mt-3 h-16 animate-pulse rounded-xl bg-[#eaf0ec]" />}
   </section>
 }

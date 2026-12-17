@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
 import { OwnerReschedule } from '../components/OwnerReschedule'
 import { ManualBooking } from '../components/ManualBooking'
 import type { OwnerBooking, OwnerBookingPage } from '../lib/types'
+import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 const statuses = ['CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED', 'PENDING_PAYMENT', 'EXPIRED']
 
@@ -16,25 +17,12 @@ export function BookingsPage() {
   const [refundOnly, setRefundOnly] = useState(false)
   const [editing, setEditing] = useState('')
   const [offset, setOffset] = useState(0)
-  const [result, setResult] = useState<{ key: string; page: OwnerBookingPage | null; error: string }>({ key: '', page: null, error: '' })
   const [actionError, setError] = useState('')
   const [busy, setBusy] = useState('')
-  const [revision, setRevision] = useState(0)
-  const requestKey = JSON.stringify([period, status, query, offset, needsVerification, refundOnly, revision])
-  const loading = result.key !== requestKey
-  const page = loading ? null : result.page
-  const error = actionError || (loading ? '' : result.error)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    api.get<OwnerBookingPage>('/merchants/me/bookings', {
-      signal: controller.signal,
-      params: { period, booking_status: status || undefined, search: query, offset,
-        limit: 25, needs_verification: needsVerification, refund_due: refundOnly },
-    }).then(({ data }) => { if (!controller.signal.aborted) setResult({ key: requestKey, page: data, error: '' }) })
-      .catch((requestError) => { if (!controller.signal.aborted) setResult({ key: requestKey, page: null, error: errorMessage(requestError) }) })
-    return () => controller.abort()
-  }, [period, status, query, offset, needsVerification, refundOnly, revision, requestKey])
+  const { data: page, loading, error: queryError, reload } = useDashboardQuery<OwnerBookingPage>('/merchants/me/bookings',
+    { period, booking_status: status || undefined, search: query, offset, limit: 25,
+      needs_verification: needsVerification, refund_due: refundOnly })
+  const error = actionError || queryError
 
   async function cancel(booking: OwnerBooking) {
     if (!window.confirm(`Cancel ${booking.booking_reference}? Any claimed/received advance will be flagged for offline refund review.`)) return
@@ -42,7 +30,7 @@ export function BookingsPage() {
     setError('')
     try {
       await api.post(`/merchants/me/bookings/${booking.id}/cancel`)
-      setRevision((value) => value + 1)
+      reload()
     } catch (requestError) { setError(errorMessage(requestError)) }
     finally { setBusy('') }
   }
@@ -53,7 +41,7 @@ export function BookingsPage() {
     setError('')
     try {
       await api.post(`/merchants/me/bookings/${booking.id}/attendance`, { attended })
-      setRevision((value) => value + 1)
+      reload()
     } catch (requestError) { setError(errorMessage(requestError)) }
     finally { setBusy('') }
   }
@@ -65,7 +53,7 @@ export function BookingsPage() {
     try {
       if (action === 'received' || action === 'not-received') await api.post(`/merchants/me/bookings/${booking.id}/payment/${action}`, action === 'received' ? { received: true } : {})
       else await api.post(`/merchants/me/bookings/${booking.id}/refund-resolution`, { outcome: action, owner_attested: true })
-      setRevision((value) => value + 1)
+      reload()
     } catch (error) { setError(errorMessage(error)) }
     finally { setBusy('') }
   }
@@ -79,7 +67,7 @@ export function BookingsPage() {
   return <div className="mx-auto max-w-6xl">
     <h1 className="text-3xl font-bold">Bookings</h1>
     <p className="mt-2 text-[#68756e]">Find bookings and record attendance. Times use {page?.timezone ?? 'your business timezone'}.</p>
-    <ManualBooking onDone={() => setRevision((value) => value + 1)} />
+    <ManualBooking onDone={reload} />
     <form onSubmit={find} className="panel mt-6 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <label>Dates<select value={period} onChange={(event) => { setPeriod(event.target.value); setOffset(0) }}>
         <option value="today">Today</option><option value="upcoming">Upcoming</option>
@@ -94,9 +82,9 @@ export function BookingsPage() {
       <label className="flex items-center gap-2"><input type="checkbox" checked={refundOnly} onChange={(event) => { setRefundOnly(event.target.checked); setOffset(0) }} />Refund review due</label>
     </form>
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
-    {loading && <p role="status" className="mt-6">Loading bookings…</p>}
+    {loading && <div role="status" aria-label="Loading bookings" className="panel mt-6 h-48 animate-pulse" />}
     {!loading && !error && page?.items.length === 0 && <p className="panel mt-6">No bookings match these filters.</p>}
-    {!loading && !error && page && <>
+    {page && <>
       <ol className="mt-6 space-y-4">{page.items.map((booking) => <li key={booking.id} className="panel">
         <div className="flex flex-wrap justify-between gap-3">
           <div><h2>{booking.service_title}</h2><p className="mt-1">{booking.booking_date} · {booking.start_time.slice(0, 5)}–{booking.end_time.slice(0, 5)}</p></div>
@@ -118,7 +106,7 @@ export function BookingsPage() {
           <button className="secondary" disabled={busy !== ''} onClick={() => void attendance(booking, false)}>Mark no-show</button>
         </div>}
         {['CONFIRMED', 'PENDING_PAYMENT'].includes(booking.booking_status) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void cancel(booking)}>Cancel booking</button>}
-        {editing === booking.id && booking.booking_status === 'CONFIRMED' && <OwnerReschedule booking={booking} slug={page.merchant_slug} onClose={() => setEditing('')} onDone={() => { setEditing(''); setRevision((value) => value + 1) }} />}
+        {editing === booking.id && booking.booking_status === 'CONFIRMED' && <OwnerReschedule booking={booking} slug={page.merchant_slug} onClose={() => setEditing('')} onDone={() => { setEditing(''); reload() }} />}
       </li>)}</ol>
       <nav className="mt-6 flex items-center justify-between gap-3" aria-label="Booking pages">
         <button className="secondary" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - 25))}>Previous</button>

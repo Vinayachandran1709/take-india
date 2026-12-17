@@ -2,13 +2,16 @@ import { useEffect, useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
 import type { CustomField, Service } from '../lib/types'
+import { useDashboardQuery } from '../lib/useDashboardQuery'
+import { useSession } from '../lib/session'
 
 type Slot = { start_time: string; end_time: string; available: boolean; batch_schedule_id?: string;
   remaining_capacity?: number; available_staff?: { id: string; name: string }[] }
-type Options = { services: Service[]; slug: string }
-
 export function ManualBooking({ onDone }: { onDone: () => void }) {
-  const [options, setOptions] = useState<Options | null>(null)
+  const { merchant } = useSession()
+  const slug = merchant?.slug ?? ''
+  const serviceQuery = useDashboardQuery<Service[]>('/services')
+  const options = serviceQuery.data && merchant ? { services: serviceQuery.data.filter(item => item.is_active), slug: merchant.slug } : null
   const [serviceId, setService] = useState('')
   const [date, setDate] = useState('')
   const [selected, setSelected] = useState('')
@@ -24,23 +27,15 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
   const chosen = ready ? slots.items.find((item) => `${item.start_time}:${item.batch_schedule_id ?? ''}` === selected) : undefined
 
   useEffect(() => {
+    if (!serviceId || !date || !slug) return
     const controller = new AbortController()
-    Promise.all([api.get<Service[]>('/services', { signal: controller.signal }),
-      api.get<{ slug: string }>('/merchant/me', { signal: controller.signal })]).then(([services, merchant]) => {
-      if (!controller.signal.aborted) setOptions({ services: services.data.filter((item) => item.is_active), slug: merchant.data.slug })
-    }).catch((error) => { if (!controller.signal.aborted) setError(errorMessage(error)) })
-    return () => controller.abort()
-  }, [])
-  useEffect(() => {
-    if (!serviceId || !date || !options) return
-    const controller = new AbortController()
-    Promise.all([api.get<{ available_slots: Slot[] }>(`/storefront/${encodeURIComponent(options.slug)}/available-slots`,
+    Promise.all([api.get<{ available_slots: Slot[] }>(`/storefront/${encodeURIComponent(slug)}/available-slots`,
       { params: { service_id: serviceId, date }, signal: controller.signal }),
     api.get<CustomField[]>(`/services/${serviceId}/custom-fields`, { signal: controller.signal })]).then(([availability, intake]) => {
       if (!controller.signal.aborted) { setSlots({ key, items: availability.data.available_slots.filter((item) => item.available) }); setFields(intake.data) }
     }).catch((error) => { if (!controller.signal.aborted) setError(errorMessage(error)) })
     return () => controller.abort()
-  }, [serviceId, date, key, options])
+  }, [serviceId, date, key, slug])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

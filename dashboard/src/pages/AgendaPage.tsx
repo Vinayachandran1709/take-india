@@ -1,7 +1,5 @@
 import { CalendarDays, RefreshCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
-
-import { api, errorMessage } from '../lib/api'
+import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { AgendaBooking, AgendaResponse } from '../lib/types'
 
 function dayLabel(value: string): string {
@@ -11,29 +9,7 @@ function dayLabel(value: string): string {
 }
 
 export function AgendaPage() {
-  const [agenda, setAgenda] = useState<AgendaResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  async function refresh() {
-    setLoading(true)
-    setError('')
-    try {
-      const { data } = await api.get<AgendaResponse>('/merchants/me/agenda')
-      setAgenda(data)
-    } catch (requestError) {
-      setError(errorMessage(requestError))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    api.get<AgendaResponse>('/merchants/me/agenda')
-      .then(({ data }) => setAgenda(data))
-      .catch((requestError) => setError(errorMessage(requestError)))
-      .finally(() => setLoading(false))
-  }, [])
+  const { data: agenda, refreshing, error, reload: refresh } = useDashboardQuery<AgendaResponse>('/merchants/me/agenda')
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -43,12 +19,12 @@ export function AgendaPage() {
           <h1 className="mt-2 text-3xl font-bold tracking-tight">Daily agenda</h1>
           <p className="mt-2 text-[#68756e]">Confirmed bookings for today and tomorrow.</p>
         </div>
-        <button type="button" onClick={() => void refresh()} disabled={loading} className="secondary">
+        <button type="button" onClick={refresh} disabled={refreshing} className="secondary">
           <RefreshCw size={17} /> Refresh
         </button>
       </div>
 
-      {loading && !agenda && <p className="mt-8" role="status">Loading bookings…</p>}
+      {!agenda && !error && <div role="status" aria-label="Loading bookings" className="panel mt-8 h-48 animate-pulse" />}
       {error && <p role="alert" className="mt-8 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
 
       {agenda && [agenda.today, agenda.tomorrow].map((day) => {
