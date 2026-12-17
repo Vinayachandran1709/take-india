@@ -147,9 +147,10 @@ async function prepare(mode, suppliedId) {
   console.log(`STANDING_LOCAL_READY=${JSON.stringify({ run_id: runId, container_id: value.container_id,
     mode, port: value.port, code_sha: code, schema_sha256: schema })}`);
 }
+// Export before starting CLI work: target guards consult this module during preparation.
+module.exports = { check, profile, manifestPath, read, scope, policy, authorityHash, CANDIDATE, FULL_SCHEMA_HASH };
 if (require.main === module) {
   const [operation, mode, id] = process.argv.slice(2);
   if (operation !== 'prepare' || process.argv.length > 5) { console.error('STANDING_LOCAL=REFUSED command'); process.exitCode = 1; }
   else prepare(mode, id).catch(() => { console.error(`STANDING_LOCAL=REFUSED stage=${prepareStage}; details withheld; no reset/retry`); process.exitCode = 1; });
 }
-module.exports = { check, profile, manifestPath, read, scope, policy, authorityHash, CANDIDATE, FULL_SCHEMA_HASH };
