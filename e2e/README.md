@@ -30,8 +30,16 @@ cookies, authorization headers, raw manage links, traces or videos are saved.
 Failure reporting retains test name/status/action line while redacting long
 token-like strings and manage paths. Failures are not retried or skipped.
 
-Full browser/API/PostgreSQL mode is a separate remaining task. The current runner
-refuses it; do not relabel these mocks as full-stack E2E. It needs the complete
-real API/provider-double harness plus an explicitly authorized dedicated loopback
-database identity and owner-applied reviewed schema. No migration application or
-shared/staging/production fixture operations are authorized by these commands.
+Full browser/API/PostgreSQL mode is prepared in `full/` and `full-server.py`.
+It is not executed by the commands above. See `../docs/mvp-owner-release.md` for
+the exact owner review/rehearsal/initialization and target authorization steps.
+Then `node e2e\run.cjs full` admits only that clean reviewed commit, schema and
+dedicated loopback PostgreSQL18 container. All application APIs and PostgreSQL
+are real; only external providers/clock are doubled. One specific historical
+policy fixture is isolated in the runner, never the production API/container.
+There are 38 prepared desktop/mobile checks; a refused or syntax-only run is not
+a full PASS. Results bind the approved commit/schema/container and go to
+`work/browser-full/results.json|html`. No provider delivery/payment is implied.
+Never target shared/staging/production with this DB-backed suite. Agents do not
+apply migrations even on this disposable target. A fresh empty target is needed
+for each full run; synthetic data is retained for failure review and owner cleanup.

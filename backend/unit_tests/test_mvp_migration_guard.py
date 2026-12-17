@@ -1,0 +1,94 @@
+"""Pure guards only. Never apply or connect to rehearse a migration."""
+
+import hashlib
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from scripts import apply_mvp_staging as migration
+from scripts.staging_revision_probe import EXPECTED
+from unit_tests.test_owner_migration_guard import baseline as old_baseline
+
+
+def snapshot(upgraded=False):
+    report = old_baseline()
+    report.update(alembic_version_rows=[migration.HEAD if upgraded else migration.BASE],
+        bookings_whatsapp_consent_at=True, message_log_merchant_index=True,
+        message_log_booking_merchant_fk=True, captcha_unique=upgraded)
+    report["tables"].update(
+        message_log=True, whatsapp_webhook_events=True, meta_inbound_messages=True,
+    )
+    objects = {name: upgraded for name in migration.TABLES}
+    objects.update({f"{table}.{name}": upgraded for table, names in migration.COLUMNS.items()
+                    for name in names})
+    report["feature_objects"] = objects
+    return report
+
+
+def test_known_baseline_and_final_feature_schemas_are_distinct():
+    assert migration.schema_matches(snapshot())
+    assert migration.schema_matches(snapshot(True), upgraded=True)
+    for versions in ([], ["a81d7e4c902b"], [migration.BASE, migration.HEAD], ["unknown"]):
+        report = snapshot()
+        report["alembic_version_rows"] = versions
+        assert not migration.schema_matches(report)
+    changed = snapshot()
+    changed["feature_objects"]["auth_sessions"] = True
+    assert not migration.schema_matches(changed)
+
+
+def test_reviewed_sql_hash_matches_owned_file():
+    path = migration.BACKEND.parent / "docs/migrations/mvp_from_integrated_whatsapp.sql"
+    assert hashlib.sha256(path.read_bytes()).hexdigest().upper() == migration.SQL_SHA256
+
+
+async def test_wrong_target_or_missing_owner_gates_never_reach_database(monkeypatch):
+    async def forbidden():
+        pytest.fail("Database access before target/owner gates")
+    monkeypatch.setattr(migration, "metadata", forbidden)
+    monkeypatch.setattr(migration, "target_is_staging", lambda: False)
+    args = SimpleNamespace(apply=True, sql_reviewed=True, feature_rehearsal_passed=True,
+                           staging_mapping_confirmed=True)
+    assert await migration.apply_reviewed(args) == 1
+
+
+async def test_unexpected_revision_never_invokes_migration(monkeypatch):
+    from scripts import staging_revision_probe
+    for name, value in EXPECTED.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("ENVIRONMENT", "staging")
+    monkeypatch.setattr(migration, "artifacts_match", lambda *_: True)
+    monkeypatch.setattr(migration, "full_local_passed", lambda *_: True)
+    monkeypatch.setattr(migration, "checked_dsn", lambda: "postgresql://synthetic.neon.tech/local")
+    async def unexpected():
+        return {"alembic_version_rows": ["unknown"]}
+    monkeypatch.setattr(migration, "metadata", unexpected)
+    monkeypatch.setattr(staging_revision_probe, "inspect", unexpected)
+    def forbidden(*_, **__):
+        pytest.fail("No migration on unexpected revision")
+    monkeypatch.setattr(migration.subprocess, "run", forbidden)
+    args = SimpleNamespace(apply=True, sql_reviewed=True, feature_rehearsal_passed=True,
+        staging_mapping_confirmed=True, reviewed_commit="synthetic",
+        sql_sha256=migration.SQL_SHA256)
+    assert await migration.apply_reviewed(args) == 1
+
+
+def test_stale_partial_skipped_or_missing_full_results_cannot_release(monkeypatch, tmp_path):
+    target = tmp_path / "report.json"
+    monkeypatch.setattr(migration, "FULL_REPORT", target)
+    assert not migration.full_local_passed("a" * 40)
+    schema = migration.BACKEND.parent / "docs/migrations/mvp_disposable_full_schema.sql"
+    report = {"mode": "real local API/PostgreSQL; external providers doubled", "status": "passed",
+        "evidence": {"code_sha": "a" * 40, "schema_sha256": hashlib.sha256(
+            schema.read_bytes()).hexdigest()},
+        "results": [{"status": "passed", "expectedStatus": "passed"} for _ in range(38)]}
+    target.write_text(json.dumps(report))
+    assert migration.full_local_passed("a" * 40)
+    assert not migration.full_local_passed("b" * 40)
+    report["results"][0]["status"] = "skipped"
+    target.write_text(json.dumps(report))
+    assert not migration.full_local_passed("a" * 40)
+    report["results"] = []
+    target.write_text(json.dumps(report))
+    assert not migration.full_local_passed("a" * 40)
