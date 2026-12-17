@@ -124,7 +124,9 @@ async function prepare(mode, suppliedId) {
   let ready = false;
   prepareStage = 'readiness';
   for (let attempt = 0; attempt < 30; attempt++) {
-    try { runDocker(['exec', value.container_id, 'pg_isready', '-U', value.user, '-d', value.database]); ready = true; break; }
+    // The image's temporary initialization server accepts Unix sockets before DB setup ends.
+    // Wait for its final loopback TCP listener, not that temporary server.
+    try { runDocker(['exec', value.container_id, 'pg_isready', '-h', '127.0.0.1', '-U', value.user, '-d', value.database]); ready = true; break; }
     catch { await new Promise(resolve => setTimeout(resolve, 300)); }
   }
   if (!ready) refuse();
