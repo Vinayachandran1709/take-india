@@ -1,128 +1,80 @@
 # typein MVP owner release handoff
 
-**Recovery correction, 17 December:** the first full-local run at `3c59a26` failed 0/38.
-Its container/data must remain untouched. The original local-target/cleanup commands below are historical;
-do not run them against the preserved failed target. Use [full-local-recovery.md](full-local-recovery.md)
-for the new exact-SHA approval checkpoint, separate guarded target and safe diagnostics.
+18 December 2026, Asia/Calcutta. Repository: Vinayachandran1709/take-india.
+Feature worktree: C:\Users\vinayachandran\Documents\Codex\typein-v1-mvp, branch codex/v1-mvp.
+Canonical current source SHA, acceptance matrix and immutable evidence paths are in
+C:\Github_folder\take-india\docs\MVP_PROGRESS.md and LIVE_AUDIT_STATE.md.
+This is the execution handoff; dated failed evidence remains in the audit and full-local-recovery.md.
 
-17 December 2026, Asia/Calcutta. Repository: `Vinayachandran1709/take-india`.
-Feature worktree: `C:\Users\vinayachandran\Documents\Codex\typein-v1-mvp`, branch `codex/v1-mvp`.
-The canonical acceptance matrix and dated evidence remain in
-`C:\Github_folder\take-india\docs\MVP_PROGRESS.md` and `LIVE_AUDIT_STATE.md`.
-This file is the execution handoff, not a second progress tracker.
+## Local verification and release boundary
 
-No push, deployment, migration application, provider mutation, real send or financial action was performed.
-The preserved P1 candidate is `v1-integration@2b8f842f5d414511ad9e43815b1190769d5f7d50` in
-`C:\Github folder\take-india-v1-integration`. Its accepted SQL checksum remains
-`C3D4F3BBAA036032923D3DDF0EE725D247DA624FC53B67D490EF68472B7CD9B4`.
-Its successful owner upgrade/downgrade/re-upgrade/cleanup rehearsal is retained; do not repeat it.
+The original baseline is 38 real local API/PostgreSQL/browser checks. The added acceptance is
+12 separate checks for owner service/settings/staff/class/demo/public booking, every dashboard tab,
+deep/back/forward/reload/mobile keyboard, cold auth/warm navigation/failure states, delayed GET versus
+mutation/logout/merchant changes, and two merchants sharing one customer phone/WhatsApp sender.
+The final reviewed source must have BOTH reports passing at its exact SHA/schema, zero skips/retries/global errors.
+The owner-run staging helper now requires both reports. Earlier baseline38/38 at9bc5c26 is historical
+until final-state regression is recorded. Never claim a prepared/running/mocked check passed.
 
-## First owner action: review and initialize the disposable full-local target
+The standing human local-automation instruction authorizes agents to create fresh guarded disposable
+loopback PostgreSQL targets, initialize only the sealed reviewed test schema, use synthetic data and
+run evidence-based fix/test cycles. No per-SHA/container owner command relay is needed. Keep the
+frozen canonical LOCAL_AUTOMATION_AUTHORIZATION.md bytes unchanged. All old failed targets/data/reports
+remain preserved; do not reuse/reset/truncate them. The per-run standing manifest records exact code,
+schema, policy and full container identity; the original one-run approvals are not rewritten.
 
-The new feature migrations are **not covered by the P1 SQL acceptance**. Review the six individual
-upgrade/downgrade previews and notes in `docs/migrations/`. There is one head:
-`c82a6d91e5f0 -> f02a8b6d4c11 -> 03c7d9e21a60 -> 7a41f0d62b33 -> d6f8a2c071bb -> 8c4a0e71d925 -> 9e72b1a430c6`.
+The verified no-push/no-deploy restriction remains. No shared/staging/production/waitlist database
+tests or migrations, main merge, DNS/provider changes, real messages/email or financial actions
+are authorized by local acceptance. Shared migration and deployment remain explicit owner actions.
 
-| Review file | Intended use | SHA-256 |
+## Reviewed schema and deployment order
+
+Preserved P1 candidate: v1-integration@2b8f842f5d414511ad9e43815b1190769d5f7d50 in
+C:\Github folder\take-india-v1-integration. Accepted P1 SQL SHA-256:
+C3D4F3BBAA036032923D3DDF0EE725D247DA624FC53B67D490EF68472B7CD9B4.
+Its owner upgrade/downgrade/re-upgrade/cleanup rehearsal already passed; do not repeat unchanged rehearsal.
+The full feature schema was owner-rehearsed down to c82a6d91e5f0 and back to sole head9e72b1a430c6.
+
+| Review file in docs/migrations | Use | SHA-256 |
 | --- | --- | --- |
-| `mvp_disposable_full_schema.sql` | Fresh, empty, dedicated local database only; base through head | `9CDFED0173DA15190885C91AD8F3453C6D4E00C00A49AA78F7E80D1857481223` |
-| `mvp_feature_downgrade.sql` | Empty local rehearsal only; head back to the already integrated WhatsApp baseline | `6407A14EE958D1FB531115D46A87B3DBC4E569DC2241B161DB2E6D002D1A3FF0` |
-| `mvp_from_integrated_whatsapp.sql` | Reviewed six-revision transition, exactly from `c82a6d91e5f0` | `E880907615A2E1595A1DFC923B9E6B871FA41633EE75E2BC4F68DD46436E7C95` |
+| mvp_disposable_full_schema.sql | Fresh verified disposable local database only | 9CDFED0173DA15190885C91AD8F3453C6D4E00C00A49AA78F7E80D1857481223 |
+| mvp_feature_downgrade.sql | Historical disposable rehearsal only; do not downgrade live feature data | 6407A14EE958D1FB531115D46A87B3DBC4E569DC2241B161DB2E6D002D1A3FF0 |
+| mvp_from_integrated_whatsapp.sql | Exactly c82a6d91e5f0 to9e72b1a430c6, separately owner-reviewed before shared use | E880907615A2E1595A1DFC923B9E6B871FA41633EE75E2BC4F68DD46436E7C95 |
 
-Agents do not apply these files, including locally. The owner performs the following **only after SQL review**.
-Use a clean Windows CMD process without inherited database/provider credentials. Docker Desktop must be local.
-PostgreSQL 18 matches the freshly checked Neon project major version; the historical P1 rehearsal used 16.
-Do not point the full-local runner or the full-schema file at staging, production or waitlist.
+One chain: a81d7e4c902b -> c82a6d91e5f0 -> f02a8b6d4c11 -> 03c7d9e21a60 ->
+7a41f0d62b33 -> d6f8a2c071bb -> 8c4a0e71d925 -> 9e72b1a430c6.
+The existing Meta webhook table/route and integrated WhatsApp inbox remain separate.
+No schema change was added during E2E recovery/navigation work.
 
-```bat
-cd /d "C:\Users\vinayachandran\Documents\Codex\typein-v1-mvp"
-certutil -hashfile "docs\migrations\mvp_disposable_full_schema.sql" SHA256
-docker pull postgres:18
-docker run --rm --name typein-mvp-e2e --label typein.disposable=mvp-e2e -p 127.0.0.1:54329:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_USER=typein_e2e -e POSTGRES_DB=typein_mvp_e2e -d postgres:18
-```
+Dependency order after final local acceptance: resolve automatic deployment triggers; separately
+approve exact branch pushes; owner verifies private Railway-to-Neon staging mapping/current schema;
+owner reviews/applies accepted P1 then feature SQL as appropriate to the actual current revision;
+owner deliberately deploys the reviewed feature commit to staging and verifies source/schema/health;
+finish private configuration and controlled provider Test Mode/delivery/physical-phone checks;
+separately approve production setup/application/deployment and live evidence; then five-business pilot
+and explicit public-signup launch approval. A branch push may deploy and must not bypass this order.
 
-Copy the **new** full 64-character container ID printed by that successful creation command. Stop if creation failed;
-do not substitute another container. This database uses local test-only trust authentication and contains no real data.
-Set the following task variable to that exact ID, then wait for `pg_isready` to report accepting connections:
+## Local coverage and responsiveness limits
 
-```bat
-set "TYPEIN_E2E_CONTAINER_ID=PASTE_THE_NEW_64_CHARACTER_ID"
-docker exec "%TYPEIN_E2E_CONTAINER_ID%" pg_isready -U typein_e2e -d typein_mvp_e2e
-node e2e\local-target.cjs check-empty "%TYPEIN_E2E_CONTAINER_ID%" && docker exec -i "%TYPEIN_E2E_CONTAINER_ID%" psql -X -U typein_e2e -d typein_mvp_e2e -v ON_ERROR_STOP=1 < "docs\migrations\mvp_disposable_full_schema.sql"
-```
+Baseline includes browser signup/onboarding/finish-to-public-link for all six agreed business labels;
+other setup/assertions are API-assisted. Added owner cases perform browser service create/pricing edit,
+staff assignment, class teacher/time/capacity/demo controls, profile/UPI settings and public booking/manage.
+This is desktop Chrome plus Pixel7-emulated Chrome, not physical devices, Safari or actual providers.
+Same synthetic API750ms-delay measurement: before warm Bookings1051ms desktop/1054ms mobile with
+loading text; after218ms/197ms with cached content visible and no loading text; merchant/me reads3 to0.
+Both booking GETs still run, including background revalidation. Real-API timings are in added sanitized
+reports. These local measurements are not a production latency guarantee.
 
-The preflight must print `FULL_LOCAL_EMPTY_TARGET=PASS`. It verifies a local Docker engine, exact container label/name,
-loopback port, PostgreSQL 18, database/user and empty public schema before that owner application.
-The SQL is transactional and psql stops on error. If anything fails, keep the non-secret failure stage and inspect;
-do not stamp, retry blindly or try another database.
+Cache is memory-only, maximum32 tenant/query entries with60s reuse; mount/focus revalidates, mutations
+invalidate, auth/tenant/logout boundaries purge, stale responses cannot update a later generation/owner.
+Cold auth/data has neutral placeholders; errors remain visible. No credentials/customer cache in storage.
 
-Before inserting test data, rehearse just the **new feature** downgrade/re-upgrade on this same empty local target:
-
-```bat
-docker exec -i "%TYPEIN_E2E_CONTAINER_ID%" psql -X -U typein_e2e -d typein_mvp_e2e -v ON_ERROR_STOP=1 < "docs\migrations\mvp_feature_downgrade.sql"
-docker exec -i "%TYPEIN_E2E_CONTAINER_ID%" psql -X -U typein_e2e -d typein_mvp_e2e -v ON_ERROR_STOP=1 < "docs\migrations\mvp_from_integrated_whatsapp.sql"
-docker exec "%TYPEIN_E2E_CONTAINER_ID%" psql -X -U typein_e2e -d typein_mvp_e2e -tA -c "SELECT version_num FROM alembic_version ORDER BY version_num"
-```
-
-The downgrade must end at `c82a6d91e5f0`; re-upgrade must end with **one row, `9e72b1a430c6`**.
-These are not live rollback instructions. Downgrades deliberately refuse feature/security/payment history.
-After failure, stop rather than running the next command. Retain safe rehearsal evidence separately from test results.
-
-Only after review, successful initialization/rehearsal and a clean reviewed commit, the owner can record the exact
-synthetic-write authorization, or reply with the ID and authorize the agent to record/run it:
-
-```bat
-node e2e\local-target.cjs authorize "%TYPEIN_E2E_CONTAINER_ID%" 9CDFED0173DA15190885C91AD8F3453C6D4E00C00A49AA78F7E80D1857481223
-```
-
-This records only container/database/port, reviewed code SHA and schema hash in ignored `work/full-local-approval.json`.
-It neither applies schema nor supplies credentials. Any code/schema drift invalidates it. Parent runner and API startup
-require an empty database; test workers revalidate its exact identity/schema. The harness leaves its synthetic data in
-that container for failure review. A new run needs an empty reviewed target; no automatic database cleanup/reset occurs.
-
-## Run the prepared checks
-
-The existing Python environment and isolated `work/python-deps` were used in this session. If preparing a different
-machine, install `backend/requirements.txt` into a dedicated local virtual environment first; do not load environment files.
-The isolated Playwright dependency is installed with the existing guarded installer. Installed Chrome is required.
-Firefox/WebKit were not installed in the inspected browser cache and are not claimed tested. Pixel7 emulation is not a
-physical UPI/Safari test. Test-only scripts do not belong to production build artifacts.
-
-```bat
-cd /d "C:\Users\vinayachandran\Documents\Codex\typein-v1-mvp"
-set "TYPEIN_E2E_PYTHON=C:\Github_folder\take-india\backend\.venv\Scripts\python.exe"
-node --test e2e\target.test.cjs e2e\request-guard.test.mjs scripts\check_frontend_release.test.cjs
-node e2e\prepare.cjs
-node e2e\run.cjs mocked
-node e2e\run.cjs full
-```
-
-`prepare` builds the isolated loopback test surfaces with environment-file access blocked. Do not deploy its prebuilt
-artifacts. `mocked` never opens a database. `full` refuses before fixture imports/writes without the exact authorization
-and owner-initialized schema. Full mode uses the real application auth/onboarding/booking/billing APIs and PostgreSQL.
-Only external WhatsApp/Razorpay/Resend/Turnstile clients/scripts and the clock are doubled. One tightly scoped,
-synthetic historical-policy fixture prepares a legacy conflict that new APIs intentionally cannot create; its subsequent
-owner transition uses the real API. It is not shipped in the API container. There is no production test-send/auth bypass.
-
-Nineteen full scenarios run on two browser projects (38 checks): all six types signup-to-link/mobile booking; real
-last-seat/demo/token replay races; hold/claim/receipt/expiry; before/exact/after cutoff and owner attestation; all five
-exceptions, overlap/stale preview/idempotence; manual/attendance/customer/export/tenant isolation; all six notification
-triggers, raw signatures/status order/dedupe/fallback; trial/paid lifecycle/grace/recovery/cancel/resubscribe; cookies,
-refresh replay, CSRF/reset/logout; burst limits/reminder ledger/SEO; slug races/draft privacy and legacy-policy choice.
-No test retries or skips are configured. Fixtures, signed synthetic webhooks and trial jobs **must never target shared
-staging/production**. Outbound destinations, redirects, database identity and inherited credential names are guarded.
-
-Evidence is in `work/browser-mocked/results.json|html` and `work/browser-full/results.json|html`.
-Full results bind the approved commit/schema/container and withhold assertion/request details. Public synthetic page
-screenshots are the only full-mode images. Cookies, reset/manage tokens, headers, raw provider payloads, traces and videos
-are not saved. Provider doubles do not prove real delivery or real billing. Syntax/pure-guard checks are not a full-run PASS.
-
-Keep the container for safe investigation if tests fail. After review, the owner can stop **only this verified disposable
-container**; its `--rm` lifecycle removes its temporary container/anonymous storage. No agent cleanup was performed:
-
-```bat
-docker stop "%TYPEIN_E2E_CONTAINER_ID%"
-```
+One shared Typein WhatsApp identity is retained. Only approved parameter values carry merchant/service/
+local time/owned-link personalization; no arbitrary template editor or separate merchant sender exists.
+Consent continues to name the business and typein. No inbound chatbot or customer-initiated fallback was
+added. Incoming opt-out/support requests require the existing owner/support process; do not claim an
+automated global opt-out workflow or unlimited messaging quota. Verify current Meta account/quality/
+capacity privately and pause consent-based sends when the owner/customer withdraws permission.
 
 ## Push gates and staging application/deployment
 
@@ -194,7 +146,7 @@ configured production V1 process. Do not use the production waitlist service. Th
 `python -m scripts.check_razorpay`; source uses environment only and emits mode/match/pass-fail, not provider bodies.
 No callable Razorpay connector was available in the fresh check. Neither private diagnostic was run by the agent.
 
-Fresh read-only provider evidence on 17 December: the six required templates are Approved/Utility/en on the selected typein
+Read-only provider metadata recorded in the canonical audit on18 December (templates) and17 December (Resend): the six required templates are Approved/Utility/en on the selected typein
 messaging account `3127769814093517`. Separate old testing templates also exist; `testing_one` is Marketing, outside the six
 source defaults. No edits/resubmissions were made. Resend `typein.co` is verified, sending enabled, click/open tracking off.
 These are metadata, not real delivery evidence.

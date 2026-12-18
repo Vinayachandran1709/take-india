@@ -1,5 +1,7 @@
 # Full-local E2E recovery checkpoint
 
+**Current18 December:** original38/38 passed at9bc5c26; later navigation/added-acceptance work is tracked in the canonical current matrix. Historical one-run owner checkpoints below are superseded. Use mvp-owner-release.md for the current release handoff.
+
 **Standing local automation supersedes the manual local checkpoints below (17 December).**
 The direct human instruction in coordination chat01a27a62-4fdf-7b82-b4f2-56dd1b0716b7 and canonical
 AGENTS.md/LOCAL_AUTOMATION_AUTHORIZATION.md authorize automated fresh disposable-local setup/schema/test/fix cycles.

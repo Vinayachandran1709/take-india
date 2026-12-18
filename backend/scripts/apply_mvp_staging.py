@@ -29,19 +29,24 @@ COLUMNS = {"merchants": ("change_cutoff_hours", "upi_id", "onboarding_status"),
            "batch_schedules": ("one_off_date",)}
 BACKEND = Path(__file__).resolve().parents[1]
 FULL_REPORT = BACKEND.parent / "work/browser-full/results.json"
+ACCEPTANCE_REPORT = BACKEND.parent / "work/browser-acceptance/results.json"
 
 
 def full_local_passed(commit):
     try:
-        report = json.loads(FULL_REPORT.read_text(encoding="utf-8"))
         full_sql = BACKEND.parent / "docs/migrations/mvp_disposable_full_schema.sql"
-        return (report.get("mode", "").startswith("real local API/PostgreSQL")
-            and report.get("status") == "passed" and len(report.get("results", [])) == 38
-            and all(row.get("status") == row.get("expectedStatus") == "passed"
-                    for row in report["results"])
-            and report.get("evidence", {}).get("code_sha") == commit
-            and report.get("evidence", {}).get("schema_sha256") == hashlib.sha256(
-                full_sql.read_bytes()).hexdigest())
+        schema_hash = hashlib.sha256(full_sql.read_bytes()).hexdigest()
+        for path, count in ((FULL_REPORT, 38), (ACCEPTANCE_REPORT, 12)):
+            report = json.loads(path.read_text(encoding="utf-8"))
+            if not (report.get("mode", "").startswith("real local API/PostgreSQL")
+                    and report.get("status") == "passed" and report.get("globalErrors", 0) == 0
+                    and len(report.get("results", [])) == count
+                    and all(row.get("status") == row.get("expectedStatus") == "passed"
+                            and row.get("retry", 0) == 0 for row in report["results"])
+                    and report.get("evidence", {}).get("code_sha") == commit
+                    and report.get("evidence", {}).get("schema_sha256") == schema_hash):
+                return False
+        return True
     except (OSError, ValueError, TypeError, KeyError):
         return False
 

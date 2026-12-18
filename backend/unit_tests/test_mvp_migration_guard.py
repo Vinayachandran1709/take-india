@@ -76,7 +76,9 @@ async def test_unexpected_revision_never_invokes_migration(monkeypatch):
 
 def test_stale_partial_skipped_or_missing_full_results_cannot_release(monkeypatch, tmp_path):
     target = tmp_path / "report.json"
+    acceptance = tmp_path / "acceptance.json"
     monkeypatch.setattr(migration, "FULL_REPORT", target)
+    monkeypatch.setattr(migration, "ACCEPTANCE_REPORT", acceptance)
     assert not migration.full_local_passed("a" * 40)
     schema = migration.BACKEND.parent / "docs/migrations/mvp_disposable_full_schema.sql"
     report = {"mode": "real local API/PostgreSQL; external providers doubled", "status": "passed",
@@ -84,8 +86,22 @@ def test_stale_partial_skipped_or_missing_full_results_cannot_release(monkeypatc
             schema.read_bytes()).hexdigest()},
         "results": [{"status": "passed", "expectedStatus": "passed"} for _ in range(38)]}
     target.write_text(json.dumps(report))
+    assert not migration.full_local_passed("a" * 40)
+    added = {**report, "results": [{"status": "passed", "expectedStatus": "passed", "retry": 0}
+                                 for _ in range(12)]}
+    acceptance.write_text(json.dumps(added))
     assert migration.full_local_passed("a" * 40)
     assert not migration.full_local_passed("b" * 40)
+    for key, value in (("status", "skipped"), ("retry", 1)):
+        added["results"][0][key] = value
+        acceptance.write_text(json.dumps(added))
+        assert not migration.full_local_passed("a" * 40)
+        added["results"][0] = {"status": "passed", "expectedStatus": "passed", "retry": 0}
+    added["evidence"] = {**report["evidence"], "code_sha": "b" * 40}
+    acceptance.write_text(json.dumps(added))
+    assert not migration.full_local_passed("a" * 40)
+    added["evidence"] = report["evidence"]
+    acceptance.write_text(json.dumps(added))
     report["results"][0]["status"] = "skipped"
     target.write_text(json.dumps(report))
     assert not migration.full_local_passed("a" * 40)
