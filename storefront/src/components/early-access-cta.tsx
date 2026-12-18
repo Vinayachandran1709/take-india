@@ -5,34 +5,21 @@ import { useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { SITE_CONFIG } from "@/lib/site-config";
+import { waitlistEndpoint } from "@/lib/api";
 
 const businessTypes = [
   "Salon & hair studio",
   "Makeup, lash & nail artist",
-  "Custom baker",
   "Aesthetic or dental clinic",
   "Yoga, dance or fitness studio",
   "Other",
 ] as const;
 
-function waitlistEndpoint(): string | null {
-  const raw = process.env.NEXT_PUBLIC_API_URL?.trim();
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) return null;
-    const base = url.toString().replace(/\/$/, "");
-    return `${base.endsWith("/api/v1") ? base : `${base}/api/v1`}/waitlist`;
-  } catch {
-    return null;
-  }
-}
-
 export function EarlyAccessCTA() {
   const formRef = useRef<HTMLFormElement>(null);
   const [state, setState] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
-  const endpoint = waitlistEndpoint();
+  const endpoint = waitlistEndpoint(process.env.NEXT_PUBLIC_WAITLIST_API_URL);
 
   if (SITE_CONFIG.SIGNUP_ENABLED) {
     return <Link className="site-button site-button-primary" href={SITE_CONFIG.SIGNUP_URL}>Start 1 month free <ArrowRight aria-hidden="true" size={18} /></Link>;
