@@ -90,9 +90,15 @@ def test_stale_partial_skipped_or_missing_full_results_cannot_release(monkeypatc
     target.write_text(json.dumps(report))
     assert not migration.full_local_passed("a" * 40)
     added = {**report, "results": [{"status": "passed", "expectedStatus": "passed", "attempt": 0}
-                                 for _ in range(12)]}
+                                 for _ in range(14)]}
     acceptance.write_text(json.dumps(added))
     assert migration.full_local_passed("a" * 40)
+    original_added_rows = added["results"]
+    added["results"] = original_added_rows[:12]
+    acceptance.write_text(json.dumps(added))
+    assert not migration.full_local_passed("a" * 40)
+    added["results"] = original_added_rows
+    acceptance.write_text(json.dumps(added))
     assert not migration.full_local_passed("b" * 40)
     for key, value in (("status", "skipped"), ("attempt", 1)):
         added["results"][0][key] = value
@@ -128,7 +134,7 @@ def test_current_report_format_fails_closed(monkeypatch, tmp_path, target, fault
                 "schema_sha256": hashlib.sha256(schema.read_bytes()).hexdigest()},
             "results": [{"status": "passed", "expectedStatus": "passed", "attempt": 0}
                         for _ in range(count)]}
-    baseline, extra = report(38), report(12)
+    baseline, extra = report(38), report(14)
     candidate = baseline if target == "baseline" else extra
     row = candidate["results"][0]
     if fault == "retry":

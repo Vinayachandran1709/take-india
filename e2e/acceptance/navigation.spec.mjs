@@ -1,5 +1,9 @@
 import { test, expect, signIn } from './fixtures.mjs';
-import { API, DASH, STORE, createOwner, book, clock, control } from '../full/helpers.mjs';
+import { API, DASH, STORE, createOwner, book, clock, control, verifySeparateWaitlist } from '../full/helpers.mjs';
+
+test('early-access transport remains separate from V1 with explicit acknowledgement and failures', async ({ page }) => {
+  await verifySeparateWaitlist(page);
+});
 
 const tabs = [['Agenda', 'Daily agenda'], ['Bookings', 'Bookings'], ['Customers', 'Customers'],
   ['Services', 'Services & staff'], ['Schedules', 'Batch schedules'], ['Settings', 'Business settings'], ['Billing', 'Your subscription']];

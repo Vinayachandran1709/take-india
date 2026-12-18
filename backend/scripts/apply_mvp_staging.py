@@ -36,7 +36,7 @@ def full_local_passed(commit):
     try:
         full_sql = BACKEND.parent / "docs/migrations/mvp_disposable_full_schema.sql"
         schema_hash = hashlib.sha256(full_sql.read_bytes()).hexdigest()
-        for path, count in ((FULL_REPORT, 38), (ACCEPTANCE_REPORT, 12)):
+        for path, count in ((FULL_REPORT, 38), (ACCEPTANCE_REPORT, 14)):
             report = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(report, dict):
                 return False

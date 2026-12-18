@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { API, STORE, verifySeparateWaitlist } from '../full/helpers.mjs';
 
 test.beforeEach(async ({ page, request }) => {
   await request.post('http://127.0.0.1:3999/__reset');
@@ -8,6 +9,19 @@ test.beforeEach(async ({ page, request }) => {
     if (['http:', 'https:'].includes(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)) return route.abort();
     return route.continue();
   });
+});
+
+test('separate early-access transport preserves V1 booking transport', async ({ page }) => {
+  const count = await verifySeparateWaitlist(page);
+  await page.goto(`${STORE}/synthetic-studio`);
+  await page.getByRole('link', { name: /Synthetic appointment/ }).click();
+  await page.getByRole('button', { name: '10:00', exact: true }).click();
+  await page.getByLabel('Full name').fill('Synthetic Booking');
+  await page.getByLabel('Mobile number').fill('9000000002');
+  const response = page.waitForResponse(row => row.url() === `${API}/bookings/initiate` && row.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+  expect((await response).status()).toBe(201);
+  expect(count()).toBe(4);
 });
 
 test('public CTA remains early access, empty video hidden, shipping policy reachable', async ({ page }) => {

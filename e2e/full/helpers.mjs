@@ -120,3 +120,48 @@ export async function providerRoutes(page) {
     return route.continue();
   });
 }
+
+export async function verifySeparateWaitlist(page) {
+  const fakeWaitlist = 'http://127.0.0.1:3997/api/v1/waitlist';
+  const requests = [];
+  let mode = 'invalid', wrongDestination = 0;
+  await page.route(`${API}/waitlist`, route => { wrongDestination++; return route.abort(); });
+  await page.route(fakeWaitlist, route => {
+    const request = route.request();
+    const headers = { 'Access-Control-Allow-Origin': STORE,
+      'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    requests.push({ url: request.url(), method: request.method(), data: request.postDataJSON() });
+    return route.fulfill({ status: mode === 'invalid' ? 400 : mode === 'limited' ? 429 : 200,
+      headers, contentType: 'application/json', body: JSON.stringify({ accepted: mode === 'accepted' }) });
+  });
+  await page.goto(STORE);
+  const form = page.locator('form').filter({ has: page.getByLabel('Name', { exact: true }) });
+  const submit = form.getByRole('button', { name: 'Join early access', exact: true });
+  await submit.click();
+  expect(requests.length).toBe(0);
+  expect(await form.locator(':invalid').count()).toBeGreaterThan(0);
+  await expect(form.locator('option[value="Custom baker"]')).toHaveCount(0);
+  await form.getByLabel('Name', { exact: true }).fill('Synthetic Early Access');
+  await form.getByRole('combobox', { name: 'Business type', exact: true }).selectOption('Salon & hair studio');
+  await form.getByLabel('WhatsApp number', { exact: true }).fill('9000000007');
+  for (const [selected, message] of [['invalid', 'Check your name, business type and Indian WhatsApp number.'],
+    ['limited', 'Too many attempts. Please wait a little before trying again.'],
+    ['unacknowledged', 'Your registration could not be confirmed. Please try again; your details are still here.']]) {
+    mode = selected;
+    await submit.click();
+    await expect(form.getByRole('status')).toHaveText(message);
+    await expect(form.getByLabel('Name', { exact: true })).toHaveValue('Synthetic Early Access');
+  }
+  mode = 'accepted';
+  await submit.click();
+  await expect(form.getByRole('status')).toContainText("You're on the early-access list.");
+  await expect(form.getByLabel('Name', { exact: true })).toHaveValue('');
+  expect(requests.length).toBe(4);
+  expect(wrongDestination).toBe(0);
+  expect(requests.every(row => row.url === fakeWaitlist && row.method === 'POST' &&
+    JSON.stringify(row.data) === JSON.stringify({ name: 'Synthetic Early Access',
+      business_type: 'Salon & hair studio', whatsapp: '9000000007' }))).toBe(true);
+  await expect(page.locator('a[href="https://app.typein.co/signup"]')).toHaveCount(0);
+  return () => requests.length;
+}
