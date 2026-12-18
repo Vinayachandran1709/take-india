@@ -38,13 +38,19 @@ def full_local_passed(commit):
         schema_hash = hashlib.sha256(full_sql.read_bytes()).hexdigest()
         for path, count in ((FULL_REPORT, 38), (ACCEPTANCE_REPORT, 12)):
             report = json.loads(path.read_text(encoding="utf-8"))
-            if not (report.get("mode", "").startswith("real local API/PostgreSQL")
-                    and report.get("status") == "passed" and report.get("globalErrors", 0) == 0
-                    and len(report.get("results", [])) == count
-                    and all(row.get("status") == row.get("expectedStatus") == "passed"
-                            and row.get("retry", 0) == 0 for row in report["results"])
-                    and report.get("evidence", {}).get("code_sha") == commit
-                    and report.get("evidence", {}).get("schema_sha256") == schema_hash):
+            if not isinstance(report, dict):
+                return False
+            rows, evidence, mode = report.get("results"), report.get("evidence"), report.get("mode")
+            if not (isinstance(rows, list) and isinstance(evidence, dict) and isinstance(mode, str)
+                    and mode.startswith("real local API/PostgreSQL")
+                    and report.get("status") == "passed" and type(report.get("globalErrors")) is int
+                    and report["globalErrors"] == 0 and len(rows) == count
+                    and all(isinstance(row, dict)
+                            and row.get("status") == row.get("expectedStatus") == "passed"
+                            and type(row.get("attempt")) is int and row["attempt"] == 0
+                            for row in rows)
+                    and evidence.get("code_sha") == commit
+                    and evidence.get("schema_sha256") == schema_hash):
                 return False
         return True
     except (OSError, ValueError, TypeError, KeyError):

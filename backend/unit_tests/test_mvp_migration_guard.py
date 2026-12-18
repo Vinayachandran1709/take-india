@@ -82,21 +82,23 @@ def test_stale_partial_skipped_or_missing_full_results_cannot_release(monkeypatc
     assert not migration.full_local_passed("a" * 40)
     schema = migration.BACKEND.parent / "docs/migrations/mvp_disposable_full_schema.sql"
     report = {"mode": "real local API/PostgreSQL; external providers doubled", "status": "passed",
+        "globalErrors": 0,
         "evidence": {"code_sha": "a" * 40, "schema_sha256": hashlib.sha256(
             schema.read_bytes()).hexdigest()},
-        "results": [{"status": "passed", "expectedStatus": "passed"} for _ in range(38)]}
+        "results": [{"status": "passed", "expectedStatus": "passed", "attempt": 0}
+                    for _ in range(38)]}
     target.write_text(json.dumps(report))
     assert not migration.full_local_passed("a" * 40)
-    added = {**report, "results": [{"status": "passed", "expectedStatus": "passed", "retry": 0}
+    added = {**report, "results": [{"status": "passed", "expectedStatus": "passed", "attempt": 0}
                                  for _ in range(12)]}
     acceptance.write_text(json.dumps(added))
     assert migration.full_local_passed("a" * 40)
     assert not migration.full_local_passed("b" * 40)
-    for key, value in (("status", "skipped"), ("retry", 1)):
+    for key, value in (("status", "skipped"), ("attempt", 1)):
         added["results"][0][key] = value
         acceptance.write_text(json.dumps(added))
         assert not migration.full_local_passed("a" * 40)
-        added["results"][0] = {"status": "passed", "expectedStatus": "passed", "retry": 0}
+        added["results"][0] = {"status": "passed", "expectedStatus": "passed", "attempt": 0}
     added["evidence"] = {**report["evidence"], "code_sha": "b" * 40}
     acceptance.write_text(json.dumps(added))
     assert not migration.full_local_passed("a" * 40)
@@ -107,4 +109,58 @@ def test_stale_partial_skipped_or_missing_full_results_cannot_release(monkeypatc
     assert not migration.full_local_passed("a" * 40)
     report["results"] = []
     target.write_text(json.dumps(report))
+    assert not migration.full_local_passed("a" * 40)
+
+
+@pytest.mark.parametrize("target", ["baseline", "added"])
+@pytest.mark.parametrize("fault", ["retry", "missing_attempt", "string_attempt", "boolean_attempt",
+    "missing_code", "wrong_code", "missing_schema", "wrong_schema", "missing_status",
+    "failed_status",
+    "wrong_count", "missing_global_errors", "global_errors", "malformed_row", "malformed_evidence"])
+def test_current_report_format_fails_closed(monkeypatch, tmp_path, target, fault):
+    full, added = tmp_path / "full.json", tmp_path / "added.json"
+    monkeypatch.setattr(migration, "FULL_REPORT", full)
+    monkeypatch.setattr(migration, "ACCEPTANCE_REPORT", added)
+    schema = migration.BACKEND.parent / "docs/migrations/mvp_disposable_full_schema.sql"
+    def report(count):
+        return {"mode": "real local API/PostgreSQL; external providers doubled", "status": "passed",
+            "globalErrors": 0, "evidence": {"code_sha": "a" * 40,
+                "schema_sha256": hashlib.sha256(schema.read_bytes()).hexdigest()},
+            "results": [{"status": "passed", "expectedStatus": "passed", "attempt": 0}
+                        for _ in range(count)]}
+    baseline, extra = report(38), report(12)
+    candidate = baseline if target == "baseline" else extra
+    row = candidate["results"][0]
+    if fault == "retry":
+        row["attempt"] = 1
+    elif fault == "missing_attempt":
+        del row["attempt"]
+    elif fault == "string_attempt":
+        row["attempt"] = "0"
+    elif fault == "boolean_attempt":
+        row["attempt"] = False
+    elif fault == "missing_code":
+        del candidate["evidence"]["code_sha"]
+    elif fault == "wrong_code":
+        candidate["evidence"]["code_sha"] = "b" * 40
+    elif fault == "missing_schema":
+        del candidate["evidence"]["schema_sha256"]
+    elif fault == "wrong_schema":
+        candidate["evidence"]["schema_sha256"] = "b" * 64
+    elif fault == "missing_status":
+        del candidate["status"]
+    elif fault == "failed_status":
+        candidate["status"] = "failed"
+    elif fault == "wrong_count":
+        candidate["results"].pop()
+    elif fault == "missing_global_errors":
+        del candidate["globalErrors"]
+    elif fault == "global_errors":
+        candidate["globalErrors"] = 1
+    elif fault == "malformed_row":
+        candidate["results"][0] = None
+    elif fault == "malformed_evidence":
+        candidate["evidence"] = []
+    full.write_text(json.dumps(baseline))
+    added.write_text(json.dumps(extra))
     assert not migration.full_local_passed("a" * 40)
