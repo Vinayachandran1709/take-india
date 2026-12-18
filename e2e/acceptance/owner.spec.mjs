@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { API, DASH, STORE, DAY, createOwner, result, snapshot } from '../full/helpers.mjs';
+import { API, DASH, STORE, DAY, createOwner, result, snapshot, clock } from '../full/helpers.mjs';
 
 for (const mode of ['APPOINTMENT', 'BATCH']) {
   test(`owner browser creates edits configures and books ${mode} services`, async ({ page }) => {
@@ -73,7 +73,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     expect(await page.getByRole('checkbox', { name: /WhatsApp/ }).isChecked()).toBe(false);
     const confirmed = page.waitForResponse(response => response.url() === `${API}/bookings/initiate` && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
-    await result(await confirmed, 201);
+    const customerBooking = await result(await confirmed, 201);
     if (mode === 'BATCH') {
       await expect(page.getByRole('heading', { name: 'Advance ₹25.00', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
@@ -83,9 +83,73 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     expect(persisted.bookings.length).toBe(1);
     expect(persisted.bookings[0].status).toBe('CONFIRMED');
     expect(persisted.bookings[0].advance).toBe(mode === 'BATCH' ? 'CLAIMED' : 'PAY_AT_VENUE');
-    await page.getByRole('link', { name: 'View or manage this booking', exact: true }).click();
+    const manageLink = page.getByRole('link', { name: 'View or manage this booking', exact: true });
+    const manageUrl = new URL(await manageLink.getAttribute('href'), STORE).href;
+    await manageLink.click();
+    await expect(page).toHaveURL(manageUrl);
     await expect(page.getByRole('heading', { name: 'Manage your booking', exact: true })).toBeVisible();
-    await page.goBack(); await page.goForward(); await page.reload();
+    await page.goBack();
+    await expect(page).toHaveURL(`${STORE}/${owner.merchant.slug}/services/${service.id}?date=${DAY}`);
+    await expect(page.getByRole('heading', { name: service.title, exact: true })).toBeVisible();
+    await page.goForward();
+    await expect(page).toHaveURL(manageUrl);
     await expect(page.getByRole('heading', { name: 'Manage your booking', exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Manage your booking', exact: true })).toBeVisible();
+
+    await page.goto(`${DASH}/dashboard/bookings`);
+    await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('all');
+    const row = page.getByRole('listitem').filter({ has: page.getByText(customerBooking.booking_reference, { exact: false }) });
+    await row.getByRole('button', { name: 'Reschedule', exact: true }).click();
+    const change = page.getByRole('form', { name: 'Reschedule booking', exact: true });
+    const newDate = mode === 'BATCH' ? '2030-01-14' : '2030-01-08';
+    await change.getByLabel('New date', { exact: true }).fill(newDate);
+    await expect(change.getByRole('combobox', { name: 'Available time', exact: true })).toBeEnabled();
+    await change.getByRole('combobox', { name: 'Available time', exact: true }).selectOption({ index: 1 });
+    await expect(change.getByRole('button', { name: 'Confirm reschedule', exact: true })).toBeDisabled();
+    await change.getByRole('checkbox', { name: 'The customer agreed to this new time.', exact: true }).check();
+    const moved = page.waitForResponse(response => response.url().endsWith('/reschedule') && response.request().method() === 'POST');
+    await change.getByRole('button', { name: 'Confirm reschedule', exact: true }).click();
+    await result(await moved);
+    await expect(change).toHaveCount(0);
+    if (mode === 'BATCH') {
+      page.once('dialog', dialog => dialog.accept());
+      await row.getByRole('button', { name: 'Mark ₹25.00 received offline', exact: true }).click();
+      await expect(row.getByText('Advance: RECEIVED · Requested ₹25.00', { exact: true })).toBeVisible();
+    }
+    // Original customer bearer link remains valid after the owner issues a new reschedule link.
+    await page.goto(manageUrl);
+    await expect(page.getByText(newDate, { exact: true })).toBeVisible();
+    await page.goto(`${DASH}/dashboard/bookings`);
+    await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('all');
+    const manual = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add booking', exact: true }) });
+    await manual.getByLabel('Service', { exact: true }).selectOption(owner.service.id);
+    await manual.getByLabel('Date', { exact: true }).fill(DAY);
+    await expect(manual.getByLabel('Available time', { exact: true })).toBeVisible();
+    await manual.getByLabel('Available time', { exact: true }).selectOption({ index: 1 });
+    await manual.getByLabel('Customer name', { exact: true }).fill('Synthetic Manual Customer');
+    await manual.getByLabel('Customer phone', { exact: true }).fill('9000000003');
+    await expect(manual.getByRole('checkbox', { name: /The customer agreed to WhatsApp/ })).not.toBeChecked();
+    const manualCreated = page.waitForResponse(response => response.url() === `${API}/bookings/manual` && response.request().method() === 'POST');
+    await manual.getByRole('button', { name: 'Add booking', exact: true }).click();
+    const savedManual = await result(await manualCreated, 201);
+    const manualRow = page.getByRole('listitem').filter({ has: page.getByText(savedManual.booking_reference, { exact: false }) });
+    await expect(manualRow).toBeVisible();
+    if (mode === 'BATCH') await expect(manualRow.getByText('Demo', { exact: true })).toBeVisible();
+    await clock(owner.request, '2030-01-07T12:00:00+00:00');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    page.once('dialog', dialog => dialog.accept());
+    await manualRow.getByRole('button', { name: 'Mark attended', exact: true }).click();
+    await expect(manualRow.getByText('COMPLETED', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Customers', exact: true }).click();
+    await expect(page.getByText(`Last attended: ${DAY}`, { exact: true })).toBeVisible();
+    const csv = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export CSV', exact: true }).click();
+    expect((await csv).suggestedFilename()).toBe('customers.csv');
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(page.getByLabel('Public booking link', { exact: true })).toHaveValue(`${STORE}/${owner.merchant.slug}`);
+    const qr = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Download QR PNG', exact: true }).click();
+    expect((await qr).suggestedFilename()).toBe('booking-page-qr.png');
   });
 }

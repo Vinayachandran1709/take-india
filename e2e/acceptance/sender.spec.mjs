@@ -94,7 +94,9 @@ test('shared sender paused rate-limited and rejected sends remain bounded withou
     expect(inbox.whatsapp_attempts.length).toBe(10); // two recipients x (1 + 3 + 1)
     await control(a.request, 'provider-mode', {});
     await book(b, { whatsapp_consent: true }); await control(b.request, 'idle', {});
-    expect((await snapshot(b)).logs.every(row => row.status === 'sent' && row.attempts === 1)).toBe(true);
+    const recovered = (await snapshot(b)).logs;
+    expect(recovered.length).toBe(2);
+    expect(recovered.every(row => row.status === 'sent' && row.attempts === 1)).toBe(true);
     expect((await control(b.request, 'inbox')).emails.every(mail => mail.to !== b.email)).toBe(true);
   } finally { await context.close(); }
 });
