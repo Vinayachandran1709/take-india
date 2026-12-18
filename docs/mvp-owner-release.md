@@ -9,7 +9,7 @@ This is the execution handoff; dated failed evidence remains in the audit and fu
 ## Local verification and release boundary
 
 The original baseline is 38 real local API/PostgreSQL/browser checks. The added acceptance is
-12 separate checks for owner service/settings/staff/class/demo/public booking, every dashboard tab,
+14 separate checks (the original12 retained plus2 waitlist-wiring cases) for owner service/settings/staff/class/demo/public booking, every dashboard tab,
 deep/back/forward/reload/mobile keyboard, cold auth/warm navigation/failure states, delayed GET versus
 mutation/logout/merchant changes, and two merchants sharing one customer phone/WhatsApp sender.
 The final reviewed source must have BOTH reports passing at its exact SHA/schema, zero skips/retries/global errors.
@@ -19,8 +19,7 @@ until final-state regression is recorded. Never claim a prepared/running/mocked 
 The standing human local-automation instruction authorizes agents to create fresh guarded disposable
 loopback PostgreSQL targets, initialize only the sealed reviewed test schema, use synthetic data and
 run evidence-based fix/test cycles. No per-SHA/container owner command relay is needed. Keep the
-frozen canonical LOCAL_AUTOMATION_AUTHORIZATION.md bytes unchanged. All old failed targets/data/reports
-remain preserved; do not reuse/reset/truncate them. The per-run standing manifest records exact code,
+frozen canonical LOCAL_AUTOMATION_AUTHORIZATION.md bytes unchanged. Failed report archives and available historical targets remain preserved; original4a532 was unavailable when Docker resumed, as recorded in the canonical audit; do not reuse/reset/truncate them. The per-run standing manifest records exact code,
 schema, policy and full container identity; the original one-run approvals are not rewritten.
 
 The verified no-push/no-deploy restriction remains. No shared/staging/production/waitlist database
@@ -88,8 +87,8 @@ First resolve these unavailable trigger settings in the owner consoles, without 
 
 1. GitHub repository Settings: external push webhooks, installed GitHub Apps and deployment integrations; whether either
    candidate branch would cause an automatic action. Repository workflow/hooks inspection did not establish external rules.
-2. Railway project `take-india`: PR/ephemeral/custom environment rules and automatic source deployment effects. Fresh metadata
-   shows staging `typein-v1-api` tracks `codex/railway-migration`, one replica, no staged changes; that alone does not establish PR rules.
+2. Railway project `take-india`: PR/ephemeral/custom environment rules and automatic source deployment effects. Historically verified metadata
+   showed staging `typein-v1-api` tracks `codex/railway-migration`, one replica, no staged changes; that alone does not establish PR rules.
 3. Vercel projects `take-india-dashboard`, `take-india-storefront`, `typein-landing`: effective production branch, automatic previews,
    custom-environment branches and ignored-build command. Feature-branch pushes may create previews. Inspect each project.
 
@@ -104,7 +103,7 @@ The last database revision check was historical `a81d7e4c902b`; do not treat it 
 Use the existing read-only staging probe first. An unknown/multiple revision or unexpected object stops migration; never stamp/repair.
 
 If still at `a81d7e4c902b`, the accepted P1 helper/rehearsal applies only its `c82a6d91e5f0` transition, owner-run from the preserved
-candidate. Then, after the **new** SQL review/rehearsal and all38 full-local checks pass for the exact feature commit, the following
+candidate. Then, after the **new** SQL review/rehearsal and all38 baseline and14 added full-local checks pass for the exact feature commit, the following
 owner-run helper permits only the `c82a6d91e5f0 -> 9e72b1a430c6` transition. Replace the reviewed SHA with the final approved SHA;
 the helper checks it, a clean worktree, SQL checksum, current full-result evidence, Railway identities, direct target and schema.
 It will refuse while those gates are missing. This is a future owner action, **not authorization for the agent**:
@@ -120,6 +119,48 @@ SHA, one schema head, `/health`, `/ready`, routing and private configuration. Te
 API, and its cookie/Turnstile hosts must be reviewed. Third-party cookie blocking can affect unrelated preview domains.
 Standard frontend build guards refuse wrong/missing API origins and backend secret names before bundler environment loading.
 Do not switch production/main/domains to fix the historical dashboard source/deep-link mismatch implicitly.
+
+## Separate early-access and booking configuration
+
+The storefront requires NEXT_PUBLIC_WAITLIST_API_URL at BUILD time while the existing public signup
+flag remains false. NEXT_PUBLIC_API_URL continues to address V1 booking APIs; there is no fallback
+from the waitlist setting to V1. Use a distinct credential-free HTTPS base, either the origin or its
+/api/v1 base (optional trailing slash). Query strings, fragments, credentials, unrelated paths,
+the same booking origin and known V1 hosts are rejected. Local HTTP is allowed only for loopback tests.
+Configure the public setting BEFORE each appropriate Vercel build/rebuild; changing runtime values
+does not update an already-built NEXT_PUBLIC browser bundle. No provider variable value was retrieved.
+
+Read-only advertised destination metadata18Dec: production waitlist service2be22667-c09d-40a6-90f1-46cea7fa8d8e,
+project4c4826a8-0f8d-4ca3-8414-9f0cec36fed7/environmenta6c41c6a-c254-430f-8a66-e1397afe3c6d,
+public origin https://typein-waitlist-api-production.up.railway.app (base path /api/v1).
+This is advertised domain/source metadata, not live CORS/submission/database/acknowledgement proof.
+Owner or separately authorized release checks must confirm the intended origin and allowed storefront
+hosts. No real signup is sent by automated local tests; they intercept a separate loopback fake origin.
+The visible baker option is removed; remaining payload enum values and consent/error/accepted behavior
+are unchanged for compatibility with the existing separate waitlist service. Do not move its route,
+schema or data into V1. Existing booking and12 added cases are retained; new transport coverage adds2.
+
+## Owner diagnostic and production-plan prerequisites
+
+Before the owner uses the existing gated staging command, set the local interpreter in Windows CMD:
+
+```bat
+set "TYPEIN_E2E_PYTHON=C:\Github_folder\take-india\backend\.venv\Scripts\python.exe"
+```
+
+The current approved full source SHA comes from the canonical release queue and matching38+14
+reports; OWNER_REVIEWED_FEATURE_SHA in the command is an explicit substitution prerequisite, not
+an executable approved value. The helper runs LOCALLY via Railway environment injection with
+--no-local, uses the checkout/Git/local evidence, and refuses wrong staging identity/revision.
+It is NOT a production migration command. No production helper or automatic migration was added.
+
+For production, first establish exact NEW V1 service/database identity and every existing schema
+revision/object. The existing base-to-head render can be separately reviewed only if a NEW target
+is verified empty; its disposable-local approval is NOT production SQL approval. Do not duplicate
+that artifact or assume an executable production apply plan is ready while target/schema are unknown.
+Use target-specific owner review/application, then approved source deployment; no stamp/repair or
+automatic downgrade. Preserve effective app.v1_main:app entry point, one worker/replica, private log
+flags, reviewed APP_REVISION and /ready schema check. Provider configuration/deployment stays gated.
 
 ## Private configuration and provider proof
 
@@ -139,12 +180,14 @@ Required names against current source:
 - Billing: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_PLAN_ID`, `RAZORPAY_WEBHOOK_SECRET`,
   `BILLING_TRIAL_DAYS`, `BILLING_PLAN_AMOUNT_PAISE`, `BILLING_GRACE_DAYS`, `BILLING_TOTAL_COUNT`.
 - Verification/monitoring: backend `TURNSTILE_SECRET_KEY`, `SENTRY_DSN`; storefront public `NEXT_PUBLIC_TURNSTILE_SITE_KEY`,
-  `NEXT_PUBLIC_API_URL`; dashboard public `VITE_API_URL`. Backend credentials must never enter frontend variables/bundles.
+  `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WAITLIST_API_URL`; dashboard public `VITE_API_URL`. Backend credentials must never enter frontend variables/bundles.
 
-The production names-only, non-connecting diagnostic is `python -m scripts.check_v1_runtime` from backend, in an already privately
-configured production V1 process. Do not use the production waitlist service. The read-only plan diagnostic is
+The production names-only, non-connecting diagnostic is `python -m scripts.check_v1_runtime`, run from
+the accepted LOCAL backend checkout with environment-only private injection for the verified production
+V1 service. The Docker image does not copy scripts; do not use container SSH for these modules.
+Do not use the production waitlist service. The read-only plan diagnostic is
 `python -m scripts.check_razorpay`; source uses environment only and emits mode/match/pass-fail, not provider bodies.
-No callable Razorpay connector was available in the fresh check. Neither private diagnostic was run by the agent.
+No callable Razorpay connector was available in the fresh check. Neither private diagnostic was run by the agent. Do not run deployment/verify.py: it is a historical Phase1/seeded-data check, not the9e readiness check. Use the reviewed deployment commit plus /health and schema-aware /ready evidence.
 
 Read-only provider metadata recorded in the canonical audit on18 December (templates) and17 December (Resend): the six required templates are Approved/Utility/en on the selected typein
 messaging account `3127769814093517`. Separate old testing templates also exist; `testing_one` is Marketing, outside the six
@@ -171,7 +214,7 @@ provider doubles do not replace Razorpay-delivered Test Mode evidence.
 
 ## Production and pilot gates
 
-Fresh Railway inventory still has only staging V1 and production waitlist. No production V1 service was found in this project.
+Last audited Railway inventory had staging V1 and production waitlist; verify the current inventory before release. No production V1 service was found in this project.
 Owner provisions/verifies a separate production V1 API/database and approves the exact source/SQL/configuration/deployment/domain
 change. Production frontend/API must identify the reviewed commit and schema; correct dashboard billing/demo deep links through
 that approved path. CORS is restricted to the approved storefront/dashboard origins. One API worker/replica is required for the
