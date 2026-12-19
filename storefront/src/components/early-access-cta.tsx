@@ -22,7 +22,7 @@ export function EarlyAccessCTA() {
   const endpoint = waitlistEndpoint(process.env.NEXT_PUBLIC_WAITLIST_API_URL);
 
   if (SITE_CONFIG.SIGNUP_ENABLED) {
-    return <Link className="site-button site-button-primary" href={SITE_CONFIG.SIGNUP_URL}>Start 1 month free <ArrowRight aria-hidden="true" size={18} /></Link>;
+    return <Link className="site-button site-button-primary" href={SITE_CONFIG.SIGNUP_URL}>Start {SITE_CONFIG.PRICING.trialDays} days free <ArrowRight aria-hidden="true" size={18} /></Link>;
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {

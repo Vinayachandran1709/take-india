@@ -1,6 +1,10 @@
 # Merchant billing: Test Mode handoff
 
-Checked on 11 November 2026. `https://app.typein.co` is currently a **test
+Historical snapshot from 11 November 2026. For the 14-day release, use
+`BILLING_TRIAL_DAYS` for a 14-day trial in both environments. Confirm the
+target before testing. The production dashboard now serves live accounts.
+
+At the time of this snapshot, `https://app.typein.co` was a **test
 surface** backed by `https://typein-v1-api-staging.up.railway.app`; it is not a
 production merchant launch. The V1 database is the isolated Neon
 `typein-v1-staging` branch. The disposable database-test branch is
@@ -15,7 +19,7 @@ Vercel's `VITE_API_URL` at
 secrets in a `VITE_` variable. The V1 service also uses `ENVIRONMENT=staging`,
 `PUBLIC_API_URL=https://typein-v1-api-staging.up.railway.app`,
 `CORS_ORIGINS=https://app.typein.co,http://localhost:5173`,
-`BILLING_TRIAL_DAYS=30`, `BILLING_PLAN_AMOUNT_PAISE=149900`,
+`BILLING_TRIAL_DAYS`, `BILLING_PLAN_AMOUNT_PAISE=149900`,
 `BILLING_TOTAL_COUNT=120`, and `BILLING_GRACE_DAYS=3`.
 
 The plan ID is the ID of the monthly INR 1,499 **Test Mode** plan in Razorpay;

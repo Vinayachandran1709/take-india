@@ -135,7 +135,8 @@ export async function verifySeparateWaitlist(page) {
     return route.fulfill({ status: mode === 'invalid' ? 400 : mode === 'limited' ? 429 : 200,
       headers, contentType: 'application/json', body: JSON.stringify({ accepted: mode === 'accepted' }) });
   });
-  await page.goto(STORE);
+  await page.goto(`${STORE}/pricing#early-access`);
+  await page.getByText("Prefer an early-access invitation?", { exact: true }).click();
   const form = page.locator('form').filter({ has: page.getByLabel('Name', { exact: true }) });
   const submit = form.getByRole('button', { name: 'Join early access', exact: true });
   await submit.click();
@@ -162,6 +163,8 @@ export async function verifySeparateWaitlist(page) {
   expect(requests.every(row => row.url === fakeWaitlist && row.method === 'POST' &&
     JSON.stringify(row.data) === JSON.stringify({ name: 'Synthetic Early Access',
       business_type: 'Salon & hair studio', whatsapp: '9000000007' }))).toBe(true);
-  await expect(page.locator('a[href="https://app.typein.co/signup"]')).toHaveCount(0);
+  await expect(form.locator('a[href="https://app.typein.co/signup"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Start free trial', exact: true }).first())
+    .toHaveAttribute('href', 'https://app.typein.co/signup');
   return () => requests.length;
 }

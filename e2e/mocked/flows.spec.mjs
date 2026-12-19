@@ -24,12 +24,18 @@ test('separate early-access transport preserves V1 booking transport', async ({ 
   expect(count()).toBe(4);
 });
 
-test('public CTA remains early access, empty video hidden, shipping policy reachable', async ({ page }) => {
+test('homepage links to signup and loads the portrait film only on play', async ({ page }) => {
   await page.goto('/');
-  const cta = page.getByRole('link', { name: 'Join early access', exact: true }).first();
-  expect(await cta.evaluate(link => new URL(link.href).pathname + new URL(link.href).hash)).toBe('/#early-access');
-  await expect(page.locator('iframe[title="typein product video"]')).toHaveCount(0);
-  await expect(page.locator('a[href="https://app.typein.co/signup"]')).toHaveCount(0);
+  const trials = page.getByRole('link', { name: 'Start free trial', exact: true });
+  expect(await trials.count()).toBeGreaterThan(1);
+  for (const link of await trials.all()) await expect(link).toHaveAttribute('href', 'https://app.typein.co/signup');
+  await expect(page.locator('form')).toHaveCount(0);
+  await expect(page.getByText(/coming soon|early access|waitlist/i)).toHaveCount(0);
+  await expect(page.locator('video, iframe')).toHaveCount(0);
+  await page.getByRole('button', { name: /Play the typein film/ }).click();
+  const film = page.getByLabel('typein product film');
+  await expect(film).toHaveCSS('object-fit', 'contain');
+  await expect(film).toHaveAttribute('src', '/home/typein-film.mp4');
   await page.getByRole('link', { name: 'Shipping', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Shipping policy', exact: true })).toBeVisible();
   await expect(page.getByText('We do not sell or ship physical goods.', { exact: false })).toBeVisible();
@@ -52,8 +58,19 @@ test('advance claim shows unverified receipt and copy fallback remains available
   await expect(page.getByText('Your payment claim still needs owner verification.', { exact: false })).toBeVisible();
 });
 
-test('existing direct signup surface is prepared without public CTA activation', async ({ page }) => {
+test('homepage, pricing, terms and signup agree on the 14-day trial', async ({ page }) => {
+  for (const [route, offer] of [
+    ['/', 'Your first 14 days are free'],
+    ['/pricing', 'Try typein free for 14 days'],
+    ['/terms', '14 days free from signup'],
+  ]) {
+    await page.goto(route);
+    await expect(page.locator('main')).toContainText(offer);
+    await expect(page.locator('main')).toContainText('₹1,499');
+    await expect(page.locator('main')).not.toContainText(/30[- ]days?|one month free/i);
+  }
   await page.goto('http://127.0.0.1:3517/signup');
+  await expect(page.getByText(/14-day trial starts when you create an account/)).toBeVisible();
   await expect(page.getByLabel('Email address')).toBeVisible();
   await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
 });

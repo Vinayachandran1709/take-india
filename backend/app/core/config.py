@@ -7,6 +7,9 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
+DEFAULT_BILLING_TRIAL_DAYS = 14
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=None,
@@ -50,7 +53,7 @@ class Settings(BaseSettings):
     razorpay_key_secret: SecretStr | None = None
     razorpay_webhook_secret: SecretStr | None = None
     razorpay_plan_id: str | None = None
-    billing_trial_days: int = Field(default=30, ge=0, le=3650)
+    billing_trial_days: int = Field(default=DEFAULT_BILLING_TRIAL_DAYS, ge=0, le=3650)
     billing_plan_amount_paise: int = Field(default=149900, gt=0)
     billing_total_count: int = Field(default=120, gt=0)
     billing_grace_days: int = Field(default=3, ge=0, le=30)

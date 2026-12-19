@@ -87,7 +87,7 @@ async def test_credentials_only_signup_starts_server_trial_and_keeps_draft_priva
         response = await client.post("/api/v1/auth/signup", json=payload)
         assert response.status_code == 201
         new = db.rows[Merchant][-1]
-        assert new.trial_ends_at == db.now + timedelta(days=30)
+        assert new.trial_ends_at == db.now + timedelta(days=14)
         assert new.onboarding_status == "profile"
         assert response.json()["merchant"]["onboarding_status"] == "profile"
         assert (await client.get(f"/api/v1/storefront/{new.slug}")).status_code == 404

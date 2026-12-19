@@ -12,7 +12,7 @@ const merchant = { id: merchantId, business_name: 'Synthetic Studio', owner_name
   cover_image_url: null, is_active: true, accepting_bookings: true, change_cutoff_hours: 24,
   onboarding_status: 'complete', business_vertical: 'SALON', city: 'Chennai',
   upi_id: 'synthetic@upi', upi_payee_name: 'Synthetic Studio',
-  billing: { effective_status: 'trialing', days_left: 25, locked: false } };
+  billing: { effective_status: 'trialing', days_left: 14, locked: false } };
 const common = { description: 'Synthetic local browser fixture', category: 'Services',
   duration_minutes: 60, max_capacity: null, prep_lead_time_hours: null, custom_fields: [],
   allow_cancellations: true, cancel_cutoff_hours: 24, reschedule_cutoff_hours: 24,

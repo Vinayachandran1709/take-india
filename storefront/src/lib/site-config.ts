@@ -9,7 +9,7 @@ export const SITE_CONFIG = {
   EMAIL: "hello@typein.co",
   PHONE: "+91 86109 58827",
   SITE_URL: "https://typein.co",
-  PRICING: { trialDays: 30, monthlyInr: 1499, noCardNeeded: true },
+  PRICING: { trialDays: 14, monthlyInr: 1499, noCardNeeded: true },
   CANCELLATION: "Cancel any time from the dashboard or by email. No further subscription charges after cancelling.",
   REFUND_RULE: "Subscription fees are not refundable, except where typein charged you by mistake, such as a duplicate charge. That charge is refunded to the original payment method.",
   DATA_RETENTION: "When a trial ends or a subscription lapses, the account is locked and data is kept for 60 days so the owner can resume. After that it is deleted, except records that must be kept by law. Owners can request earlier deletion by email. Residual copies in backups are removed on a rolling basis.",

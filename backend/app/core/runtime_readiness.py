@@ -2,6 +2,8 @@
 
 from urllib.parse import parse_qs, urlsplit
 
+from app.core.config import DEFAULT_BILLING_TRIAL_DAYS
+
 EXPECTED_SCHEMA_REVISION = "9e72b1a430c6"
 REQUIRED_SETTINGS = (
     "database_url", "direct_database_url", "jwt_secret_key", "sentry_dsn",
@@ -26,7 +28,7 @@ def production_issues(settings):
         issues.add("JWT_SECRET_KEY")
     if settings.razorpay_key_id and not settings.razorpay_key_id.startswith("rzp_live_"):
         issues.add("RAZORPAY_KEY_ID")
-    if settings.billing_trial_days != 30:
+    if settings.billing_trial_days != DEFAULT_BILLING_TRIAL_DAYS:
         issues.add("BILLING_TRIAL_DAYS")
     if settings.billing_plan_amount_paise != 149900:
         issues.add("BILLING_PLAN_AMOUNT_PAISE")

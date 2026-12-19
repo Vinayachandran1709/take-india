@@ -22,7 +22,7 @@ export function SiteHeader() {
           {links.map((link) => <Link key={link.href} href={link.href}>{link.label}</Link>)}
         </nav>
         <Link className="site-header-cta" href={SITE_CONFIG.SIGNUP_ENABLED ? SITE_CONFIG.SIGNUP_URL : "/#early-access"}>
-          {SITE_CONFIG.SIGNUP_ENABLED ? "Start 1 month free" : "Join early access"}
+          {SITE_CONFIG.SIGNUP_ENABLED ? `Start ${SITE_CONFIG.PRICING.trialDays} days free` : "Join early access"}
           <ArrowUpRight aria-hidden="true" size={16} />
         </Link>
         <details className="site-mobile-nav">
@@ -30,7 +30,7 @@ export function SiteHeader() {
           <nav aria-label="Mobile navigation">
             {links.map((link) => <Link key={link.href} href={link.href}>{link.label}</Link>)}
             <Link href={SITE_CONFIG.SIGNUP_ENABLED ? SITE_CONFIG.SIGNUP_URL : "/#early-access"}>
-              {SITE_CONFIG.SIGNUP_ENABLED ? "Start 1 month free" : "Join early access"}
+              {SITE_CONFIG.SIGNUP_ENABLED ? `Start ${SITE_CONFIG.PRICING.trialDays} days free` : "Join early access"}
             </Link>
           </nav>
         </details>
