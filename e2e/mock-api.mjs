@@ -35,14 +35,14 @@ function reset() {
   ownerBooking = { id: bookingId, service_id: serviceId, service_title: services[0].title,
     booking_reference: 'TI-SYNTHETIC-1', customer_name: 'Synthetic Customer', customer_phone: '+919000000002',
     booking_date: '2030-01-07', start_time: '10:00:00', end_time: '11:00:00',
-    booking_status: 'CONFIRMED', advance_status: 'CLAIMED', is_demo: false,
+    booking_status: 'PAYMENT_UNDER_REVIEW', advance_status: 'CLAIMED', is_demo: false,
     payment_status: 'PENDING', total_amount: '100.00', amount_paid: '0.00',
     amount_to_pay: '25.00', payment_review_required: true, refund_due: false, payment_txn_ref: null };
 }
 reset();
 function booking() {
   return { booking_reference: 'TI-SYNTHETIC-1', booking_date: '2030-01-07', start_time: '10:00:00',
-    end_time: '11:00:00', booking_status: status, advance_status: status === 'CONFIRMED' ? 'CLAIMED' : 'AWAITING',
+    end_time: '11:00:00', booking_status: status, advance_status: status === 'PAYMENT_UNDER_REVIEW' ? 'CLAIMED' : 'AWAITING',
     payment_status: 'PENDING', management_token: token, service_id: serviceId, merchant_id: merchantId,
     merchant_slug: merchant.slug, booking_mode: 'APPOINTMENT', service_title: services[0].title,
     business_name: merchant.business_name, timezone: merchant.timezone, change_cutoff_hours: 24,
@@ -107,9 +107,9 @@ http.createServer(async (request, response) => {
     response.writeHead(200).end('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n'); return;
   }
   if (path === '/api/v1/bookings/initiate') return reply(booking(), 201);
-  if (path === '/api/v1/bookings/manual') { ownerBooking.customer_name = input.customer_name; return reply({ booking_reference: 'TI-SYNTHETIC-MANUAL', booking_status: 'PENDING_PAYMENT' }, 201); }
+  if (path === '/api/v1/bookings/manual') { ownerBooking.customer_name = input.customer_name; return reply({ owner_booking_id:bookingId, booking_reference: 'TI-SYNTHETIC-MANUAL', booking_status: 'PENDING_PAYMENT' }, 201); }
   if (path === `/api/v1/manage/${token}`) return reply(booking());
-  if (path === `/api/v1/manage/${token}/payment-claim`) { status = 'CONFIRMED'; return reply({ booking_status: status, advance_status: 'CLAIMED' }); }
+  if (path === `/api/v1/manage/${token}/payment-claim`) { status = 'PAYMENT_UNDER_REVIEW'; return reply({ booking_status: status, advance_status: 'CLAIMED' }); }
   if (path === '/api/v1/merchants/me/bookings') return reply({ items: [ownerBooking], total: 1, offset: 0, limit: 25, timezone: merchant.timezone, merchant_slug: merchant.slug });
   if (path === '/api/v1/merchants/me/schedule-exceptions') return reply(exceptions);
   if (path === '/api/v1/merchants/me/schedule-exceptions/preview') return reply({ operation: input,
@@ -122,6 +122,6 @@ http.createServer(async (request, response) => {
     exceptions.push({ id: bookingId, is_active: true, draft: input.operation.draft });
     return reply({ cancelled: 1, idempotent: false });
   }
-  if (path.endsWith('/payment/received')) { Object.assign(ownerBooking, { advance_status: 'RECEIVED', amount_paid: '25.00', payment_review_required: false }); return reply({ advance_status: 'RECEIVED' }); }
+  if (path.endsWith('/payment/received')) { Object.assign(ownerBooking, { booking_status:'CONFIRMED', advance_status: 'RECEIVED', amount_paid: '25.00', payment_review_required: false }); return reply({ advance_status: 'RECEIVED' }); }
   return reply({ error: { message: 'Synthetic route not implemented' } }, 404);
 }).listen(3999, '127.0.0.1');

@@ -9,9 +9,11 @@ from app.schemas.api import (
     ServiceValues,
     normalized_phone,
 )
+from app.services.upi import validate_upi_id
 
-Vertical = Literal["SALON", "BRIDAL_STUDIO", "NAIL_STUDIO", "YOGA_DANCE", "BEAUTY_CLINIC",
-                   "HEALTH_WELLNESS"]
+Vertical = Literal[
+    "SALON", "BRIDAL_STUDIO", "NAIL_STUDIO", "YOGA_DANCE", "BEAUTY_CLINIC", "HEALTH_WELLNESS"
+]
 
 
 class BusinessIdentity(ApiModel):
@@ -25,6 +27,9 @@ class BusinessIdentity(ApiModel):
 
 
 class FirstService(ApiModel):
+    upi_id: str | None = None
+    upi_payee_name: str | None = Field(default=None, min_length=2, max_length=120)
+    _validate_upi = field_validator("upi_id")(validate_upi_id)
     service: ServiceValues
     classes: list[BatchScheduleCreate] = Field(default_factory=list, max_length=7)
     teacher_name: str | None = Field(default=None, min_length=2, max_length=120)

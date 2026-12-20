@@ -1,4 +1,3 @@
-from datetime import timedelta
 from uuid import uuid4
 
 from fastapi import APIRouter, Query, Request, Response, status
@@ -8,7 +7,6 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.core.auth_limits import limit_auth_request
-from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.security import hash_password, verify_password
 from app.core.slugs import is_reserved_slug
@@ -38,7 +36,10 @@ async def slug_available(
 
 @router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def signup(
-    payload: SignupRequest, request: Request, db: DatabaseSession, clock: CurrentClock,
+    payload: SignupRequest,
+    request: Request,
+    db: DatabaseSession,
+    clock: CurrentClock,
     response: Response,
 ) -> AuthResponse:
     require_origin(request, required=bool(request.cookies))
@@ -47,9 +48,7 @@ async def signup(
     if is_reserved_slug(slug):
         raise AppError("RESOURCE_CONFLICT", "Storefront slug is unavailable", 409)
     existing = await db.scalar(
-        select(Merchant.id).where(
-            or_(Merchant.email == str(payload.email), Merchant.slug == slug)
-        )
+        select(Merchant.id).where(or_(Merchant.email == str(payload.email), Merchant.slug == slug))
     )
     if existing is not None:
         raise AppError("RESOURCE_CONFLICT", "Email or storefront slug is already in use", 409)
@@ -66,7 +65,7 @@ async def signup(
         is_active=True,
         auth_version=0,
         onboarding_status="profile",
-        trial_ends_at=clock() + timedelta(days=get_settings().billing_trial_days),
+        trial_ends_at=None,
     )
     db.add(merchant)
     try:
@@ -92,7 +91,10 @@ async def signup(
 
 @router.post("/login", response_model=AuthResponse)
 async def login(
-    payload: LoginRequest, request: Request, db: DatabaseSession, clock: CurrentClock,
+    payload: LoginRequest,
+    request: Request,
+    db: DatabaseSession,
+    clock: CurrentClock,
     response: Response,
 ) -> AuthResponse:
     require_origin(request, required=bool(request.cookies))
@@ -100,7 +102,8 @@ async def login(
     merchant = await db.scalar(select(Merchant).where(Merchant.email == str(payload.email)))
     try:
         valid = verify_password(
-            payload.password, merchant.password_hash if merchant else _DUMMY_HASH,
+            payload.password,
+            merchant.password_hash if merchant else _DUMMY_HASH,
         )
     except (UnknownHashError, ValueError):
         valid = False
@@ -122,7 +125,9 @@ async def login(
 
 @router.get("/me", response_model=MerchantOut)
 async def auth_me(
-    merchant: CurrentMerchant, clock: CurrentClock, response: Response,
+    merchant: CurrentMerchant,
+    clock: CurrentClock,
+    response: Response,
 ) -> MerchantOut:
     response.headers["Cache-Control"] = "no-store"
     return MerchantOut.model_validate(merchant).model_copy(

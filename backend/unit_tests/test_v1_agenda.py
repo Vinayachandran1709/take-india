@@ -69,6 +69,7 @@ async def test_agenda_returns_tenant_scoped_confirmed_bookings():
                 "booking_date": "2030-01-06",
                 "start_time": "10:00:00",
                 "end_time": "11:00:00",
+                "staff_name": None, "advance_status": None, "has_answers": False,
                 "booking_status": "CONFIRMED",
                 "service_title": "Yoga",
                 "customer_name": "Customer",

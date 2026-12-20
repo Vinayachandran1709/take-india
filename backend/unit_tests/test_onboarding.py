@@ -1,7 +1,6 @@
 """Resumable owner setup over scoped query doubles, no database or provider."""
 
 import secrets
-from datetime import timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -27,16 +26,26 @@ class SetupDatabase(AuthDatabase):
         if entity in (Service, StaffMember):
             self.queries.append(query)
             params = query.compile().params
-            return next((item for item in self.rows[entity] if item.id == params.get("id_1")
-                         and item.merchant_id == params.get("merchant_id_1")), None)
+            return next(
+                (
+                    item
+                    for item in self.rows[entity]
+                    if item.id == params.get("id_1")
+                    and item.merchant_id == params.get("merchant_id_1")
+                ),
+                None,
+            )
         return await super().scalar(query)
 
     async def scalars(self, query):
         self.queries.append(query)
         entity = query.column_descriptions[0]["entity"]
         params = query.compile().params
-        values = [item for item in self.rows[entity]
-                  if "merchant_id_1" not in params or item.merchant_id == params["merchant_id_1"]]
+        values = [
+            item
+            for item in self.rows[entity]
+            if "merchant_id_1" not in params or item.merchant_id == params["merchant_id_1"]
+        ]
         if "service_id_1" in params:
             values = [item for item in values if item.service_id == params["service_id_1"]]
         if "id_1" in params:
@@ -55,8 +64,11 @@ class SetupDatabase(AuthDatabase):
             assert "merchant_id_1" in params
             for item in self.rows[Service]:
                 if item.merchant_id == params["merchant_id_1"]:
-                    for field in ("allow_cancellations", "cancel_cutoff_hours",
-                                  "reschedule_cutoff_hours"):
+                    for field in (
+                        "allow_cancellations",
+                        "cancel_cutoff_hours",
+                        "reschedule_cutoff_hours",
+                    ):
                         setattr(item, field, params[field])
             return None
         return await super().execute(query)
@@ -67,27 +79,46 @@ class SetupDatabase(AuthDatabase):
 
 
 def identity(slug="synthetic-pilot"):
-    return {"business_name": "Synthetic Pilot", "owner_name": "Synthetic Owner",
-            "business_vertical": "YOGA_DANCE", "phone_number": "9000000001",
-            "city": "Chennai", "slug": slug}
+    return {
+        "business_name": "Synthetic Pilot",
+        "owner_name": "Synthetic Owner",
+        "business_vertical": "YOGA_DANCE",
+        "phone_number": "9000000001",
+        "city": "Chennai",
+        "slug": slug,
+    }
 
 
 def first_class():
-    return {"service": {"title": "Demo class", "category": "Classes", "booking_mode": "BATCH",
-        "price": "500", "advance_token_amount": "100", "max_capacity": 5, "is_free_demo": True},
-        "classes": [{"day_of_week": 1, "start_time": "11:00", "end_time": "12:00",
-                      "max_capacity": 5}], "teacher_name": "Synthetic Teacher"}
+    return {
+        "service": {
+            "title": "Demo class",
+            "category": "Classes",
+            "booking_mode": "BATCH",
+            "price": "500",
+            "advance_token_amount": "100",
+            "max_capacity": 5,
+            "is_free_demo": True,
+        },
+        "classes": [
+            {"day_of_week": 1, "start_time": "11:00", "end_time": "12:00", "max_capacity": 5}
+        ],
+        "teacher_name": "Synthetic Teacher",
+    }
 
 
 async def test_credentials_only_signup_starts_server_trial_and_keeps_draft_private(auth_runtime):
     db = SetupDatabase()
-    payload = {"email": "new@example.com", "password": secrets.token_urlsafe(18),
-               "trial_ends_at": "2099-01-01"}
+    payload = {
+        "email": "new@example.com",
+        "password": secrets.token_urlsafe(18),
+        "trial_ends_at": "2099-01-01",
+    }
     async with client_for_auth(db) as client:
         response = await client.post("/api/v1/auth/signup", json=payload)
         assert response.status_code == 201
         new = db.rows[Merchant][-1]
-        assert new.trial_ends_at == db.now + timedelta(days=14)
+        assert new.trial_ends_at is None
         assert new.onboarding_status == "profile"
         assert response.json()["merchant"]["onboarding_status"] == "profile"
         assert (await client.get(f"/api/v1/storefront/{new.slug}")).status_code == 404
@@ -104,10 +135,12 @@ async def test_four_screen_setup_resumes_without_duplicate_service_or_teacher(au
         assert result.json()["merchant"]["onboarding_status"] == "service"
         assert db.merchant.business_type == "FITNESS"
         assert (await client.get("/api/v1/onboarding")).json()["merchant"][
-            "onboarding_status"] == "service"
+            "onboarding_status"
+        ] == "service"
         for _ in range(2):
-            result = await client.post("/api/v1/onboarding/first-service",
-                                       json=first_class(), headers=headers)
+            result = await client.post(
+                "/api/v1/onboarding/first-service", json=first_class(), headers=headers
+            )
             assert result.status_code == 200
         assert len(db.rows[Service]) == len(db.rows[StaffMember]) == 1
         assert len(db.rows[BatchSchedule]) == 1
@@ -115,32 +148,47 @@ async def test_four_screen_setup_resumes_without_duplicate_service_or_teacher(au
         assert service.price == service.advance_token_amount == Decimal("0.00")
         assert db.rows[BatchSchedule][0].staff_member_id == db.rows[StaffMember][0].id
         assert len(db.rows[OperatingHour]) == 7
-        assert next(item for item in db.rows[OperatingHour] if item.day_of_week == 0).is_closed
+        assert not next(item for item in db.rows[OperatingHour] if item.day_of_week == 0).is_closed
         for item in db.rows[OperatingHour]:
             if item.day_of_week:
-                assert str(item.open_time) == "10:00:00" and str(item.close_time) == "19:00:00"
+                assert str(item.open_time) == "10:00:00" and str(item.close_time) == "20:00:00"
         assert (await client.get("/api/v1/onboarding")).json()["merchant"][
-            "onboarding_status"] == "policy"
-        result = await client.post("/api/v1/onboarding/finish",
-            json={"change_cutoff_hours": 48}, headers=headers)
+            "onboarding_status"
+        ] == "policy"
+        result = await client.post(
+            "/api/v1/onboarding/finish", json={"change_cutoff_hours": 48}, headers=headers
+        )
         assert result.status_code == 200
         assert db.merchant.onboarding_status == "complete"
         assert service.cancel_cutoff_hours == service.reschedule_cutoff_hours == 48
-        assert (await client.post("/api/v1/onboarding/identity", json=identity("new-slug"),
-                                  headers=headers)).status_code == 409
+        assert (
+            await client.post(
+                "/api/v1/onboarding/identity", json=identity("new-slug"), headers=headers
+            )
+        ).status_code == 409
         assert db.merchant.slug == "synthetic-pilot"
 
 
-@pytest.mark.parametrize("vertical,core", [
-    ("SALON", "SALON"), ("BRIDAL_STUDIO", "SALON"), ("NAIL_STUDIO", "SALON"),
-    ("YOGA_DANCE", "FITNESS"), ("BEAUTY_CLINIC", "CLINIC"), ("HEALTH_WELLNESS", "CLINIC"),
-])
+@pytest.mark.parametrize(
+    "vertical,core",
+    [
+        ("SALON", "SALON"),
+        ("BRIDAL_STUDIO", "SALON"),
+        ("NAIL_STUDIO", "SALON"),
+        ("YOGA_DANCE", "FITNESS"),
+        ("BEAUTY_CLINIC", "CLINIC"),
+        ("HEALTH_WELLNESS", "CLINIC"),
+    ],
+)
 async def test_six_profiles_preserve_existing_core_enum(auth_runtime, vertical, core):
     db = SetupDatabase()
     async with client_for_auth(db) as client:
         nonce = await login(client, db)
-        result = await client.post("/api/v1/onboarding/identity",
-            json={**identity(), "business_vertical": vertical}, headers={"X-CSRF-Token": nonce})
+        result = await client.post(
+            "/api/v1/onboarding/identity",
+            json={**identity(), "business_vertical": vertical},
+            headers={"X-CSRF-Token": nonce},
+        )
     assert result.status_code == 200
     assert db.merchant.business_type == core
     assert db.merchant.business_vertical == vertical
@@ -153,16 +201,21 @@ async def test_reserved_and_taken_slug_leave_profile_unchanged(auth_runtime):
     async with client_for_auth(db) as client:
         nonce = await login(client, db)
         for slug in ("shipping-policy", "refund-policy", "about", "already-taken"):
-            result = await client.post("/api/v1/onboarding/identity", json=identity(slug),
-                                       headers={"X-CSRF-Token": nonce})
+            result = await client.post(
+                "/api/v1/onboarding/identity", json=identity(slug), headers={"X-CSRF-Token": nonce}
+            )
             assert result.status_code == 409
     assert db.merchant.slug == original
     assert db.commits == 1
 
 
 def test_credentials_only_signup_and_server_trial_price_control():
-    values = SignupRequest(email="new@example.com", password=secrets.token_urlsafe(18),
-                           trial_ends_at="2099-01-01", razorpay_plan_id="client-cannot-choose")
+    values = SignupRequest(
+        email="new@example.com",
+        password=secrets.token_urlsafe(18),
+        trial_ends_at="2099-01-01",
+        razorpay_plan_id="client-cannot-choose",
+    )
     assert values.business_name is None
     assert "trial_ends_at" not in values.model_dump()
     assert "razorpay_plan_id" not in values.model_dump()
@@ -177,5 +230,14 @@ def test_first_service_rejects_duplicate_sessions_and_retired_setup_mode():
     with pytest.raises(ValueError):
         FirstService.model_validate({**payload, "classes": payload["classes"] * 2})
     with pytest.raises(ValueError):
-        FirstService.model_validate({"service": {"title": "Retired", "category": "Services",
-            "booking_mode": "CUSTOM_ORDER", "price": "0", "prep_lead_time_hours": 1}})
+        FirstService.model_validate(
+            {
+                "service": {
+                    "title": "Retired",
+                    "category": "Services",
+                    "booking_mode": "CUSTOM_ORDER",
+                    "price": "0",
+                    "prep_lead_time_hours": 1,
+                }
+            }
+        )

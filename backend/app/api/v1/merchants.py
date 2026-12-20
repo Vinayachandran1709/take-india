@@ -28,6 +28,30 @@ async def get_merchant(merchant: CurrentMerchant, clock: CurrentClock) -> Mercha
 async def update_merchant(
     payload: MerchantUpdate, merchant: CurrentMerchant, db: DatabaseSession
 ) -> Merchant:
+    if {"upi_id", "upi_payee_name"} & payload.model_fields_set:
+        from app.api.v1.services import lock_merchant_policy
+
+        merchant = await lock_merchant_policy(merchant, db)
+        values = payload.model_dump(exclude_unset=True)
+        if (
+            not values.get("upi_id", merchant.upi_id)
+            or len((values.get("upi_payee_name", merchant.upi_payee_name) or "").strip()) < 2
+        ):
+            blocking = list(
+                await db.scalars(
+                    select(Service.title)
+                    .where(
+                        Service.merchant_id == merchant.id,
+                        Service.is_active.is_(True),
+                        Service.advance_token_amount > 0,
+                    )
+                    .order_by(Service.title)
+                )
+            )
+            if blocking:
+                raise AppError(
+                    "UPI_REQUIRED", "Remove advances first from: " + ", ".join(blocking), 409
+                )
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(merchant, field, value)
     if "business_vertical" in payload.model_fields_set:
@@ -37,10 +61,15 @@ async def update_merchant(
     if "change_cutoff_hours" in payload.model_fields_set:
         # Explicit owner choice activates one rule across every existing service.
         await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
-        await db.execute(update(Service).where(Service.merchant_id == merchant.id).values(
-            allow_cancellations=True, cancel_cutoff_hours=payload.change_cutoff_hours,
-            reschedule_cutoff_hours=payload.change_cutoff_hours,
-        ))
+        await db.execute(
+            update(Service)
+            .where(Service.merchant_id == merchant.id)
+            .values(
+                allow_cancellations=True,
+                cancel_cutoff_hours=payload.change_cutoff_hours,
+                reschedule_cutoff_hours=payload.change_cutoff_hours,
+            )
+        )
     await db.commit()
     await db.refresh(merchant)
     return merchant
@@ -49,15 +78,23 @@ async def update_merchant(
 @router.get("/me/change-policy", dependencies=[Depends(require_billing_access)])
 async def change_policy(merchant: CurrentMerchant, db: DatabaseSession, response: Response):
     response.headers["Cache-Control"] = "no-store"
-    services = await db.scalars(select(Service).where(Service.merchant_id == merchant.id)
-                               .order_by(Service.title, Service.id))
-    legacy = [{
-        "service_id": str(service.id), "title": service.title,
-        "allow_cancellations": service.allow_cancellations,
-        "cancel_cutoff_hours": service.cancel_cutoff_hours,
-        "reschedule_cutoff_hours": service.reschedule_cutoff_hours,
-    } for service in services]
-    return {"change_cutoff_hours": merchant.change_cutoff_hours,
-            "requires_owner_choice": merchant.change_cutoff_hours is None,
-            "legacy_service_policies": legacy}
-
+    services = await db.scalars(
+        select(Service)
+        .where(Service.merchant_id == merchant.id)
+        .order_by(Service.title, Service.id)
+    )
+    legacy = [
+        {
+            "service_id": str(service.id),
+            "title": service.title,
+            "allow_cancellations": service.allow_cancellations,
+            "cancel_cutoff_hours": service.cancel_cutoff_hours,
+            "reschedule_cutoff_hours": service.reschedule_cutoff_hours,
+        }
+        for service in services
+    ]
+    return {
+        "change_cutoff_hours": merchant.change_cutoff_hours,
+        "requires_owner_choice": merchant.change_cutoff_hours is None,
+        "legacy_service_policies": legacy,
+    }

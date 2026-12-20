@@ -125,7 +125,8 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
 
       {booking.booking_status === "PENDING_PAYMENT" && booking.payment && booking.hold_expires_at && <PaymentPanel payment={booking.payment} expiresAt={booking.hold_expires_at} serverNow={booking.server_now} token={token}
         onClaimed={() => window.location.reload()} />}
-      {booking.advance_status === "CLAIMED" && <p className="mt-4">Payment claimed; receipt still needs owner verification.</p>}
+      {booking.advance_status === "CLAIMED" && <p className="mt-4">Payment under review. Please wait for the business to verify receipt.</p>}
+      {booking.refund_resolution === "retained" && <p>Advance retained under the cancellation policy you accepted.</p>}
       {booking.booking_status === "EXPIRED" && <p className="mt-4">This hold expired. Do not pay; contact the business if you already paid.</p>}
 
       {message && <p role="status" className="mt-5 rounded-2xl border border-[#b8dbc8] bg-[#f3fbf6] p-4 text-[var(--brand)]">{message}</p>}

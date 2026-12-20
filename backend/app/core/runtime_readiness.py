@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from app.core.config import DEFAULT_BILLING_TRIAL_DAYS
 
-EXPECTED_SCHEMA_REVISION = "9e72b1a430c6"
+EXPECTED_SCHEMA_REVISION = "10ac00000001"
 REQUIRED_SETTINGS = (
     "database_url", "direct_database_url", "jwt_secret_key", "sentry_dsn",
     "app_revision", "turnstile_secret_key", "resend_api_key", "email_from",

@@ -1,6 +1,5 @@
 """Authenticated merchant subscription billing API."""
 
-
 from fastapi import APIRouter, Response
 from sqlalchemy import select
 
@@ -37,10 +36,14 @@ async def get_billing(
     merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock, response: Response
 ) -> BillingDetail:
     _no_cache(response)
-    payments = list(await db.scalars(
-        select(BillingPayment).where(BillingPayment.merchant_id == merchant.id)
-        .order_by(BillingPayment.created_at.desc(), BillingPayment.id.desc()).limit(12)
-    ))
+    payments = list(
+        await db.scalars(
+            select(BillingPayment)
+            .where(BillingPayment.merchant_id == merchant.id)
+            .order_by(BillingPayment.created_at.desc(), BillingPayment.id.desc())
+            .limit(12)
+        )
+    )
     return BillingDetail(
         summary=BillingSummary.model_validate(billing_summary(merchant, clock())),
         payments=[BillingPaymentOut.model_validate(payment) for payment in payments],
@@ -52,6 +55,8 @@ async def subscribe(
     merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock, response: Response
 ) -> SubscribeResponse:
     _no_cache(response)
+    if merchant.trial_ends_at is None:
+        raise AppError("SETUP_REQUIRED", "Finish setup before subscribing.", 409)
     settings = get_settings()
     require_billing_config(settings)
     locked_merchant = await db.scalar(
@@ -69,9 +74,9 @@ async def subscribe(
             "Your paid period is still active; subscribe after it ends",
             409,
         )
-    if (
-        locked_merchant.razorpay_subscription_id
-        and locked_merchant.subscription_status not in ("cancelled", "expired")
+    if locked_merchant.razorpay_subscription_id and locked_merchant.subscription_status not in (
+        "cancelled",
+        "expired",
     ):
         current = await razorpay_request(
             settings, "GET", f"/subscriptions/{locked_merchant.razorpay_subscription_id}"
@@ -82,7 +87,13 @@ async def subscribe(
         ):
             raise AppError("BILLING_UNAVAILABLE", "Subscription status could not be verified", 503)
         if current.get("status") in (
-            "created", "authenticated", "active", "pending", "halted", "paused", "resumed"
+            "created",
+            "authenticated",
+            "active",
+            "pending",
+            "halted",
+            "paused",
+            "resumed",
         ):
             return SubscribeResponse(
                 subscription_id=locked_merchant.razorpay_subscription_id,
@@ -125,6 +136,8 @@ async def confirm(
     response: Response,
 ) -> BillingActionResponse:
     _no_cache(response)
+    if merchant.trial_ends_at is None:
+        raise AppError("SETUP_REQUIRED", "Finish setup before subscribing.", 409)
     settings = get_settings()
     require_billing_config(settings)
     if not merchant.razorpay_subscription_id or (
@@ -143,9 +156,9 @@ async def confirm(
     await db.commit()
     # The webhook, not Checkout, controls entitlement and the effective status.
     return BillingActionResponse(
-        status="authorized" if (
-            merchant.subscription_authenticated_at or merchant.trial_ends_at > clock()
-        ) else "processing"
+        status="authorized"
+        if (merchant.subscription_authenticated_at or merchant.trial_ends_at > clock())
+        else "processing"
     )
 
 
@@ -190,7 +203,8 @@ async def cancel(
             409,
         )
     result = await razorpay_request(
-        settings, "POST",
+        settings,
+        "POST",
         f"/subscriptions/{subscription_id}/cancel",
         {"cancel_at_cycle_end": not before_first_cycle},
     )

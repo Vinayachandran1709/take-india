@@ -92,7 +92,8 @@ def test_production_guard_reports_only_names_and_rejects_test_mode():
 def test_production_trial_policy_accepts_fourteen_days_and_rejects_old_override():
     settings = Settings(_env_file=None, billing_trial_days=14)
     assert "BILLING_TRIAL_DAYS" not in production_issues(settings)
-    assert "BILLING_TRIAL_DAYS" in production_issues(settings.model_copy(update={"billing_trial_days": 30}))
+    stale = settings.model_copy(update={"billing_trial_days": 30})
+    assert "BILLING_TRIAL_DAYS" in production_issues(stale)
 
 
 def test_production_does_not_read_environment_files(monkeypatch):

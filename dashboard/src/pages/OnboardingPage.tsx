@@ -44,6 +44,7 @@ function BusinessDetails({ initial, onSave, busy }: { initial: Merchant; onSave:
 
 function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSave: (value: unknown) => void; busy: boolean }) {
   const [mode, setMode] = useState(merchant.business_vertical === 'YOGA_DANCE' ? 'BATCH' : 'APPOINTMENT')
+  const [advance, setAdvance] = useState(0)
   const [days, setDays] = useState<number[]>([])
   const [demo, setDemo] = useState(false)
   const [error, setError] = useState('')
@@ -54,20 +55,20 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
     if (mode === 'BATCH' && days.length === 0) { setError('Choose at least one class day.'); return }
     setError('')
     const capacity = mode === 'BATCH' ? Number(values.get('capacity')) : null
-    onSave({ service: { title: values.get('title'), category: mode === 'BATCH' ? 'Classes' : 'Services',
+    onSave({ ...(!demo && advance > 0 ? { upi_id: values.get('upi_id'), upi_payee_name: values.get('upi_payee_name') } : {}), service: { title: values.get('title'), category: mode === 'BATCH' ? 'Classes' : 'Services',
       booking_mode: mode, price: demo ? '0' : values.get('price'), advance_token_amount: demo ? '0' : values.get('advance') || '0',
       duration_minutes: mode === 'APPOINTMENT' ? Number(values.get('duration')) : null, max_capacity: capacity,
       is_free_demo: demo, staff_member_ids: [] },
     classes: mode === 'BATCH' ? days.map(day => ({ day_of_week: day, start_time: values.get('start'), end_time: values.get('end'), max_capacity: capacity })) : [],
     teacher_name: mode === 'BATCH' ? String(values.get('teacher') ?? '').trim() || null : null,
-    hours: { days: names.map((_, day) => ({ day_of_week: day, is_closed: day === 0,
-      open_time: day ? values.get('opening') : null, close_time: day ? values.get('closing') : null })) } })
+    hours: { days: names.map((_, day) => ({ day_of_week: day, is_closed: false,
+      open_time: values.get('opening'), close_time: values.get('closing') })) } })
   }
   return <form onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2"><fieldset disabled={busy} className="contents">
     <label>First service name<input required name="title" minLength={2} maxLength={160} defaultValue={mode === 'BATCH' ? 'Class' : 'Appointment'} /></label>
     <label>Booking mode<select aria-label="Booking mode" value={mode} onChange={event => { setMode(event.target.value); setDemo(false) }}><option value="APPOINTMENT">Appointment</option><option value="BATCH">Class</option></select></label>
     <label>Price (₹)<input required name="price" type="number" min="0" step="0.01" disabled={demo} /></label>
-    <label>UPI advance (₹)<input name="advance" type="number" min="0" step="0.01" defaultValue="0" disabled={demo} /></label>
+    <label>UPI advance (₹)<input name="advance" onChange={event => setAdvance(Number(event.target.value))} type="number" min="0" step="0.01" defaultValue="0" disabled={demo} /></label>
     {mode === 'APPOINTMENT' ? <label>Duration (minutes)<input required name="duration" type="number" min="1" defaultValue="30" /></label> : <>
       <label>Seats per class<input required name="capacity" type="number" min="1" /></label>
       <label>Teacher (optional)<input name="teacher" minLength={2} maxLength={120} /></label>
@@ -75,9 +76,9 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
       <fieldset className="sm:col-span-2"><legend>Class days</legend><div className="mt-2 flex flex-wrap gap-3">{names.map((name, day) => <label className="flex items-center gap-2" key={name}><input type="checkbox" checked={days.includes(day)} onChange={event => setDays(event.target.checked ? [...days, day].sort() : days.filter(value => value !== day))} />{name}</label>)}</div></fieldset>
       <label className="sm:col-span-2 flex items-center gap-2"><input type="checkbox" checked={demo} onChange={event => setDemo(event.target.checked)} />Free demo class: ₹0 price/advance, one non-cancelled demo per phone/business</label>
     </>}
-    <p className="sm:col-span-2 text-sm">Weekly business hours default to Monday–Saturday, 10:00–19:00. Adjust these times now or review individual days in Business settings later. Sunday starts closed.</p>
-    <label>Business opens<input required name="opening" type="time" defaultValue="10:00" /></label><label>Business closes<input required name="closing" type="time" defaultValue="19:00" /></label>
-    <p className="sm:col-span-2 text-sm">For an advance above ₹0, add your UPI ID and payee name in Settings before accepting that service's bookings.</p>
+    <p className="sm:col-span-2 text-sm">Weekly business hours default to Monday–Sunday, 10:00–20:00. Adjust these times now or review individual days in Business settings later. Class days extend to fit the class.</p>
+    <label>Business opens<input required name="opening" type="time" defaultValue="10:00" /></label><label>Business closes<input required name="closing" type="time" defaultValue="20:00" /></label>
+    {!demo && advance > 0 && <><label>UPI ID<input required name="upi_id" maxLength={255} /></label><label>Payee name<input required name="upi_payee_name" minLength={2} maxLength={120} /></label></>}
     {error && <p role="alert" className="sm:col-span-2 text-red-700">{error}</p>}
     <button className="primary sm:col-span-2" disabled={busy}>{busy ? 'Saving…' : 'Save first service'}</button>
   </fieldset></form>

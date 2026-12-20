@@ -35,8 +35,9 @@ def normalized_phone(value: str) -> str:
 
 class SignupRequest(ApiModel):
     business_name: str | None = Field(default=None, min_length=2, max_length=160)
-    slug: str | None = Field(default=None, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$",
-                              min_length=3, max_length=30)
+    slug: str | None = Field(
+        default=None, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", min_length=3, max_length=30
+    )
     business_type: BusinessType | None = None
     owner_name: str | None = Field(default=None, min_length=2, max_length=120)
     phone_number: str | None = None
@@ -51,8 +52,13 @@ class SignupRequest(ApiModel):
 
     @model_validator(mode="after")
     def legacy_profile_complete(self):
-        fields = (self.business_name, self.slug, self.business_type,
-                  self.owner_name, self.phone_number)
+        fields = (
+            self.business_name,
+            self.slug,
+            self.business_type,
+            self.owner_name,
+            self.phone_number,
+        )
         if any(value is not None for value in fields) and not all(fields):
             raise ValueError("Provide the complete business profile, or just email and password")
         return self
@@ -88,6 +94,7 @@ class TokenResponse(ApiModel):
 
 
 class MerchantOut(ApiModel):
+    retain_advance: bool | None = False
     business_vertical: str | None = None
     city: str | None = None
     onboarding_status: str = "complete"
@@ -133,8 +140,10 @@ class ResetPasswordRequest(ApiModel):
 
 
 class MerchantUpdate(ApiModel):
-    google_place_id: str | None = Field(default=None, min_length=1, max_length=255,
-                                       pattern=r"^[A-Za-z0-9_-]+$")
+    retain_advance: bool | None = None
+    google_place_id: str | None = Field(
+        default=None, min_length=1, max_length=255, pattern=r"^[A-Za-z0-9_-]+$"
+    )
     city: str | None = Field(default=None, min_length=2, max_length=120)
     business_vertical: str | None = None
     business_name: str | None = Field(default=None, min_length=2, max_length=160)
@@ -162,8 +171,14 @@ class MerchantUpdate(ApiModel):
 
     @model_validator(mode="after")
     def require_explicit_policy(self):
-        for name in ("business_name", "owner_name", "phone_number", "timezone",
-                     "business_vertical"):
+        for name in (
+            "business_name",
+            "owner_name",
+            "phone_number",
+            "timezone",
+            "business_vertical",
+            "retain_advance",
+        ):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be empty")
         if "change_cutoff_hours" in self.model_fields_set and self.change_cutoff_hours is None:
@@ -306,8 +321,8 @@ class CustomFieldCreate(ApiModel):
                 raise ValueError("Dropdown options must be unique")
         elif self.options:
             raise ValueError("Only dropdown fields may define options")
-        if self.field_type == CustomFieldType.FILE_UPLOAD and self.is_required:
-            raise ValueError("FILE_UPLOAD cannot be required in Phase 1")
+        if self.field_type == CustomFieldType.FILE_UPLOAD:
+            raise ValueError("Choose a text, dropdown or checkbox question")
         return self
 
 
@@ -393,6 +408,7 @@ class BatchScheduleOut(BatchScheduleCreate):
 
 
 class PublicMerchantOut(ApiModel):
+    retain_advance: bool | None = False
     business_name: str
     slug: str
     business_type: BusinessType
@@ -447,6 +463,7 @@ class AvailabilityResponse(ApiModel):
 
 
 class BookingInitiateRequest(ApiModel):
+    retention_acknowledged: bool = False
     turnstile_token: SecretStr | None = Field(default=None, max_length=2048)
     service_id: uuid.UUID
     customer_name: str = Field(min_length=2, max_length=160)
@@ -463,6 +480,7 @@ class BookingInitiateRequest(ApiModel):
 
 
 class BookingInitiateResponse(ApiModel):
+    owner_booking_id: uuid.UUID | None = None
     is_demo: bool = False
     public_booking_token: str | None = None
     management_token: str | None = None

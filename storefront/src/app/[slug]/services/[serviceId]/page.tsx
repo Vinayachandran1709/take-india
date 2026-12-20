@@ -48,7 +48,7 @@ export default async function ServicePage({
             </div>
             <p className="mt-6 text-sm leading-6 text-[var(--muted)]">{storefront.merchant.change_cutoff_hours == null ? `Cancellation ${service.allow_cancellations ? `requires more than ${service.cancel_cutoff_hours} hours' notice` : "requires owner action"}. Rescheduling ${service.reschedule_cutoff_hours == null ? "requires owner action" : `requires more than ${service.reschedule_cutoff_hours} hours' notice`}.` : `Customer cancellation/rescheduling requires more than ${storefront.merchant.change_cutoff_hours} hours' notice. At the cutoff or later, contact the owner.`} All times are in {storefront.merchant.timezone}.</p>
           </section>
-          {storefront.merchant.accepting_bookings ? <BookingForm slug={slug} service={service} businessName={storefront.merchant.business_name} minDate={today} initialDate={date} initialSession={typeof query.session === "string" ? query.session : ""} /> : <p role="status" className="rounded-3xl border border-[#e6cf9b] bg-[#fff8e9] p-6 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}
+          {storefront.merchant.accepting_bookings ? <BookingForm retainAdvance={storefront.merchant.retain_advance} slug={slug} service={service} businessName={storefront.merchant.business_name} minDate={today} initialDate={date} initialSession={typeof query.session === "string" ? query.session : ""} /> : <p role="status" className="rounded-3xl border border-[#e6cf9b] bg-[#fff8e9] p-6 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}
         </div>
       </div>
       <BusinessActions merchant={storefront.merchant} bookHref="#booking-form" />

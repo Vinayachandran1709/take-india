@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class BillingSummary(BaseModel):
     effective_status: str
-    trial_ends_at: datetime
+    trial_ends_at: datetime | None
     days_left: int
     current_period_end: datetime | None
     grace_ends_at: datetime | None

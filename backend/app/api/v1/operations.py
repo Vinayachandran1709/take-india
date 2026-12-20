@@ -18,7 +18,7 @@ from app.core.clock import require_aware_utc
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
-from app.models import Booking, BookingManagementLink, Customer, Merchant, Service
+from app.models import Booking, BookingManagementLink, Customer, Merchant, Service, StaffMember
 from app.models.enums import BookingStatus, PaymentStatus
 from app.schemas.operations import (
     AttendanceRequest,
@@ -47,29 +47,56 @@ def literal_search(value: str) -> str:
 
 def owner_booking_query(merchant_id: UUID):
     return (
-        select(Booking, Service.title, Customer.full_name, Customer.phone_number)
-        .join(Service, and_(
-            Service.id == Booking.service_id, Service.merchant_id == Booking.merchant_id,
-        ))
-        .join(Customer, and_(
-            Customer.id == Booking.customer_id, Customer.merchant_id == Booking.merchant_id,
-        ))
+        select(Booking, Service.title, Customer.full_name, Customer.phone_number, StaffMember.name)
+        .outerjoin(
+            StaffMember,
+            and_(
+                StaffMember.id == Booking.staff_member_id,
+                StaffMember.merchant_id == Booking.merchant_id,
+            ),
+        )
+        .join(
+            Service,
+            and_(
+                Service.id == Booking.service_id,
+                Service.merchant_id == Booking.merchant_id,
+            ),
+        )
+        .join(
+            Customer,
+            and_(
+                Customer.id == Booking.customer_id,
+                Customer.merchant_id == Booking.merchant_id,
+            ),
+        )
         .where(Booking.merchant_id == merchant_id)
     )
 
 
 def owner_booking(row, now) -> OwnerBooking:
-    booking, title, name, phone = row
+    booking, title, name, phone, *staff = row
     return OwnerBooking(
         is_demo=getattr(booking, "is_demo", False),
-        id=booking.id, booking_reference=booking.booking_reference,
-        service_id=booking.service_id, service_title=title,
+        id=booking.id,
+        booking_reference=booking.booking_reference,
+        service_id=booking.service_id,
+        service_title=getattr(booking, "service_title", None) or title,
+        staff_name=staff[0] if staff else None,
+        intake_responses=getattr(booking, "custom_field_responses", {}) or {},
+        can_retain=can_retain(booking),
+        can_message=getattr(booking, "whatsapp_consent_at", None) is not None,
+        refund_resolution=getattr(booking, "refund_resolution", None),
         staff_member_id=getattr(booking, "staff_member_id", None),
-        customer_name=name, customer_phone=phone,
-        booking_date=booking.booking_date, start_time=booking.start_time,
-        end_time=booking.end_time, booking_status=effective_booking_status(booking, now),
-        payment_status=booking.payment_status, total_amount=booking.total_amount,
-        amount_paid=booking.amount_paid, payment_review_required=booking.payment_review_required,
+        customer_name=name,
+        customer_phone=phone,
+        booking_date=booking.booking_date,
+        start_time=booking.start_time,
+        end_time=booking.end_time,
+        booking_status=effective_booking_status(booking, now),
+        payment_status=booking.payment_status,
+        total_amount=booking.total_amount,
+        amount_paid=booking.amount_paid,
+        payment_review_required=booking.payment_review_required,
         refund_due=getattr(booking, "refund_due", False),
         advance_status=getattr(booking, "advance_status", "PAY_AT_VENUE"),
         amount_to_pay=getattr(booking, "amount_to_pay", 0),
@@ -80,7 +107,10 @@ def owner_booking(row, now) -> OwnerBooking:
 
 @router.get("/bookings", response_model=BookingPage)
 async def list_owner_bookings(
-    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock, response: Response,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    response: Response,
     period: Literal["today", "upcoming", "past", "all"] = "today",
     booking_status: BookingStatus | None = None,
     search: str = Query(default="", max_length=120),
@@ -99,13 +129,17 @@ async def list_owner_bookings(
     elif period == "past":
         query = query.where(Booking.booking_date < today)
     if booking_status is not None:
-        expired_hold = and_(Booking.booking_status == BookingStatus.PENDING_PAYMENT,
-                            Booking.hold_expires_at <= require_aware_utc(clock()))
+        expired_hold = and_(
+            Booking.booking_status == BookingStatus.PENDING_PAYMENT,
+            Booking.hold_expires_at <= require_aware_utc(clock()),
+        )
         if booking_status == BookingStatus.EXPIRED:
             query = query.where(or_(Booking.booking_status == BookingStatus.EXPIRED, expired_hold))
         elif booking_status == BookingStatus.PENDING_PAYMENT:
-            query = query.where(Booking.booking_status == booking_status,
-                                Booking.hold_expires_at > require_aware_utc(clock()))
+            query = query.where(
+                Booking.booking_status == booking_status,
+                Booking.hold_expires_at > require_aware_utc(clock()),
+            )
         else:
             query = query.where(Booking.booking_status == booking_status)
     if needs_verification:
@@ -114,30 +148,50 @@ async def list_owner_bookings(
         query = query.where(Booking.refund_due.is_(True))
     if search.strip():
         pattern = literal_search(search)
-        query = query.where(or_(*[
-            column.ilike(pattern, escape="\\") for column in (
-                Booking.booking_reference, Service.title, Customer.full_name, Customer.phone_number,
+        query = query.where(
+            or_(
+                *[
+                    column.ilike(pattern, escape="\\")
+                    for column in (
+                        Booking.booking_reference,
+                        func.coalesce(Booking.service_title, Service.title),
+                        Customer.full_name,
+                        Customer.phone_number,
+                    )
+                ]
             )
-        ]))
+        )
     total = int(await db.scalar(select(func.count()).select_from(query.subquery())) or 0)
     ordering = (Booking.booking_date, Booking.start_time, Booking.id)
     if period == "past":
         ordering = tuple(column.desc() for column in ordering)
     rows = await db.execute(query.order_by(*ordering).offset(offset).limit(limit))
     return BookingPage(
-        items=[owner_booking(row, clock()) for row in rows.all()], total=total,
-        offset=offset, limit=limit, timezone=merchant.timezone, merchant_slug=merchant.slug,
+        items=[owner_booking(row, clock()) for row in rows.all()],
+        total=total,
+        offset=offset,
+        limit=limit,
+        timezone=merchant.timezone,
+        merchant_slug=merchant.slug,
     )
 
 
 @router.post("/bookings/{booking_id}/attendance")
 async def mark_attendance(
-    booking_id: UUID, payload: AttendanceRequest,
-    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
+    booking_id: UUID,
+    payload: AttendanceRequest,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
 ) -> dict[str, str]:
-    booking = await db.scalar(select(Booking).where(
-        Booking.id == booking_id, Booking.merchant_id == merchant.id,
-    ).with_for_update())
+    booking = await db.scalar(
+        select(Booking)
+        .where(
+            Booking.id == booking_id,
+            Booking.merchant_id == merchant.id,
+        )
+        .with_for_update()
+    )
     if booking is None:
         raise AppError("NOT_FOUND", "Booking not found", 404)
     target = BookingStatus.COMPLETED if payload.attended else BookingStatus.NO_SHOW
@@ -148,26 +202,44 @@ async def mark_attendance(
     starts_at = local_datetime(booking.booking_date, booking.start_time, merchant.timezone)
     if starts_at > require_aware_utc(clock()):
         raise AppError("INVALID_STATE", "Attendance can be marked after the booking starts", 409)
-    customer = await db.scalar(select(Customer).where(
-        Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
-    ).with_for_update())
+    customer = await db.scalar(
+        select(Customer)
+        .where(
+            Customer.id == booking.customer_id,
+            Customer.merchant_id == merchant.id,
+        )
+        .with_for_update()
+    )
     booking.booking_status = target
     await db.flush()
     if customer is not None and payload.attended:
-        customer.last_visit_date = await db.scalar(select(func.max(Booking.booking_date)).where(
-            Booking.customer_id == customer.id, Booking.merchant_id == merchant.id,
-            Booking.booking_status == BookingStatus.COMPLETED,
-        ))
+        customer.last_visit_date = await db.scalar(
+            select(func.max(Booking.booking_date)).where(
+                Booking.customer_id == customer.id,
+                Booking.merchant_id == merchant.id,
+                Booking.booking_status == BookingStatus.COMPLETED,
+            )
+        )
     await db.commit()
     return {"booking_status": target.value}
 
 
 async def owned_booking(db, merchant, booking_id):
     await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
-    row = (await db.execute(select(Booking, Service).join(Service, and_(
-        Service.id == Booking.service_id, Service.merchant_id == Booking.merchant_id,
-    )).where(Booking.id == booking_id, Booking.merchant_id == merchant.id)
-        .with_for_update(of=Booking))).one_or_none()
+    row = (
+        await db.execute(
+            select(Booking, Service)
+            .join(
+                Service,
+                and_(
+                    Service.id == Booking.service_id,
+                    Service.merchant_id == Booking.merchant_id,
+                ),
+            )
+            .where(Booking.id == booking_id, Booking.merchant_id == merchant.id)
+            .with_for_update(of=Booking)
+        )
+    ).one_or_none()
     if row is None:
         raise AppError("NOT_FOUND", "Booking not found", 404)
     return row[0], row[1]
@@ -178,9 +250,12 @@ async def notify_owner_action(db, merchant, booking, service, background_tasks, 
     if booking.whatsapp_consent_at is None:
         return
     try:
-        customer = await db.scalar(select(Customer).where(
-            Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
-        ))
+        customer = await db.scalar(
+            select(Customer).where(
+                Customer.id == booking.customer_id,
+                Customer.merchant_id == merchant.id,
+            )
+        )
     except SQLAlchemyError:
         logger.warning("Owner-action notification lookup unavailable after commit")
         return
@@ -193,23 +268,40 @@ async def notify_owner_action(db, merchant, booking, service, background_tasks, 
     base = settings.public_storefront_url.rstrip("/")
     if token is None:
         template = settings.whatsapp_booking_cancelled_by_business_template
-        params = (merchant.business_name, service.title, when, f"{base}/{merchant.slug}")
+        params = (
+            merchant.business_name,
+            (getattr(booking, "service_title", None) or service.title),
+            when,
+            f"{base}/{merchant.slug}",
+        )
     else:
         template = settings.whatsapp_reschedule_confirmation_template
-        params = (service.title, merchant.business_name, when, f"{base}/manage/{token}")
-    background_tasks.add_task(dispatch_booking_message, merchant.id, booking.id,
-                              customer.phone_number, template, params)
+        params = (
+            (getattr(booking, "service_title", None) or service.title),
+            merchant.business_name,
+            when,
+            f"{base}/manage/{token}",
+        )
+    background_tasks.add_task(
+        dispatch_booking_message, merchant.id, booking.id, customer.phone_number, template, params
+    )
 
 
 @router.post("/bookings/{booking_id}/cancel")
 async def cancel_owner_booking(
-    booking_id: UUID, merchant: CurrentMerchant, db: DatabaseSession,
+    booking_id: UUID,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
     background_tasks: BackgroundTasks,
 ):
     booking, service = await owned_booking(db, merchant, booking_id)
     if booking.booking_status == BookingStatus.CANCELLED:
         return {"booking_status": "CANCELLED", "refund_due": booking.refund_due}
-    if booking.booking_status not in {BookingStatus.CONFIRMED, BookingStatus.PENDING_PAYMENT}:
+    if booking.booking_status not in {
+        BookingStatus.CONFIRMED,
+        BookingStatus.PAYMENT_UNDER_REVIEW,
+        BookingStatus.PENDING_PAYMENT,
+    }:
         raise AppError("INVALID_STATE", "Only open bookings can be cancelled", 409)
     cancel_booking(booking)
     await db.commit()
@@ -219,23 +311,28 @@ async def cancel_owner_booking(
 
 @router.post("/bookings/{booking_id}/reschedule")
 async def reschedule_owner_booking(
-    booking_id: UUID, payload: OwnerRescheduleRequest,
-    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
+    booking_id: UUID,
+    payload: OwnerRescheduleRequest,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
     background_tasks: BackgroundTasks,
 ):
     booking, service = await owned_booking(db, merchant, booking_id)
     if booking.booking_status != BookingStatus.CONFIRMED:
         raise AppError("INVALID_STATE", "Only confirmed bookings can be rescheduled", 409)
     if (booking.booking_date, booking.start_time) == (
-        payload.new_booking_date, payload.new_start_time,
+        payload.new_booking_date,
+        payload.new_start_time,
     ):
         return {"booking_status": "CONFIRMED"}
     await move_booking(db, booking, service, merchant, payload, require_aware_utc(clock()))
     token = None
     if booking.whatsapp_consent_at is not None:
         token, digest = new_management_token()
-        db.add(BookingManagementLink(token_hash=digest, booking_id=booking.id,
-                                     merchant_id=merchant.id))
+        db.add(
+            BookingManagementLink(token_hash=digest, booking_id=booking.id, merchant_id=merchant.id)
+        )
     # The old token hash is never rotated; every prior link remains usable.
     await db.commit()
     await notify_owner_action(db, merchant, booking, service, background_tasks, token=token)
@@ -244,8 +341,12 @@ async def reschedule_owner_booking(
 
 @router.post("/bookings/{booking_id}/payment/received")
 async def record_received(
-    booking_id: UUID, payload: ReceiptRequest, merchant: CurrentMerchant,
-    db: DatabaseSession, clock: CurrentClock, background_tasks: BackgroundTasks,
+    booking_id: UUID,
+    payload: ReceiptRequest,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    background_tasks: BackgroundTasks,
 ):
     booking, _ = await owned_booking(db, merchant, booking_id)
     if booking.advance_status == "RECEIVED":
@@ -257,17 +358,28 @@ async def record_received(
         and booking.hold_expires_at is not None
         and effective_booking_status(booking, now) != BookingStatus.EXPIRED
     )
-    is_confirmed = (booking.booking_status == BookingStatus.CONFIRMED
-                    and booking.advance_status in {"CLAIMED", "PAY_AT_VENUE"})
-    is_cancelled_claim = (booking.booking_status == BookingStatus.CANCELLED
-                          and booking.advance_status == "CLAIMED" and booking.refund_due)
+    is_active_hold = is_active_hold or (
+        booking.booking_status == BookingStatus.PAYMENT_UNDER_REVIEW
+        and booking.advance_status == "CLAIMED"
+    )
+    is_confirmed = booking.booking_status == BookingStatus.CONFIRMED and booking.advance_status in {
+        "CLAIMED",
+        "PAY_AT_VENUE",
+    }
+    is_cancelled_claim = (
+        booking.booking_status == BookingStatus.CANCELLED
+        and booking.advance_status == "CLAIMED"
+        and booking.refund_due
+    )
     is_late_receipt = (
         effective_booking_status(booking, now) in {BookingStatus.EXPIRED, BookingStatus.CANCELLED}
         and booking.advance_status == "AWAITING"
     )
     if not (is_active_hold or is_confirmed or is_cancelled_claim or is_late_receipt):
         raise AppError(
-            "INVALID_STATE", "This payment cannot be recorded here. Contact the customer.", 409,
+            "INVALID_STATE",
+            "This payment cannot be recorded here. Contact the customer.",
+            409,
         )
     token = None
     if is_late_receipt:
@@ -276,9 +388,14 @@ async def record_received(
         booking.booking_status = effective_booking_status(booking, now)
         booking.refund_due = True
     if is_active_hold:
-        customer = await db.scalar(select(Customer).where(
-            Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
-        ).with_for_update())
+        customer = await db.scalar(
+            select(Customer)
+            .where(
+                Customer.id == booking.customer_id,
+                Customer.merchant_id == merchant.id,
+            )
+            .with_for_update()
+        )
         if customer is None:
             raise AppError("INVALID_STATE", "Customer record is unavailable", 409)
         customer.total_bookings_count += 1
@@ -286,17 +403,22 @@ async def record_received(
         booking.hold_expires_at = None
         if booking.whatsapp_consent_at is not None:
             token, digest = new_management_token()
-            db.add(BookingManagementLink(token_hash=digest, booking_id=booking.id,
-                                         merchant_id=merchant.id))
-    paid = (booking.total_amount if booking.advance_status == "PAY_AT_VENUE"
-            else booking.amount_to_pay)
+            db.add(
+                BookingManagementLink(
+                    token_hash=digest, booking_id=booking.id, merchant_id=merchant.id
+                )
+            )
+    paid = (
+        booking.total_amount if booking.advance_status == "PAY_AT_VENUE" else booking.amount_to_pay
+    )
     if paid <= 0:
         raise AppError("INVALID_STATE", "No payment is due for this booking", 409)
     booking.advance_status = "RECEIVED"
     booking.amount_paid = paid
     booking.payment_received_at = now
     booking.payment_status = (
-        PaymentStatus.FULLY_PAID if booking.amount_paid >= booking.total_amount
+        PaymentStatus.FULLY_PAID
+        if booking.amount_paid >= booking.total_amount
         else PaymentStatus.ADVANCE_PAID
     )
     booking.payment_review_required = False
@@ -308,14 +430,19 @@ async def record_received(
 
 @router.post("/bookings/{booking_id}/payment/not-received")
 async def record_not_received(
-    booking_id: UUID, merchant: CurrentMerchant, db: DatabaseSession,
+    booking_id: UUID,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
     background_tasks: BackgroundTasks,
 ):
     booking, service = await owned_booking(db, merchant, booking_id)
     if booking.advance_status == "NOT_RECEIVED":
         return {"booking_status": booking.booking_status, "refund_due": False}
     if booking.advance_status not in {"AWAITING", "CLAIMED"} or booking.booking_status not in {
-        BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED, BookingStatus.CANCELLED,
+        BookingStatus.PENDING_PAYMENT,
+        BookingStatus.PAYMENT_UNDER_REVIEW,
+        BookingStatus.CONFIRMED,
+        BookingStatus.CANCELLED,
         BookingStatus.EXPIRED,
     }:
         raise AppError("INVALID_STATE", "This advance cannot be marked not received", 409)
@@ -330,14 +457,21 @@ async def record_not_received(
 
 @router.post("/bookings/{booking_id}/refund-resolution")
 async def resolve_refund_review(
-    booking_id: UUID, payload: RefundResolutionRequest, merchant: CurrentMerchant,
+    booking_id: UUID,
+    payload: RefundResolutionRequest,
+    merchant: CurrentMerchant,
     db: DatabaseSession,
 ):
     booking, _ = await owned_booking(db, merchant, booking_id)
     if not booking.refund_due or booking.booking_status not in {
-        BookingStatus.CANCELLED, BookingStatus.EXPIRED,
+        BookingStatus.CANCELLED,
+        BookingStatus.EXPIRED,
     }:
         raise AppError("INVALID_STATE", "No closed-booking refund review is pending", 409)
+    if payload.outcome == "retained":
+        if not can_retain(booking):
+            raise AppError("INVALID_STATE", "This payment requires offline refund review.", 409)
+        booking.refund_note = payload.note
     if payload.outcome == "not_received" and booking.advance_status != "CLAIMED":
         raise AppError("INVALID_STATE", "A recorded receipt requires an offline refund", 409)
     if payload.outcome == "not_received":
@@ -359,27 +493,50 @@ async def share_booking_page(merchant: CurrentMerchant, response: Response):
 def customer_query(merchant_id: UUID, search: str, today):
     # Reporting is deliberately independent of the rolling abuse cap, which
     # also counts cancellations. Never use Customer.total_bookings_count here.
-    count = func.count(Booking.id).filter(Booking.booking_status.in_((
-        BookingStatus.CONFIRMED, BookingStatus.COMPLETED, BookingStatus.NO_SHOW,
-    )))
-    last_visit = func.max(Booking.booking_date).filter(and_(
-        Booking.booking_status == BookingStatus.COMPLETED, Booking.booking_date <= today,
-    ))
-    query = select(Customer, count, last_visit).outerjoin(Booking, and_(
-        Booking.customer_id == Customer.id, Booking.merchant_id == Customer.merchant_id,
-    )).where(Customer.merchant_id == merchant_id).group_by(Customer.id)
+    count = func.count(Booking.id).filter(
+        Booking.booking_status.in_(
+            (
+                BookingStatus.CONFIRMED,
+                BookingStatus.COMPLETED,
+                BookingStatus.NO_SHOW,
+            )
+        )
+    )
+    last_visit = func.max(Booking.booking_date).filter(
+        and_(
+            Booking.booking_status == BookingStatus.COMPLETED,
+            Booking.booking_date <= today,
+        )
+    )
+    query = (
+        select(Customer, count, last_visit)
+        .outerjoin(
+            Booking,
+            and_(
+                Booking.customer_id == Customer.id,
+                Booking.merchant_id == Customer.merchant_id,
+            ),
+        )
+        .where(Customer.merchant_id == merchant_id)
+        .group_by(Customer.id)
+    )
     if search.strip():
         pattern = literal_search(search)
-        query = query.where(or_(
-            Customer.full_name.ilike(pattern, escape="\\"),
-            Customer.phone_number.ilike(pattern, escape="\\"),
-        ))
+        query = query.where(
+            or_(
+                Customer.full_name.ilike(pattern, escape="\\"),
+                Customer.phone_number.ilike(pattern, escape="\\"),
+            )
+        )
     return query
 
 
 @router.get("/customers", response_model=CustomerPage)
 async def list_customers(
-    merchant: CurrentMerchant, db: DatabaseSession, response: Response, clock: CurrentClock,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    response: Response,
+    clock: CurrentClock,
     search: str = Query(default="", max_length=120),
     offset: int = Query(default=0, ge=0, le=1_000_000),
     limit: int = Query(default=25, ge=1, le=100),
@@ -391,10 +548,21 @@ async def list_customers(
     rows = await db.execute(
         query.order_by(Customer.full_name, Customer.id).offset(offset).limit(limit)
     )
-    return CustomerPage(items=[CustomerItem(
-        id=row.id, full_name=row.full_name, phone_number=row.phone_number,
-        booking_count=count, last_visit_date=last_visit,
-    ) for row, count, last_visit in rows.all()], total=total, offset=offset, limit=limit)
+    return CustomerPage(
+        items=[
+            CustomerItem(
+                id=row.id,
+                full_name=row.full_name,
+                phone_number=row.phone_number,
+                booking_count=count,
+                last_visit_date=last_visit,
+            )
+            for row, count, last_visit in rows.all()
+        ],
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
 
 
 def csv_cell(value: object) -> str:
@@ -406,31 +574,109 @@ def csv_cell(value: object) -> str:
 
 @router.get("/customers/export.csv")
 async def export_customers(
-    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
     search: str = Query(default="", max_length=120),
 ) -> StreamingResponse:
     async def content():
         buffer = io.StringIO(newline="")
         writer = csv.writer(buffer, quoting=csv.QUOTE_ALL)
-        writer.writerow([
-            "Name", "Phone", "Confirmed/attended/no-show bookings", "Last attended visit",
-        ])
+        writer.writerow(
+            [
+                "Name",
+                "Phone",
+                "Confirmed/attended/no-show bookings",
+                "Last attended visit",
+            ]
+        )
         yield buffer.getvalue()
         today = require_aware_utc(clock()).astimezone(ZoneInfo(merchant.timezone)).date()
-        result = await db.stream(customer_query(merchant.id, search, today).order_by(
-            Customer.full_name, Customer.id,
-        ).execution_options(yield_per=500))
+        result = await db.stream(
+            customer_query(merchant.id, search, today)
+            .order_by(
+                Customer.full_name,
+                Customer.id,
+            )
+            .execution_options(yield_per=500)
+        )
         try:
             async for row, count, last_visit in result:
                 buffer.seek(0)
                 buffer.truncate(0)
-                writer.writerow([csv_cell(row.full_name), csv_cell(row.phone_number),
-                                 str(count), csv_cell(last_visit)])
+                writer.writerow(
+                    [
+                        csv_cell(row.full_name),
+                        csv_cell(row.phone_number),
+                        str(count),
+                        csv_cell(last_visit),
+                    ]
+                )
                 yield buffer.getvalue()
         finally:
             await result.close()
 
-    return StreamingResponse(content(), media_type="text/csv; charset=utf-8", headers={
-        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": 'attachment; filename="customers.csv"',
-    })
+    return StreamingResponse(
+        content(),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": 'attachment; filename="customers.csv"',
+        },
+    )
+
+
+def can_retain(booking):
+    return bool(
+        getattr(booking, "refund_due", False)
+        and booking.booking_status == BookingStatus.CANCELLED
+        and getattr(booking, "cancelled_by_customer", False)
+        and getattr(booking, "retention_disclosed", False)
+        and booking.advance_status == "RECEIVED"
+        and 0 < booking.amount_paid <= booking.amount_to_pay
+    )
+
+
+@router.post("/bookings/{booking_id}/payment/balance")
+async def record_balance(
+    booking_id: UUID,
+    payload: ReceiptRequest,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+):
+    booking, _ = await owned_booking(db, merchant, booking_id)
+    if (
+        booking.booking_status not in (BookingStatus.CONFIRMED, BookingStatus.COMPLETED)
+        or booking.advance_status != "RECEIVED"
+        or not 0 < booking.amount_paid < booking.total_amount
+    ):
+        raise AppError("INVALID_STATE", "No verified balance is due.", 409)
+    booking.amount_paid = booking.total_amount
+    booking.balance_received_at = clock()
+    booking.payment_status = PaymentStatus.FULLY_PAID
+    await db.commit()
+    return {"payment_status": "FULLY_PAID"}
+
+
+@router.post("/bookings/{booking_id}/manage-link")
+async def issue_link(
+    booking_id: UUID,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    booking, _ = await owned_booking(db, merchant, booking_id)
+    if effective_booking_status(booking, clock()) not in {
+        BookingStatus.PENDING_PAYMENT,
+        BookingStatus.PAYMENT_UNDER_REVIEW,
+        BookingStatus.CONFIRMED,
+    }:
+        raise AppError("INVALID_STATE", "This booking is closed.", 409)
+    raw, digest = new_management_token()
+    db.add(BookingManagementLink(token_hash=digest, booking_id=booking.id, merchant_id=merchant.id))
+    await db.commit()
+    return {"url": f"{get_settings().public_storefront_url.rstrip('/')}/manage/{raw}"}

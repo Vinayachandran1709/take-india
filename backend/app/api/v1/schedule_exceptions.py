@@ -31,19 +31,25 @@ router = APIRouter(prefix="/merchants/me/schedule-exceptions", tags=["schedule e
 
 
 def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
-                                     default=str).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()
+    ).hexdigest()
 
 
 def output(item):
-    return {"id": str(item.id), "is_active": item.is_active,
-            "draft": ExceptionDraft.model_validate({field: getattr(item, field)
-                     for field in ExceptionDraft.model_fields}).model_dump(mode="json")}
+    return {
+        "id": str(item.id),
+        "is_active": item.is_active,
+        "draft": ExceptionDraft.model_validate(
+            {field: getattr(item, field) for field in ExceptionDraft.model_fields}
+        ).model_dump(mode="json"),
+    }
 
 
 async def scoped(db, model, identifier, merchant_id):
-    value = await db.scalar(select(model).where(model.id == identifier,
-                                               model.merchant_id == merchant_id))
+    value = await db.scalar(
+        select(model).where(model.id == identifier, model.merchant_id == merchant_id)
+    )
     if value is None:
         raise AppError("NOT_FOUND", "The selected schedule resource was not found", 404)
     return value
@@ -55,11 +61,14 @@ async def plan_operation(db, merchant, operation, now):
         old = await scoped(db, ScheduleException, operation.target_id, merchant.id)
         if not old.is_active:
             raise AppError(
-                "STALE_PREVIEW", "This exception changed. Refresh the list and preview.", 409,
+                "STALE_PREVIEW",
+                "This exception changed. Refresh the list and preview.",
+                409,
             )
     if operation.action == "remove":
-        draft = ExceptionDraft.model_validate({field: getattr(old, field)
-                                               for field in ExceptionDraft.model_fields})
+        draft = ExceptionDraft.model_validate(
+            {field: getattr(old, field) for field in ExceptionDraft.model_fields}
+        )
     else:
         draft = operation.draft
     today = now.astimezone(ZoneInfo(merchant.timezone)).date()
@@ -79,18 +88,27 @@ async def plan_operation(db, merchant, operation, now):
     else:
         if draft.kind == "EXTRA_SESSION":
             service = await scoped(db, Service, draft.service_id, merchant.id)
-            batch_id = (old.batch_schedule_id if old is not None and old.kind == "EXTRA_SESSION"
-                        and old.service_id == service.id
-                        else operation.request_id)
-            batch = SimpleNamespace(id=batch_id, service_id=service.id,
-                start_time=draft.start_time, end_time=draft.end_time,
-                max_capacity=draft.max_capacity, staff_member_id=draft.new_staff_member_id,
-                one_off_date=draft.booking_date, day_of_week=(draft.booking_date.weekday() + 1) % 7)
+            batch_id = (
+                old.batch_schedule_id
+                if old is not None and old.kind == "EXTRA_SESSION" and old.service_id == service.id
+                else operation.request_id
+            )
+            batch = SimpleNamespace(
+                id=batch_id,
+                service_id=service.id,
+                start_time=draft.start_time,
+                end_time=draft.end_time,
+                max_capacity=draft.max_capacity,
+                staff_member_id=draft.new_staff_member_id,
+                one_off_date=draft.booking_date,
+                day_of_week=(draft.booking_date.weekday() + 1) % 7,
+            )
         else:
             batch = await scoped(db, BatchSchedule, draft.batch_schedule_id, merchant.id)
             service = await scoped(db, Service, batch.service_id, merchant.id)
             if not batch.is_active or (
-                batch.one_off_date != draft.booking_date if batch.one_off_date is not None
+                batch.one_off_date != draft.booking_date
+                if batch.one_off_date is not None
                 else batch.day_of_week != (draft.booking_date.weekday() + 1) % 7
             ):
                 raise AppError("NO_SESSION", "There is no active class on that date", 400)
@@ -110,9 +128,15 @@ async def plan_operation(db, merchant, operation, now):
                     raise AppError("INVALID_TEACHER", "Choose an active teacher", 400)
                 resources.append(f"staff:{teacher.id}")
         start = min(batch.start_time, draft.start_time) if draft.start_time else batch.start_time
-        if operation.action != "remove" and local_datetime(
-            draft.booking_date, start, merchant.timezone,
-        ) <= now:
+        if (
+            operation.action != "remove"
+            and local_datetime(
+                draft.booking_date,
+                start,
+                merchant.timezone,
+            )
+            <= now
+        ):
             raise AppError("PAST_SESSION", "Only future class sessions can be changed", 400)
     plan = SimpleNamespace(**values, resources=sorted(set(resources)), intervals=intervals)
     if operation.action != "remove":
@@ -121,36 +145,67 @@ async def plan_operation(db, merchant, operation, now):
             if old is not None and other.id == old.id:
                 continue
             if conflicts(plan, other):
-                raise AppError("EXCEPTION_CONFLICT",
+                raise AppError(
+                    "EXCEPTION_CONFLICT",
                     "An exception overlaps this resource and time. Edit or remove it first.",
-                    409, {"exception_id": str(other.id), "kind": other.kind})
+                    409,
+                    {"exception_id": str(other.id), "kind": other.kind},
+                )
         if draft.kind in {"CHANGE_SESSION", "EXTRA_SESSION"}:
-            teacher_id = (draft.new_staff_member_id if draft.replace_teacher
-                          or draft.kind == "EXTRA_SESSION" else batch.staff_member_id)
-            session = SimpleNamespace(id=batch.id, staff_member_id=teacher_id,
+            teacher_id = (
+                draft.new_staff_member_id
+                if draft.replace_teacher or draft.kind == "EXTRA_SESSION"
+                else batch.staff_member_id
+            )
+            session = SimpleNamespace(
+                id=batch.id,
+                staff_member_id=teacher_id,
                 start_time=draft.start_time or batch.start_time,
-                end_time=draft.end_time or batch.end_time)
-            post_calendar = await daily_sessions(db, merchant.id, draft.booking_date,
-                [item for item in existing if old is None or item.id != old.id])
-            if (old is not None and old.kind == "EXTRA_SESSION"
-                    and old.batch_schedule_id != batch.id):
+                end_time=draft.end_time or batch.end_time,
+            )
+            post_calendar = await daily_sessions(
+                db,
+                merchant.id,
+                draft.booking_date,
+                [item for item in existing if old is None or item.id != old.id],
+            )
+            if (
+                old is not None
+                and old.kind == "EXTRA_SESSION"
+                and old.batch_schedule_id != batch.id
+            ):
                 post_calendar = [item for item in post_calendar if item.id != old.batch_schedule_id]
             if draft.kind == "EXTRA_SESSION" and any(
-                item.id != batch.id and item.service_id == service.id
-                and item.start_time == session.start_time for item in post_calendar
+                item.id != batch.id
+                and item.service_id == service.id
+                and item.start_time == session.start_time
+                for item in post_calendar
             ):
-                raise AppError("EXCEPTION_CONFLICT",
-                               "This service already has a class starting at that time", 409)
-            cancelled_batches = ([old.batch_schedule_id] if old is not None
-                                 and old.kind in {"CHANGE_SESSION", "EXTRA_SESSION"}
-                                 and old.booking_date == draft.booking_date else [])
+                raise AppError(
+                    "EXCEPTION_CONFLICT",
+                    "This service already has a class starting at that time",
+                    409,
+                )
+            cancelled_batches = (
+                [old.batch_schedule_id]
+                if old is not None
+                and old.kind in {"CHANGE_SESSION", "EXTRA_SESSION"}
+                and old.booking_date == draft.booking_date
+                else []
+            )
             if not await teacher_is_free(
-                db, merchant.id, draft.booking_date, session, now, sessions=post_calendar,
+                db,
+                merchant.id,
+                draft.booking_date,
+                session,
+                now,
+                sessions=post_calendar,
                 excluded_booking_batches=cancelled_batches,
             ):
                 raise AppError(
                     "EXCEPTION_CONFLICT",
-                    "That teacher has another class or booking at this time", 409,
+                    "That teacher has another class or booking at this time",
+                    409,
                 )
     return plan, old, batch
 
@@ -164,7 +219,9 @@ async def persist(db, *, commit=False):
     except IntegrityError as exc:
         await db.rollback()
         raise AppError(
-            "SCHEDULE_CONFLICT", "The schedule conflicts with existing data. Preview again.", 409,
+            "SCHEDULE_CONFLICT",
+            "The schedule conflicts with existing data. Preview again.",
+            409,
         ) from exc
 
 
@@ -172,9 +229,10 @@ def affects(plan, booking):
     if plan.kind == "BLOCK_DAY":
         return True
     if plan.kind == "STAFF_OFF":
-        return (booking.staff_member_id == plan.staff_member_id
-                and any(overlaps(interval(booking.start_time, booking.end_time), value)
-                        for value in plan.intervals))
+        return booking.staff_member_id == plan.staff_member_id and any(
+            overlaps(interval(booking.start_time, booking.end_time), value)
+            for value in plan.intervals
+        )
     return plan.batch_schedule_id == booking.batch_schedule_id
 
 
@@ -187,80 +245,171 @@ async def affected_bookings(db, merchant, plan, old, operation, now, *, lock=Fal
         scopes.append(old)
     if not scopes:
         return []
-    query = select(Booking, Service).join(Service, and_(
-        Service.id == Booking.service_id, Service.merchant_id == Booking.merchant_id,
-    )).where(Booking.merchant_id == merchant.id,
-             Booking.booking_date.in_({item.booking_date for item in scopes}),
-             occupying_booking(now))
+    query = (
+        select(Booking, Service)
+        .join(
+            Service,
+            and_(
+                Service.id == Booking.service_id,
+                Service.merchant_id == Booking.merchant_id,
+            ),
+        )
+        .where(
+            Booking.merchant_id == merchant.id,
+            Booking.booking_date.in_({item.booking_date for item in scopes}),
+            occupying_booking(now),
+        )
+    )
     if lock:
         query = query.with_for_update(of=Booking)
     rows = (await db.execute(query.order_by(Booking.id))).all()
-    return [(booking, service) for booking, service in rows
-            if local_datetime(booking.booking_date, booking.start_time, merchant.timezone) > now
-            and any(item.booking_date == booking.booking_date and affects(item, booking)
-                    for item in scopes)]
+    return [
+        (booking, service)
+        for booking, service in rows
+        if local_datetime(booking.booking_date, booking.start_time, merchant.timezone) > now
+        and any(
+            item.booking_date == booking.booking_date and affects(item, booking) for item in scopes
+        )
+    ]
+
+
+def keep_session(plan, operation, batch, affected):
+    if plan.kind != "CHANGE_SESSION" or batch is None:
+        return False
+    removing = operation.action == "remove"
+    start = batch.start_time if removing else plan.start_time or batch.start_time
+    end = batch.end_time if removing else plan.end_time or batch.end_time
+    capacity = batch.max_capacity if removing else plan.max_capacity or batch.max_capacity
+    return capacity >= len(affected) and all(
+        b.booking_date == plan.booking_date
+        and b.batch_schedule_id == batch.id
+        and b.start_time == start
+        and b.end_time == end
+        for b, _ in affected
+    )
 
 
 def preview_fingerprint(operation, plan, old, batch, affected):
-    return digest({"operation": operation.model_dump(mode="json"),
-        "plan": vars(plan), "old": None if old is None else {
-            "id": old.id, "active": old.is_active, "hash": old.request_hash},
-        "batch": None if batch is None else {field: getattr(batch, field, None) for field in (
-            "id", "start_time", "end_time", "max_capacity", "staff_member_id", "one_off_date")},
-        "bookings": [{field: getattr(booking, field, None) for field in (
-            "id", "updated_at", "booking_status", "booking_date", "start_time", "end_time",
-            "advance_status", "refund_due", "staff_member_id")}
-            for booking, _ in affected]})
+    return digest(
+        {
+            "operation": operation.model_dump(mode="json"),
+            "plan": vars(plan),
+            "old": None
+            if old is None
+            else {"id": old.id, "active": old.is_active, "hash": old.request_hash},
+            "batch": None
+            if batch is None
+            else {
+                field: getattr(batch, field, None)
+                for field in (
+                    "id",
+                    "start_time",
+                    "end_time",
+                    "max_capacity",
+                    "staff_member_id",
+                    "one_off_date",
+                )
+            },
+            "bookings": [
+                {
+                    field: getattr(booking, field, None)
+                    for field in (
+                        "id",
+                        "updated_at",
+                        "booking_status",
+                        "booking_date",
+                        "start_time",
+                        "end_time",
+                        "advance_status",
+                        "refund_due",
+                        "staff_member_id",
+                    )
+                }
+                for booking, _ in affected
+            ],
+        }
+    )
 
 
 @router.get("")
 async def list_exceptions(
-    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock, response: Response,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    response: Response,
 ):
     response.headers["Cache-Control"] = "no-store"
-    rows = await db.scalars(select(ScheduleException).where(
-        ScheduleException.merchant_id == merchant.id, ScheduleException.is_active.is_(True),
-        ScheduleException.booking_date >= require_aware_utc(clock()).astimezone(
-            ZoneInfo(merchant.timezone)).date(),
-    ).order_by(ScheduleException.booking_date, ScheduleException.id).limit(200))
+    rows = await db.scalars(
+        select(ScheduleException)
+        .where(
+            ScheduleException.merchant_id == merchant.id,
+            ScheduleException.is_active.is_(True),
+            ScheduleException.booking_date
+            >= require_aware_utc(clock()).astimezone(ZoneInfo(merchant.timezone)).date(),
+        )
+        .order_by(ScheduleException.booking_date, ScheduleException.id)
+        .limit(200)
+    )
     return [output(item) for item in rows]
 
 
 @router.post("/preview")
 async def preview_exception(
-    operation: ExceptionOperation, merchant: CurrentMerchant, db: DatabaseSession,
-    clock: CurrentClock, response: Response,
+    operation: ExceptionOperation,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    response: Response,
 ):
     response.headers["Cache-Control"] = "no-store"
     now = require_aware_utc(clock())
     plan, old, batch = await plan_operation(db, merchant, operation, now)
     affected = await affected_bookings(db, merchant, plan, old, operation, now)
-    return {"operation": operation.model_dump(mode="json"),
-            "change": ExceptionDraft.model_validate(vars(plan)).model_dump(mode="json"),
-            "preview_hash": preview_fingerprint(operation, plan, old, batch, affected),
-            "affected": [{"id": str(booking.id), "reference": booking.booking_reference,
-                          "service": service.title, "date": str(booking.booking_date),
-                          "time": str(booking.start_time), "advance_status": booking.advance_status}
-                         for booking, service in affected]}
+    return {
+        "keep_bookings": keep_session(plan, operation, batch, affected),
+        "operation": operation.model_dump(mode="json"),
+        "change": ExceptionDraft.model_validate(vars(plan)).model_dump(mode="json"),
+        "preview_hash": preview_fingerprint(operation, plan, old, batch, affected),
+        "affected": [
+            {
+                "id": str(booking.id),
+                "reference": booking.booking_reference,
+                "service": (getattr(booking, "service_title", None) or service.title),
+                "date": str(booking.booking_date),
+                "time": str(booking.start_time),
+                "advance_status": booking.advance_status,
+            }
+            for booking, service in affected
+        ],
+    }
 
 
 @router.post("/confirm")
 async def confirm_exception(
-    payload: ExceptionConfirmation, merchant: CurrentMerchant, db: DatabaseSession,
-    clock: CurrentClock, background_tasks: BackgroundTasks,
+    payload: ExceptionConfirmation,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    background_tasks: BackgroundTasks,
 ):
     operation = payload.operation
     await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
     request_hash = digest(operation.model_dump(mode="json"))
-    prior = await db.scalar(select(ScheduleException).where(
-        ScheduleException.merchant_id == merchant.id, or_(
-            ScheduleException.request_id == operation.request_id,
-            ScheduleException.last_request_id == operation.request_id,
-        ),
-    ))
+    prior = await db.scalar(
+        select(ScheduleException).where(
+            ScheduleException.merchant_id == merchant.id,
+            or_(
+                ScheduleException.request_id == operation.request_id,
+                ScheduleException.last_request_id == operation.request_id,
+            ),
+        )
+    )
     if prior is not None:
-        expected = (prior.request_hash if prior.request_id == operation.request_id
-                    else prior.last_request_hash)
+        expected = (
+            prior.request_hash
+            if prior.request_id == operation.request_id
+            else prior.last_request_hash
+        )
         if expected != request_hash:
             raise AppError("REQUEST_CONFLICT", "This action identifier has already been used", 409)
         return {"exception": output(prior), "idempotent": True}
@@ -269,7 +418,9 @@ async def confirm_exception(
     affected = await affected_bookings(db, merchant, plan, old, operation, now, lock=True)
     if preview_fingerprint(operation, plan, old, batch, affected) != payload.preview_hash:
         raise AppError(
-            "STALE_PREVIEW", "Affected bookings or the schedule changed. Preview again.", 409,
+            "STALE_PREVIEW",
+            "Affected bookings or the schedule changed. Preview again.",
+            409,
         )
     if old is not None:
         old.is_active = False
@@ -283,12 +434,16 @@ async def confirm_exception(
         result = old
     else:
         if plan.kind == "EXTRA_SESSION":
-            if (old is not None and old.kind == "EXTRA_SESSION"
-                    and old.batch_schedule_id == plan.batch_schedule_id):
+            if (
+                old is not None
+                and old.kind == "EXTRA_SESSION"
+                and old.batch_schedule_id == plan.batch_schedule_id
+            ):
                 extra = await scoped(db, BatchSchedule, old.batch_schedule_id, merchant.id)
             else:
-                extra = BatchSchedule(id=batch.id, merchant_id=merchant.id,
-                                      service_id=plan.service_id)
+                extra = BatchSchedule(
+                    id=batch.id, merchant_id=merchant.id, service_id=plan.service_id
+                )
                 db.add(extra)
             extra.one_off_date = plan.booking_date
             extra.day_of_week = (plan.booking_date.weekday() + 1) % 7
@@ -296,14 +451,33 @@ async def confirm_exception(
             extra.max_capacity, extra.staff_member_id = plan.max_capacity, plan.new_staff_member_id
             extra.is_active = True
             await persist(db)
-        result = ScheduleException(merchant_id=merchant.id, **vars(plan),
-                                   request_id=operation.request_id, request_hash=request_hash,
-                                   is_active=True)
+        result = ScheduleException(
+            merchant_id=merchant.id,
+            **vars(plan),
+            request_id=operation.request_id,
+            request_hash=request_hash,
+            is_active=True,
+        )
         db.add(result)
+    kept = keep_session(plan, operation, batch, affected)
     for booking, _ in affected:
-        cancel_booking(booking)
+        if kept:
+            booking.staff_member_id = (
+                plan.new_staff_member_id
+                if operation.action != "remove" and plan.replace_teacher
+                else batch.staff_member_id
+            )
+        else:
+            cancel_booking(booking)
     await persist(db)
     await persist(db, commit=True)
+    if kept:
+        return {
+            "exception": output(result),
+            "kept": len(affected),
+            "cancelled": 0,
+            "idempotent": False,
+        }
     for booking, service in affected:
         await notify_owner_action(db, merchant, booking, service, background_tasks)
     return {"exception": output(result), "cancelled": len(affected), "idempotent": False}

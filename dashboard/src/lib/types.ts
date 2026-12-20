@@ -18,6 +18,7 @@ export type Merchant = {
   is_active: boolean
   billing: BillingSummary | null
   change_cutoff_hours: number | null
+  retain_advance?: boolean
   upi_id: string | null
   upi_payee_name: string | null
 }
@@ -82,7 +83,10 @@ export type AgendaBooking = {
   booking_date: string
   start_time: string
   end_time: string
-  booking_status: 'CONFIRMED'
+  booking_status: 'CONFIRMED' | 'PAYMENT_UNDER_REVIEW'
+  staff_name?: string
+  advance_status?: string
+  has_answers?: boolean
   service_title: string
   customer_name: string
   customer_phone: string
@@ -107,6 +111,11 @@ export type OwnerBooking = {
   booking_date: string
   start_time: string
   end_time: string
+  staff_name?: string
+  intake_responses?: Record<string, unknown>
+  can_retain?: boolean
+  can_message?: boolean
+  refund_resolution?: string
   booking_status: string
   payment_status: string
   total_amount: string

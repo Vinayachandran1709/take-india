@@ -142,6 +142,8 @@ async def test_manage_get_exposes_only_booking_details_and_policy_flags():
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["referrer-policy"] == "no-referrer"
     assert response.json() == {
+        "refund_resolution": None,
+        "total_amount": "0",
         "booking_reference": booking.booking_reference,
         "service_id": str(service.id),
         "merchant_id": str(merchant.id),

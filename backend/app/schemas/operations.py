@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.models.enums import BookingStatus, PaymentStatus
 from app.schemas.manage import ManageRescheduleRequest
@@ -17,6 +17,11 @@ class OwnerBooking(BaseModel):
     booking_reference: str
     service_id: UUID
     service_title: str
+    staff_name: str | None = None
+    intake_responses: dict[str, object] = Field(default_factory=dict)
+    can_retain: bool = False
+    can_message: bool = False
+    refund_resolution: str | None = None
     staff_member_id: UUID | None = None
     customer_name: str
     customer_phone: str
@@ -72,5 +77,6 @@ class ReceiptRequest(BaseModel):
 
 
 class RefundResolutionRequest(BaseModel):
-    outcome: Literal["refunded", "not_received"]
+    outcome: Literal["refunded", "not_received", "retained"]
+    note: str | None = Field(default=None, max_length=300)
     owner_attested: Literal[True]

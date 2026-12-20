@@ -8,6 +8,7 @@ from app.api.dependencies import CurrentMerchant, DatabaseSession
 from app.core.exceptions import AppError
 from app.models import Merchant, Service, ServiceStaff, StaffMember
 from app.schemas.api import ServiceCreate, ServiceOut, ServiceUpdate, ServiceValues
+from app.services.upi import ensure_advance_ready
 
 router = APIRouter(prefix="/services", tags=["services"])
 
@@ -15,15 +16,20 @@ router = APIRouter(prefix="/services", tags=["services"])
 def apply_merchant_policy(merchant, values):
     cutoff = getattr(merchant, "change_cutoff_hours", None)
     if cutoff is not None:
-        values.update(allow_cancellations=True, cancel_cutoff_hours=cutoff,
-                      reschedule_cutoff_hours=cutoff)
+        values.update(
+            allow_cancellations=True, cancel_cutoff_hours=cutoff, reschedule_cutoff_hours=cutoff
+        )
 
 
 async def lock_merchant_policy(merchant, db):
     # Serialize service writes with an owner-wide policy change; refresh a
     # merchant loaded before another transaction committed its new cutoff.
-    return await db.scalar(select(Merchant).where(Merchant.id == merchant.id)
-                           .with_for_update().execution_options(populate_existing=True))
+    return await db.scalar(
+        select(Merchant)
+        .where(Merchant.id == merchant.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
 
 
 async def scoped_service(
@@ -71,9 +77,7 @@ async def validate_staff_ids(
         raise AppError("VALIDATION_ERROR", "Every assigned staff member must be active", 400)
 
 
-async def sync_staff(
-    service: Service, staff_ids: list[uuid.UUID], db: DatabaseSession
-) -> None:
+async def sync_staff(service: Service, staff_ids: list[uuid.UUID], db: DatabaseSession) -> None:
     await validate_staff_ids(staff_ids, service.merchant_id, db)
     await db.execute(delete(ServiceStaff).where(ServiceStaff.service_id == service.id))
     db.add_all(
@@ -89,9 +93,7 @@ async def sync_staff(
 
 
 @router.get("", response_model=list[ServiceOut])
-async def list_services(
-    merchant: CurrentMerchant, db: DatabaseSession
-) -> list[ServiceOut]:
+async def list_services(merchant: CurrentMerchant, db: DatabaseSession) -> list[ServiceOut]:
     services = list(
         await db.scalars(
             select(Service)
@@ -107,6 +109,7 @@ async def create_service(
     payload: ServiceCreate, merchant: CurrentMerchant, db: DatabaseSession
 ) -> ServiceOut:
     merchant = await lock_merchant_policy(merchant, db)
+    ensure_advance_ready(merchant, payload.advance_token_amount, payload.is_active)
     values = payload.model_dump(exclude={"staff_member_ids"})
     apply_merchant_policy(merchant, values)
     service = Service(merchant_id=merchant.id, **values)
@@ -157,6 +160,9 @@ async def update_service(
         **changes,
     }
     validated = ServiceValues.model_validate(merged)
+    ensure_advance_ready(merchant, validated.advance_token_amount, validated.is_active)
+    if service.booking_mode != validated.booking_mode:
+        raise AppError("INVALID_MODE", "Create another service to change booking type.", 400)
     for field, value in validated.model_dump(exclude={"staff_member_ids"}).items():
         setattr(service, field, value)
     await sync_staff(service, validated.staff_member_ids, db)
@@ -182,4 +188,3 @@ async def commit_or_conflict(db: DatabaseSession, message: str) -> None:
     except IntegrityError as exc:
         await db.rollback()
         raise AppError("RESOURCE_CONFLICT", message, 409) from exc
-

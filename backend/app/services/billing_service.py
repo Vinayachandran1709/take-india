@@ -21,6 +21,19 @@ RAZORPAY_API = "https://api.razorpay.com/v1"
 
 def billing_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
     now = require_aware_utc(now)
+    if merchant.trial_ends_at is None:
+        return {
+            "effective_status": "setup",
+            "trial_ends_at": None,
+            "days_left": 0,
+            "current_period_end": None,
+            "grace_ends_at": None,
+            "cancel_at_period_end": False,
+            "has_subscription": False,
+            "locked": merchant.onboarding_status == "complete",
+            "authorization_confirmed": False,
+            "processing": False,
+        }
     trial_end = require_aware_utc(merchant.trial_ends_at)
     period_end = (
         require_aware_utc(merchant.current_period_end) if merchant.current_period_end else None
@@ -28,7 +41,8 @@ def billing_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
     status = merchant.subscription_status
     delinquent_at = (
         require_aware_utc(merchant.billing_delinquent_at)
-        if merchant.billing_delinquent_at else None
+        if merchant.billing_delinquent_at
+        else None
     )
     if status == "trialing" and now >= trial_end:
         status = "expired"
@@ -37,7 +51,8 @@ def billing_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
         delinquent_at = delinquent_at or period_end
     grace_end = (
         delinquent_at + timedelta(days=get_settings().billing_grace_days)
-        if status == "past_due" and delinquent_at else None
+        if status == "past_due" and delinquent_at
+        else None
     )
     if status == "trialing":
         locked = False
@@ -53,7 +68,8 @@ def billing_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
         "effective_status": status,
         "trial_ends_at": trial_end,
         "days_left": max(0, math.ceil((trial_end - now).total_seconds() / 86400))
-        if status == "trialing" else 0,
+        if status == "trialing"
+        else 0,
         "current_period_end": period_end,
         "grace_ends_at": grace_end,
         "cancel_at_period_end": merchant.cancel_at_period_end,
@@ -62,13 +78,20 @@ def billing_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
         "authorization_confirmed": merchant.checkout_confirmed_at is not None
         or merchant.subscription_authenticated_at is not None,
         "processing": merchant.checkout_confirmed_at is not None
-        and merchant.subscription_authenticated_at is None and now >= trial_end,
+        and merchant.subscription_authenticated_at is None
+        and now >= trial_end,
     }
 
 
 def require_billing_config(settings: Settings) -> None:
-    if not all((settings.razorpay_key_id, settings.razorpay_key_secret,
-                settings.razorpay_webhook_secret, settings.razorpay_plan_id)):
+    if not all(
+        (
+            settings.razorpay_key_id,
+            settings.razorpay_key_secret,
+            settings.razorpay_webhook_secret,
+            settings.razorpay_plan_id,
+        )
+    ):
         raise AppError("BILLING_UNAVAILABLE", "Billing is not configured", 503)
     expected = "rzp_live_" if settings.environment.lower() == "production" else "rzp_test_"
     if not settings.razorpay_key_id.startswith(expected):

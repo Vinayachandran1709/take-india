@@ -1,3 +1,4 @@
+import { PrivateLink } from '../components/PrivateLink'
 import { useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
@@ -6,11 +7,12 @@ import { ManualBooking } from '../components/ManualBooking'
 import type { OwnerBooking, OwnerBookingPage } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
-const statuses = ['CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED', 'PENDING_PAYMENT', 'EXPIRED']
+const statuses = ['CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED', 'PENDING_PAYMENT', 'PAYMENT_UNDER_REVIEW', 'EXPIRED']
 
 export function BookingsPage() {
-  const [period, setPeriod] = useState('today')
-  const [status, setStatus] = useState('')
+  const review = new URLSearchParams(window.location.search).has('review')
+  const [period, setPeriod] = useState(review ? 'all' : 'today')
+  const [status, setStatus] = useState(review ? 'PAYMENT_UNDER_REVIEW' : '')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [needsVerification, setNeedsVerification] = useState(false)
@@ -46,13 +48,13 @@ export function BookingsPage() {
     finally { setBusy('') }
   }
 
-  async function paymentAction(booking: OwnerBooking, action: 'received' | 'not-received' | 'refunded' | 'not_received') {
-    const messages = { received: 'I verified that this advance was received.', 'not-received': 'I did not receive this money. Cancel the booking without a refund obligation.', refunded: 'I have completed the refund directly with the customer, offline.', not_received: 'I checked this claim and did not receive the money. Clear the refund review.' }
+  async function paymentAction(booking: OwnerBooking, action: 'received' | 'not-received' | 'refunded' | 'not_received' | 'retained' | 'balance') {
+    const messages = { balance:'I received the remaining balance offline.', retained:'Retain the advance under the policy this customer accepted?', received: 'I verified that this advance was received.', 'not-received': 'I did not receive this money. Cancel the booking without a refund obligation.', refunded: 'I have completed the refund directly with the customer, offline.', not_received: 'I checked this claim and did not receive the money. Clear the refund review.' }
     if (!window.confirm(`${booking.booking_reference}: ${messages[action]}`)) return
     setBusy(booking.id); setError('')
     try {
-      if (action === 'received' || action === 'not-received') await api.post(`/merchants/me/bookings/${booking.id}/payment/${action}`, action === 'received' ? { received: true } : {})
-      else await api.post(`/merchants/me/bookings/${booking.id}/refund-resolution`, { outcome: action, owner_attested: true })
+      if (action === 'balance' || action === 'received' || action === 'not-received') await api.post(`/merchants/me/bookings/${booking.id}/payment/${action}`, action !== 'not-received' ? { received: true } : {})
+      else await api.post(`/merchants/me/bookings/${booking.id}/refund-resolution`, { outcome: action, owner_attested: true, note: action === 'retained' ? window.prompt('Optional note (300 characters)')?.slice(0,300) : undefined })
       reload()
     } catch (error) { setError(errorMessage(error)) }
     finally { setBusy('') }
@@ -74,7 +76,7 @@ export function BookingsPage() {
         <option value="past">Past</option><option value="all">All dates</option>
       </select></label>
       <label>Status<select value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0) }}>
-        <option value="">All statuses</option>{statuses.map((value) => <option key={value}>{value}</option>)}
+        <option value="">All statuses</option>{statuses.map((value) => <option key={value}>{value.replaceAll('_', ' ').toLowerCase()}</option>)}
       </select></label>
       <label>Customer, phone, service or reference<input value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} /></label>
       <button type="submit" className="primary">Search bookings</button>
@@ -94,9 +96,16 @@ export function BookingsPage() {
         <p className="mt-3">{booking.customer_name} · <a className="underline" href={`tel:${booking.customer_phone}`}>{booking.customer_phone}</a></p>
         <p className="mt-1 text-sm text-[#68756e]">{booking.booking_reference} · Service ₹{booking.total_amount} · Recorded received ₹{booking.amount_paid}</p>
         <p className="mt-2 text-sm">Advance: {booking.advance_status.replaceAll('_', ' ')}{booking.advance_status === 'CLAIMED' ? ' (receipt unverified)' : ''} · Requested ₹{booking.amount_to_pay}</p>
+        {booking.staff_name && <p>Staff · {booking.staff_name}</p>}
+        {booking.advance_status === 'CLAIMED' && <strong className="mt-2 block rounded bg-amber-100 p-3 text-amber-950">Unverified UPI · Check your bank before confirming</strong>}
+        {!!Object.keys(booking.intake_responses ?? {}).length && <details className="mt-2"><summary>Intake answers</summary>{Object.entries(booking.intake_responses ?? {}).map(([key,value]) => <p className="break-words" key={key}>{key} · {String(value)}</p>)}</details>}
+        {['CONFIRMED','PENDING_PAYMENT','PAYMENT_UNDER_REVIEW'].includes(booking.booking_status) && <PrivateLink id={booking.id} phone={booking.customer_phone} consent={booking.can_message} pending={booking.booking_status === 'PENDING_PAYMENT'} />}
+        {booking.can_retain && <button className="secondary mt-3" disabled={!!busy} onClick={() => void paymentAction(booking, 'retained')}>No refund due (retained per policy)</button>}
+        {booking.refund_resolution === 'retained' && <p>Advance retained per policy</p>}
+        {booking.advance_status === 'RECEIVED' && ['CONFIRMED','COMPLETED'].includes(booking.booking_status) && Number(booking.total_amount) > Number(booking.amount_paid) && <button className="secondary mt-3" disabled={!!busy} onClick={() => void paymentAction(booking, 'balance')}>Balance ₹{(Number(booking.total_amount) - Number(booking.amount_paid)).toFixed(2)} received offline</button>}
         {booking.payment_txn_ref && <p className="mt-1 break-words text-sm">Customer-supplied reference (unverified): {booking.payment_txn_ref}</p>}
-        {((['CLAIMED', 'PAY_AT_VENUE'].includes(booking.advance_status) && booking.booking_status === 'CONFIRMED') || (booking.advance_status === 'AWAITING' && ['PENDING_PAYMENT', 'EXPIRED', 'CANCELLED'].includes(booking.booking_status)) || (booking.advance_status === 'CLAIMED' && booking.refund_due)) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'received')}>Mark ₹{booking.advance_status === 'PAY_AT_VENUE' ? booking.total_amount : booking.amount_to_pay} received offline{['EXPIRED', 'CANCELLED'].includes(booking.booking_status) ? ' · keep closed, refund due' : ''}</button>}
-        {['AWAITING', 'CLAIMED'].includes(booking.advance_status) && ['CONFIRMED', 'PENDING_PAYMENT', 'EXPIRED'].includes(booking.booking_status) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'not-received')}>Not received · cancel</button>}
+        {((['CLAIMED', 'PAY_AT_VENUE'].includes(booking.advance_status) && ['CONFIRMED','PAYMENT_UNDER_REVIEW'].includes(booking.booking_status)) || (booking.advance_status === 'AWAITING' && ['PENDING_PAYMENT', 'PAYMENT_UNDER_REVIEW', 'EXPIRED', 'CANCELLED'].includes(booking.booking_status)) || (booking.advance_status === 'CLAIMED' && booking.refund_due)) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'received')}>Mark ₹{booking.advance_status === 'PAY_AT_VENUE' ? booking.total_amount : booking.amount_to_pay} received offline{['EXPIRED', 'CANCELLED'].includes(booking.booking_status) ? ' · keep closed, refund due' : ''}</button>}
+        {['AWAITING', 'CLAIMED'].includes(booking.advance_status) && ['CONFIRMED', 'PENDING_PAYMENT', 'PAYMENT_UNDER_REVIEW', 'EXPIRED'].includes(booking.booking_status) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'not-received')}>Not received - cancel</button>}
         {booking.payment_review_required && <p className="mt-2 text-sm font-semibold">Payment needs owner verification.</p>}
         {booking.refund_due && <p className="mt-2 text-sm font-semibold">{booking.advance_status === 'CLAIMED' ? 'Refund review: advance claimed, receipt unverified.' : 'Refund due: resolve directly with the customer offline.'}</p>}
         {booking.refund_due && <div className="mt-3 flex flex-wrap gap-2"><button className="secondary" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'refunded')}>Mark refunded offline</button>{booking.advance_status === 'CLAIMED' && <button className="secondary" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'not_received')}>Verified not received</button>}</div>}

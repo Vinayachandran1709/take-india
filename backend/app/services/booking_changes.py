@@ -33,11 +33,18 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
 
     if service.booking_mode == BookingMode.BATCH:
         exceptions = await exceptions_for(db, merchant.id, payload.new_booking_date)
-        options = [session for item in await class_schedules(
-            db, merchant.id, service.id, payload.new_booking_date,
-        ) if (session := resolve_session(item, payload.new_booking_date, exceptions)) is not None
-            and session.start_time == payload.new_start_time and (
-                payload.new_batch_schedule_id is None or item.id == payload.new_batch_schedule_id)]
+        options = [
+            session
+            for item in await class_schedules(
+                db,
+                merchant.id,
+                service.id,
+                payload.new_booking_date,
+            )
+            if (session := resolve_session(item, payload.new_booking_date, exceptions)) is not None
+            and session.start_time == payload.new_start_time
+            and (payload.new_batch_schedule_id is None or item.id == payload.new_batch_schedule_id)
+        ]
         if len(options) != 1:
             raise HTTPException(status_code=400, detail="Choose an available class session")
         chosen = options[0]
@@ -54,12 +61,21 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
         if schedule is None:
             raise HTTPException(status_code=400, detail="Choose an available class time")
         if chosen.staff_member_id is not None:
-            teacher = await db.scalar(select(StaffMember).where(
-                StaffMember.id == chosen.staff_member_id, StaffMember.merchant_id == merchant.id,
-                StaffMember.is_active.is_(True),
-            ).with_for_update())
+            teacher = await db.scalar(
+                select(StaffMember)
+                .where(
+                    StaffMember.id == chosen.staff_member_id,
+                    StaffMember.merchant_id == merchant.id,
+                    StaffMember.is_active.is_(True),
+                )
+                .with_for_update()
+            )
             if teacher is None or not await teacher_is_free(
-                db, merchant.id, payload.new_booking_date, chosen, now_utc,
+                db,
+                merchant.id,
+                payload.new_booking_date,
+                chosen,
+                now_utc,
                 exclude_booking_id=booking.id,
             ):
                 raise HTTPException(status_code=409, detail="The teacher is unavailable")
@@ -78,9 +94,10 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
         booking.end_time = chosen.end_time
         booking.staff_member_id = chosen.staff_member_id
     else:
+        minutes = getattr(booking, "duration_minutes", None) or service.duration_minutes
         duration = (
-            timedelta(minutes=service.duration_minutes)
-            if service.booking_mode == BookingMode.APPOINTMENT and service.duration_minutes
+            timedelta(minutes=minutes)
+            if service.booking_mode == BookingMode.APPOINTMENT and minutes
             else datetime.combine(booking.booking_date, booking.end_time)
             - datetime.combine(booking.booking_date, booking.start_time)
         )
@@ -93,13 +110,13 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
         if payload.new_start_time < hours.open_time or new_end.time() > hours.close_time:
             raise HTTPException(status_code=409, detail="Choose a time within business hours")
         if service.booking_mode == BookingMode.APPOINTMENT:
-            if service.duration_minutes is None or service.duration_minutes <= 0:
+            if minutes is None or minutes <= 0:
                 raise HTTPException(
                     status_code=409, detail="This service has no valid appointment duration"
                 )
             opening = local_datetime(payload.new_booking_date, hours.open_time, merchant.timezone)
             elapsed = int((new_start - opening).total_seconds() // 60)
-            if elapsed < 0 or elapsed % service.duration_minutes != 0:
+            if elapsed < 0 or elapsed % minutes != 0:
                 raise HTTPException(status_code=409, detail="Choose an available appointment time")
             booking.staff_member_id = await appointment_resource(
                 db,

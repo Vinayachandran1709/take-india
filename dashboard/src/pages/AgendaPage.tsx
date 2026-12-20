@@ -9,6 +9,7 @@ function dayLabel(value: string): string {
 }
 
 export function AgendaPage() {
+  const { data: reviews, reload: reloadReviews } = useDashboardQuery<{total:number}>('/merchants/me/bookings', { period:'all', booking_status:'PAYMENT_UNDER_REVIEW', limit:1 })
   const { data: agenda, refreshing, error, reload: refresh } = useDashboardQuery<AgendaResponse>('/merchants/me/agenda')
 
   return (
@@ -17,13 +18,14 @@ export function AgendaPage() {
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#176848]">Bookings</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight">Daily agenda</h1>
-          <p className="mt-2 text-[#68756e]">Confirmed bookings for today and tomorrow.</p>
+          <p className="mt-2 text-[#68756e]">Bookings and payment reviews for today and tomorrow.</p>
         </div>
-        <button type="button" onClick={refresh} disabled={refreshing} className="secondary">
+        <button type="button" onClick={() => { refresh(); reloadReviews() }} disabled={refreshing} className="secondary">
           <RefreshCw size={17} /> Refresh
         </button>
       </div>
 
+      {!!reviews?.total && <a className="mt-5 block rounded-xl bg-amber-100 p-4 font-bold text-amber-950" href="/dashboard/bookings?review=1">Unverified UPI · {reviews.total} awaiting verification across all dates. Review now</a>}
       {!agenda && !error && <div role="status" aria-label="Loading bookings" className="panel mt-8 h-48 animate-pulse" />}
       {error && <p role="alert" className="mt-8 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
 
@@ -42,6 +44,9 @@ export function AgendaPage() {
                   <li key={booking.booking_reference} className="grid gap-2 py-4 sm:grid-cols-[8rem_1fr]">
                     <time className="font-bold text-[#176848]">{booking.start_time.slice(0, 5)}–{booking.end_time.slice(0, 5)}</time>
                     <div>
+                      {booking.staff_name && <p>Staff · {booking.staff_name}</p>}
+                      {booking.advance_status === 'CLAIMED' && <a className="block bg-amber-100 p-2 font-bold" href="/dashboard/bookings?review=1">Unverified UPI · Review in Bookings</a>}
+                      {booking.has_answers && <a className="underline" href="/dashboard/bookings">View intake answers in Bookings</a>}
                       <p className="font-semibold">{booking.service_title}</p>
                       <p className="mt-1 text-sm">{booking.customer_name} · {booking.customer_phone}</p>
                       <p className="mt-1 text-xs text-[#68756e]">{booking.booking_reference}</p>

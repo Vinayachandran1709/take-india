@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
@@ -24,8 +24,6 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.clock import utc_now
-from app.core.config import get_settings
 from app.models.base import Base, TimestampMixin
 from app.models.enums import (
     BookingMode,
@@ -45,17 +43,27 @@ class Merchant(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("slug", name="uq_merchants_slug"),
         UniqueConstraint("email", name="uq_merchants_email"),
-        ForeignKeyConstraint(["onboarding_first_service_id", "id"],
-            ["services.id", "services.merchant_id"], name="fk_merchant_onboarding_service_tenant",
-            use_alter=True, ondelete="RESTRICT"),
-        CheckConstraint("onboarding_status IN ('profile','service','policy','complete')",
-                        name="merchant_onboarding_status"),
+        ForeignKeyConstraint(
+            ["onboarding_first_service_id", "id"],
+            ["services.id", "services.merchant_id"],
+            name="fk_merchant_onboarding_service_tenant",
+            use_alter=True,
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "onboarding_status IN ('profile','service','policy','complete')",
+            name="merchant_onboarding_status",
+        ),
         CheckConstraint("auth_version >= 0", name="merchant_auth_version"),
-        CheckConstraint("business_vertical IS NULL OR business_vertical IN ('SALON',"
+        CheckConstraint(
+            "business_vertical IS NULL OR business_vertical IN ('SALON',"
             "'BRIDAL_STUDIO','NAIL_STUDIO','YOGA_DANCE','BEAUTY_CLINIC','HEALTH_WELLNESS')",
-            name="merchant_business_vertical"),
-        CheckConstraint("change_cutoff_hours IS NULL OR change_cutoff_hours >= 0",
-                        name="merchant_change_cutoff_nonnegative"),
+            name="merchant_business_vertical",
+        ),
+        CheckConstraint(
+            "change_cutoff_hours IS NULL OR change_cutoff_hours >= 0",
+            name="merchant_change_cutoff_nonnegative",
+        ),
         CheckConstraint(
             "subscription_status IN ('trialing', 'active', 'past_due', 'expired', 'cancelled')",
             name="merchant_subscription_status",
@@ -66,10 +74,12 @@ class Merchant(TimestampMixin, Base):
     business_name: Mapped[str] = mapped_column(String(160), nullable=False)
     business_vertical: Mapped[str | None] = mapped_column(String(24))
     city: Mapped[str | None] = mapped_column(String(120))
-    auth_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0,
-                                            server_default=text("0"))
-    onboarding_status: Mapped[str] = mapped_column(String(16), nullable=False, default="profile",
-                                                 server_default=text("'profile'"))
+    auth_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    onboarding_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="profile", server_default=text("'profile'")
+    )
     onboarding_first_service_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     onboarding_service_hash: Mapped[str | None] = mapped_column(String(64))
     slug: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -93,10 +103,10 @@ class Merchant(TimestampMixin, Base):
     upi_id: Mapped[str | None] = mapped_column(String(255))
     upi_payee_name: Mapped[str | None] = mapped_column(String(120))
 
-    trial_ends_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        nullable=False,
-        default=lambda: utc_now() + timedelta(days=get_settings().billing_trial_days),
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retain_advance: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
     )
     subscription_status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="trialing", server_default=text("'trialing'")
@@ -110,8 +120,9 @@ class Merchant(TimestampMixin, Base):
     subscription_authenticated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     billing_delinquent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    services: Mapped[list["Service"]] = relationship(back_populates="merchant",
-                                                     foreign_keys="Service.merchant_id")
+    services: Mapped[list["Service"]] = relationship(
+        back_populates="merchant", foreign_keys="Service.merchant_id"
+    )
     staff_members: Mapped[list["StaffMember"]] = relationship(back_populates="merchant")
 
 
@@ -139,8 +150,9 @@ class Service(TimestampMixin, Base):
         CheckConstraint("price >= 0", name="price_nonnegative"),
         CheckConstraint("advance_token_amount >= 0", name="advance_nonnegative"),
         CheckConstraint("advance_token_amount <= price", name="advance_not_above_price"),
-        CheckConstraint("NOT is_free_demo OR (price = 0 AND advance_token_amount = 0)",
-                        name="service_demo_free"),
+        CheckConstraint(
+            "NOT is_free_demo OR (price = 0 AND advance_token_amount = 0)", name="service_demo_free"
+        ),
         CheckConstraint(
             "reschedule_cutoff_hours IS NULL OR reschedule_cutoff_hours >= 0",
             name="reschedule_cutoff_nonnegative",
@@ -174,8 +186,9 @@ class Service(TimestampMixin, Base):
         enum_type(BookingMode, "booking_mode"), nullable=False
     )
     price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
-    is_free_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False,
-                                             server_default=text("false"))
+    is_free_demo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     advance_token_amount: Mapped[Decimal] = mapped_column(
         Numeric(12, 2), nullable=False, default=Decimal("0.00")
     )
@@ -193,8 +206,7 @@ class Service(TimestampMixin, Base):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
-    merchant: Mapped[Merchant] = relationship(back_populates="services",
-                                             foreign_keys=[merchant_id])
+    merchant: Mapped[Merchant] = relationship(back_populates="services", foreign_keys=[merchant_id])
     custom_fields: Mapped[list["ServiceCustomField"]] = relationship(
         back_populates="service", cascade="all, delete-orphan"
     )
@@ -276,19 +288,34 @@ class BatchSchedule(Base):
     __tablename__ = "batch_schedules"
     __table_args__ = (
         UniqueConstraint("id", "merchant_id", name="uq_batch_schedule_id_merchant"),
-        ForeignKeyConstraint(["staff_member_id", "merchant_id"],
-                             ["staff_members.id", "staff_members.merchant_id"],
-                             name="fk_batch_staff_tenant", ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["staff_member_id", "merchant_id"],
+            ["staff_members.id", "staff_members.merchant_id"],
+            name="fk_batch_staff_tenant",
+            ondelete="RESTRICT",
+        ),
         ForeignKeyConstraint(
             ["service_id", "merchant_id"],
             ["services.id", "services.merchant_id"],
             ondelete="RESTRICT",
             name="fk_batch_schedules_service_tenant",
         ),
-        Index("uq_batch_schedule_identity", "service_id", "day_of_week", "start_time",
-              unique=True, postgresql_where=text("one_off_date IS NULL")),
-        Index("uq_batch_one_off_identity", "service_id", "one_off_date", "start_time",
-              unique=True, postgresql_where=text("one_off_date IS NOT NULL AND is_active")),
+        Index(
+            "uq_batch_schedule_identity",
+            "service_id",
+            "day_of_week",
+            "start_time",
+            unique=True,
+            postgresql_where=text("one_off_date IS NULL"),
+        ),
+        Index(
+            "uq_batch_one_off_identity",
+            "service_id",
+            "one_off_date",
+            "start_time",
+            unique=True,
+            postgresql_where=text("one_off_date IS NOT NULL AND is_active"),
+        ),
         CheckConstraint("day_of_week BETWEEN 0 AND 6", name="valid_weekday"),
         CheckConstraint("start_time < end_time", name="valid_interval"),
         CheckConstraint("max_capacity > 0", name="positive_capacity"),
@@ -364,8 +391,9 @@ class Booking(TimestampMixin, Base):
         ),
         CheckConstraint("start_time < end_time", name="valid_interval"),
         CheckConstraint("total_amount >= 0", name="total_nonnegative"),
-        CheckConstraint("NOT is_demo OR (total_amount = 0 AND amount_to_pay = 0)",
-                        name="booking_demo_free"),
+        CheckConstraint(
+            "NOT is_demo OR (total_amount = 0 AND amount_to_pay = 0)", name="booking_demo_free"
+        ),
         CheckConstraint("amount_to_pay >= 0", name="payable_nonnegative"),
         CheckConstraint("amount_to_pay <= total_amount", name="payable_not_above_total"),
         CheckConstraint(
@@ -376,15 +404,21 @@ class Booking(TimestampMixin, Base):
         Index("ix_bookings_merchant_customer_created", "merchant_id", "customer_id", "created_at"),
         Index("ix_bookings_service_date", "service_id", "booking_date"),
         Index("ix_bookings_staff_date", "staff_member_id", "booking_date"),
-        Index("uq_booking_demo_customer", "merchant_id", "customer_id", unique=True,
-              postgresql_where=text("is_demo AND booking_status <> 'CANCELLED'")),
+        Index(
+            "uq_booking_demo_customer",
+            "merchant_id",
+            "customer_id",
+            unique=True,
+            postgresql_where=text("is_demo AND booking_status <> 'CANCELLED'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     booking_reference: Mapped[str] = mapped_column(String(32), nullable=False)
     captcha_token_hash: Mapped[str | None] = mapped_column(String(64))
-    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False,
-                                        server_default=text("false"))
+    is_demo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     merchant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("merchants.id", ondelete="RESTRICT"), nullable=False
     )
@@ -395,6 +429,17 @@ class Booking(TimestampMixin, Base):
     booking_date: Mapped[date] = mapped_column(Date, nullable=False)
     start_time: Mapped[time] = mapped_column(Time, nullable=False)
     end_time: Mapped[time] = mapped_column(Time, nullable=False)
+    service_title: Mapped[str | None] = mapped_column(String(160))
+    service_category: Mapped[str | None] = mapped_column(String(160))
+    duration_minutes: Mapped[int | None] = mapped_column(Integer)
+    cancelled_by_customer: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    retention_disclosed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    refund_note: Mapped[str | None] = mapped_column(String(300))
+    balance_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     custom_field_responses: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict
     )
@@ -443,8 +488,10 @@ class BookingManagementLink(Base):
     __tablename__ = "booking_management_links"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["booking_id", "merchant_id"], ["bookings.id", "bookings.merchant_id"],
-            name="fk_management_link_booking_tenant", ondelete="CASCADE",
+            ["booking_id", "merchant_id"],
+            ["bookings.id", "bookings.merchant_id"],
+            name="fk_management_link_booking_tenant",
+            ondelete="CASCADE",
         ),
     )
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)

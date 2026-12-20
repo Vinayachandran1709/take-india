@@ -21,7 +21,7 @@ function shortTime(value: string): string {
   return value.slice(0, 5);
 }
 
-export function BookingForm({ slug, service, businessName, minDate, initialDate, initialSession }: { slug: string; service: Service; businessName: string; minDate: string; initialDate: string; initialSession: string }) {
+export function BookingForm({ retainAdvance, slug, service, businessName, minDate, initialDate, initialSession }: { retainAdvance?: boolean; slug: string; service: Service; businessName: string; minDate: string; initialDate: string; initialSession: string }) {
   const [bookingDate, setBookingDate] = useState(initialDate);
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [availabilityState, setAvailabilityState] = useState<"loading" | "ready" | "error">(
@@ -36,6 +36,7 @@ export function BookingForm({ slug, service, businessName, minDate, initialDate,
   const [remember, setRemember] = useState(false);
   const [verification, setVerification] = useState("");
   const [verificationAttempt, setVerificationAttempt] = useState(0);
+  const [agreed,setAgreed] = useState(false);
   const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [responses, setResponses] = useState<Record<string, string | boolean>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -99,6 +100,7 @@ export function BookingForm({ slug, service, businessName, minDate, initialDate,
         turnstile_token: verification,
         customer_name: name,
         customer_phone: phone,
+        retention_acknowledged: agreed,
         whatsapp_consent: whatsappConsent,
         booking_date: bookingDate,
         custom_field_responses: responses,
@@ -140,7 +142,7 @@ export function BookingForm({ slug, service, businessName, minDate, initialDate,
       <section className="rounded-3xl border border-[#b8dbc8] bg-[#f3fbf6] p-6 shadow-sm sm:p-8">
         <CheckCircle2 className="text-[var(--brand)]" size={38} aria-hidden="true" />
         <p className="mt-5 text-sm font-semibold uppercase tracking-[0.16em] text-[var(--brand)]">
-          {result.booking_status === "PENDING_PAYMENT" ? "Complete your advance payment" : "Booking confirmed!"}
+          {result.booking_status === "PENDING_PAYMENT" ? "Complete your advance payment" : result.booking_status === "PAYMENT_UNDER_REVIEW" ? "Payment under review" : "Booking confirmed!"}
         </p>
         <h2 className="mt-2 text-3xl font-bold tracking-tight">{result.booking_reference}</h2>
         <dl className="mt-6 grid grid-cols-2 gap-4 text-sm">
@@ -148,12 +150,12 @@ export function BookingForm({ slug, service, businessName, minDate, initialDate,
           <div><dt className="text-[var(--muted)]">Time</dt><dd className="mt-1 font-semibold">{shortTime(result.start_time)}–{shortTime(result.end_time)}</dd></div>
         </dl>
         <p className="mt-6 rounded-2xl bg-white p-4 text-sm leading-6 text-[var(--muted)]">
-          {result.booking_status === "PENDING_PAYMENT" ? "Your space is temporarily held; the booking is not confirmed yet." : result.advance_status === "CLAIMED" ? "Booking confirmed. Your payment claim still needs owner verification." : "Booking confirmed."} {whatsappConsent && result.booking_status === "CONFIRMED"
+          {result.booking_status === "PENDING_PAYMENT" ? "Your space is temporarily held; the booking is not confirmed yet." : result.advance_status === "CLAIMED" ? "Your slot is held until the business verifies your advance. Please wait for confirmation." : "Booking confirmed."} {whatsappConsent && result.booking_status === "CONFIRMED"
             ? "If WhatsApp updates are available, we will send this booking's details there."
             : "Use the link below to view or manage your booking."}
         </p>
         {result.payment && result.hold_expires_at && <PaymentPanel payment={result.payment} expiresAt={result.hold_expires_at} serverNow={result.server_now} token={result.management_token}
-          onClaimed={() => setResult({ ...result, booking_status: "CONFIRMED", advance_status: "CLAIMED", payment: null, hold_expires_at: null })} />}
+          onClaimed={() => setResult({ ...result, booking_status: "PAYMENT_UNDER_REVIEW", advance_status: "CLAIMED", payment: null, hold_expires_at: null })} />}
         {result.management_token && <Link className="mt-5 inline-block rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white"
           href={`/manage/${encodeURIComponent(result.management_token)}`}>
           View or manage this booking
@@ -214,8 +216,9 @@ export function BookingForm({ slug, service, businessName, minDate, initialDate,
           <span>By booking, you agree {businessName} and typein may contact you on WhatsApp about this booking.</span>
         </label>
         <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>
+        {retainAdvance && Number(service.advance_token_amount) > 0 && <label className="mt-4 block"><input type="checkbox" required checked={agreed} onChange={event => setAgreed(event.target.checked)} /> I agree that if I cancel, the business keeps my advance. This applies only when I cancel.</label>}
         {service.custom_fields.length > 0 && <div className="mt-5 grid gap-4">{service.custom_fields.map((field) => {
-          if (field.field_type === "FILE_UPLOAD") return <p key={field.id} className="rounded-xl bg-[#f4f5f4] p-3 text-sm text-[var(--muted)]">{field.field_label}: file upload will be available in a later phase.</p>;
+          if (field.field_type === "FILE_UPLOAD") return null;
           if (field.field_type === "BOOLEAN") return <label key={field.id} className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={Boolean(responses[field.field_label])} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.checked })} className="size-5 accent-[var(--brand)]" />{field.field_label}{field.is_required && " *"}</label>;
           if (field.field_type === "DROPDOWN") return <label key={field.id} className="text-sm font-semibold">{field.field_label}{field.is_required && " *"}<select required={field.is_required} value={String(responses[field.field_label] ?? "")} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.value })} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] bg-white px-3"><option value="">Choose one</option>{field.options?.map((option) => <option key={option}>{option}</option>)}</select></label>;
           return <label key={field.id} className="text-sm font-semibold">{field.field_label}{field.is_required && " *"}<input required={field.is_required} value={String(responses[field.field_label] ?? "")} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.value })} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>;

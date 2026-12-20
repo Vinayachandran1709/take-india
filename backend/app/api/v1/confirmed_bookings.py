@@ -57,15 +57,17 @@ async def create_owner_booking(
     )
     if service_id is None:
         raise AppError("NOT_FOUND", "Service not found", 404)
-    booking = await confirm_booking_without_payment(
-        db, payload, clock=clock, owner_override=True
-    )
+    booking = await confirm_booking_without_payment(db, payload, clock=clock, owner_override=True)
     token, booking.management_token_hash = new_management_token()
     await db.commit()
     await enqueue_confirmation(db, booking, token, background_tasks, owner_alert=False)
     return BookingInitiateResponse.model_validate(booking).model_copy(
-        update={"management_token": token, "payment": payment_instructions(booking),
-                "server_now": clock()}
+        update={
+            "management_token": None,
+            "owner_booking_id": getattr(booking, "id", None),
+            "payment": payment_instructions(booking),
+            "server_now": clock(),
+        }
     )
 
 
@@ -127,26 +129,33 @@ async def create_confirmed_booking(
             # hash across all tenants, then persist it in the booking transaction.
             lock_key = int(verification[:16], 16) & ((1 << 63) - 1)
             await db.execute(select(func.pg_advisory_xact_lock(lock_key)))
-            redeemed = await db.scalar(select(Booking.id).where(
-                Booking.captcha_token_hash == verification))
+            redeemed = await db.scalar(
+                select(Booking.id).where(Booking.captcha_token_hash == verification)
+            )
             if redeemed:
                 raise AppError(
-                    "VERIFICATION_REQUIRED", "Refresh the booking verification and try again", 400,
+                    "VERIFICATION_REQUIRED",
+                    "Refresh the booking verification and try again",
+                    400,
                 )
         await require_booking_access(db, payload.service_id, clock())
         booking = await confirm_booking_without_payment(db, payload, clock=clock)
         booking.captcha_token_hash = verification
         token, booking.management_token_hash = new_management_token()
     booking_response = BookingInitiateResponse.model_validate(booking).model_copy(
-        update={"management_token": token, "payment": payment_instructions(booking),
-                "server_now": clock()}
+        update={
+            "management_token": token,
+            "payment": payment_instructions(booking),
+            "server_now": clock(),
+        }
     )
     await enqueue_confirmation(db, booking, token, background_tasks)
     return booking_response
 
 
 async def enqueue_confirmation(db, booking, token, background_tasks, *, owner_alert=True):
-    if booking.booking_status != "CONFIRMED":
+    reviewing = booking.booking_status == "PAYMENT_UNDER_REVIEW"
+    if not reviewing and booking.booking_status != "CONFIRMED":
         return
     try:
         details = await get_notification_details(
@@ -160,12 +169,13 @@ async def enqueue_confirmation(db, booking, token, background_tasks, *, owner_al
         service_title, business_name, phone_number, customer_name, owner_phone, owner_email = (
             details
         )
+        service_title = getattr(booking, "service_title", None) or service_title
         datetime_str = datetime.combine(booking.booking_date, booking.start_time).strftime(
             "%d %b %Y, %I:%M %p"
         )
         settings = get_settings()
         manage_url = f"{settings.public_storefront_url.rstrip('/')}/manage/{token}"
-        if booking.whatsapp_consent_at is not None and token is not None:
+        if not reviewing and booking.whatsapp_consent_at is not None and token is not None:
             background_tasks.add_task(
                 dispatch_booking_message,
                 booking.merchant_id,
@@ -176,8 +186,9 @@ async def enqueue_confirmation(db, booking, token, background_tasks, *, owner_al
             )
         if owner_alert:
             payment_label = (
-                "Advance claimed (receipt unverified)"
-                if getattr(booking, "advance_status", "") == "CLAIMED" else "Pay at venue"
+                "Verify UPI receipt (unverified claim)"
+                if getattr(booking, "advance_status", "") == "CLAIMED"
+                else "Pay at venue"
             )
             background_tasks.add_task(
                 dispatch_booking_message,
@@ -185,7 +196,13 @@ async def enqueue_confirmation(db, booking, token, background_tasks, *, owner_al
                 booking.id,
                 owner_phone,
                 settings.whatsapp_owner_new_booking_template,
-                (customer_name, service_title, datetime_str, payment_label, "https://app.typein.co/"),
+                (
+                    customer_name,
+                    service_title,
+                    datetime_str,
+                    payment_label,
+                    "https://app.typein.co/",
+                ),
                 owner_email=owner_email,
             )
     else:

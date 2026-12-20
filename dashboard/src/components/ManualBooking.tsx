@@ -1,3 +1,4 @@
+import { PrivateLink } from '../components/PrivateLink'
 import { useEffect, useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
@@ -20,6 +21,7 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
   const [slots, setSlots] = useState<{ key: string; items: Slot[] }>({ key: '', items: [] })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<{id:string; phone:string; consent:boolean}>()
   const [message, setMessage] = useState('')
   const key = JSON.stringify([serviceId, date])
   const service = options?.services.find((item) => item.id === serviceId)
@@ -51,10 +53,11 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
       if (service.booking_mode === 'CUSTOM_ORDER') payload.end_time = values.get('end')
       else if (values.get('staff')) payload.staff_member_id = values.get('staff')
     }
-    setBusy(true); setError(''); setMessage('')
+    setBusy(true); setError(''); setMessage(''); setPending(undefined)
     try {
-      const { data } = await api.post<{ booking_reference: string; booking_status: string }>('/bookings/manual', payload)
-      setMessage(`${data.booking_reference}: ${data.booking_status === 'CONFIRMED' ? 'confirmed' : 'advance pending — mark received only after checking the actual payment'}.`)
+      const { data } = await api.post<{ owner_booking_id: string; booking_reference: string; booking_status: string }>('/bookings/manual', payload)
+      if (data.booking_status === 'PENDING_PAYMENT') setPending({id:data.owner_booking_id,phone:String(values.get('phone')),consent:values.has('consent')})
+      setMessage(`${data.booking_reference}: ${data.booking_status === 'CONFIRMED' ? 'confirmed' : 'Pending payment (30 minutes) — mark received only after checking the actual payment'}.`)
       setService(''); setDate(''); setSelected(''); setCustom({}); form.reset(); onDone()
     } catch (error) { setError(errorMessage(error)) }
     finally { setBusy(false) }
@@ -72,6 +75,6 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
       {ready && fields.map((field) => field.field_type === 'FILE_UPLOAD' ? <p key={field.id}>{field.field_label}: uploads deferred.</p> : field.field_type === 'BOOLEAN' ? <label className="flex items-center gap-2" key={field.id}><input type="checkbox" checked={Boolean(custom[field.field_label])} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.checked })} />{field.field_label}</label> : <label key={field.id}>{field.field_label}{field.is_required ? ' *' : ''}{field.field_type === 'DROPDOWN' ? <select required={field.is_required} value={String(custom[field.field_label] ?? '')} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.value })}><option value="">Choose</option>{field.options?.map((option) => <option key={option}>{option}</option>)}</select> : <input required={field.is_required} value={String(custom[field.field_label] ?? '')} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.value })} />}</label>)}
       <label className="sm:col-span-2 flex items-start gap-2"><input type="checkbox" name="consent" />The customer agreed to WhatsApp updates about this booking. Send their confirmation if available.</label>
       <button className="primary" disabled={busy || !ready || !chosen}>{busy ? 'Saving…' : 'Add booking'}</button>
-    </form>{error && <p role="alert" className="mt-3 text-red-700">{error}</p>}{message && <p role="status" className="mt-3">{message}</p>}
+    </form>{pending && <PrivateLink {...pending} pending />}{error && <p role="alert" className="mt-3 text-red-700">{error}</p>}{message && <p role="status" className="mt-3">{message}</p>}
   </section>
 }

@@ -219,7 +219,7 @@ async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
     result = await confirmed_bookings.create_owner_booking(
         payload, merchant, Database(), lambda: datetime.now(UTC), Response(), BackgroundTasks()
     )
-    assert result.management_token is not None
+    assert result.management_token is None
     assert "services.merchant_id" in seen[0]
     assert merchant.id.hex in seen[0]
     assert seen[-1] == "commit"
@@ -308,7 +308,7 @@ def test_v1_migration_is_additive_and_reversible_without_database_access():
 
     config = Config()
     config.set_main_option("script_location", str(MIGRATION.parents[1]))
-    assert ScriptDirectory.from_config(config).get_heads() == ["9e72b1a430c6"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["10ac00000001"]
 
     def render(operation):
         output = StringIO()

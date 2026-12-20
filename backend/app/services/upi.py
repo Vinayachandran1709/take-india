@@ -20,30 +20,61 @@ def validate_upi_id(value: str | None) -> str | None:
     return value
 
 
+def ensure_advance_ready(merchant, amount, active=True):
+    from app.core.exceptions import AppError
+
+    if active and amount > 0:
+        try:
+            valid = validate_upi_id(getattr(merchant, "upi_id", None))
+        except ValueError:
+            valid = None
+        if not valid or len((getattr(merchant, "upi_payee_name", None) or "").strip()) < 2:
+            raise AppError("UPI_REQUIRED", "Save a valid UPI ID and payee name first.", 400)
+
+
 def upi_uri(vpa: str, payee: str, amount: Decimal, reference: str) -> str:
     validate_upi_id(vpa)
     if not payee.strip() or amount <= 0:
         raise ValueError("Payment instructions are incomplete")
-    return "upi://pay?" + urlencode({
-        "pa": vpa, "pn": payee, "am": f"{amount:.2f}", "cu": "INR", "tn": reference,
-    })
+    return "upi://pay?" + urlencode(
+        {
+            "pa": vpa,
+            "pn": payee,
+            "am": f"{amount:.2f}",
+            "cu": "INR",
+            "tn": reference,
+        }
+    )
 
 
 def effective_booking_status(booking, now):
-    if (booking.booking_status == BookingStatus.PENDING_PAYMENT
-            and booking.hold_expires_at is not None
-            and booking.hold_expires_at <= require_aware_utc(now)):
+    if (
+        booking.booking_status == BookingStatus.PENDING_PAYMENT
+        and booking.hold_expires_at is not None
+        and booking.hold_expires_at <= require_aware_utc(now)
+    ):
         return BookingStatus.EXPIRED
     return booking.booking_status
 
 
 def payment_instructions(booking):
-    if (getattr(booking, "advance_status", None) != "AWAITING"
-            or not getattr(booking, "payment_upi_id", None)
-            or not getattr(booking, "payment_payee_name", None)):
+    if (
+        getattr(booking, "advance_status", None) != "AWAITING"
+        or not getattr(booking, "payment_upi_id", None)
+        or not getattr(booking, "payment_payee_name", None)
+    ):
         return None
-    uri = upi_uri(booking.payment_upi_id, booking.payment_payee_name,
-                  booking.amount_to_pay, booking.booking_reference)
-    return {"upi_id": booking.payment_upi_id, "payee_name": booking.payment_payee_name,
-            "amount": f"{booking.amount_to_pay:.2f}", "reference": booking.booking_reference,
-            "upi_uri": uri, "qr_image": qr_data_uri(uri)}
+    uri = upi_uri(
+        booking.payment_upi_id,
+        booking.payment_payee_name,
+        booking.amount_to_pay,
+        booking.booking_reference,
+    )
+    return {
+        "upi_id": booking.payment_upi_id,
+        "payee_name": booking.payment_payee_name,
+        "amount": f"{booking.amount_to_pay:.2f}",
+        "reference": booking.booking_reference,
+        "upi_uri": uri,
+        "qr_image": qr_data_uri(uri),
+    }

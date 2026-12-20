@@ -12,6 +12,7 @@ export function UpiSettings({ merchant, onSaved }: { merchant: Merchant; onSaved
     setBusy(true); setMessage('')
     try {
       const { data } = await api.patch<Merchant>('/merchant/me', {
+        retain_advance: values.has('retain'),
         upi_id: String(values.get('upi_id') ?? '').trim() || null,
         upi_payee_name: String(values.get('upi_payee_name') ?? '').trim() || null,
       })
@@ -24,6 +25,7 @@ export function UpiSettings({ merchant, onSaved }: { merchant: Merchant; onSaved
     <form onSubmit={save} className="mt-4 grid gap-4 sm:grid-cols-2">
       <label>UPI ID<input name="upi_id" maxLength={255} defaultValue={merchant.upi_id ?? ''} /></label>
       <label>Payee name<input name="upi_payee_name" minLength={2} maxLength={120} defaultValue={merchant.upi_payee_name ?? ''} /></label>
+      <label className="sm:col-span-2"><input type="checkbox" name="retain" defaultChecked={merchant.retain_advance} /> Retain the advance if the customer cancels. New online customers must agree before booking. Business cancellations still require refund review.</label>
       <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save UPI details'}</button>
     </form>{message && <p role="status" className="mt-3 text-sm">{message}</p>}
   </section>

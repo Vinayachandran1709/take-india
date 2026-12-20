@@ -31,6 +31,7 @@ export type Service = {
 
 export type Storefront = {
   merchant: {
+    retain_advance?: boolean;
     business_name: string;
     slug: string;
     business_type: string;
@@ -74,7 +75,7 @@ export type Availability = {
 export type BookingResult = {
   management_token: string;
   booking_reference: string;
-  booking_status: "CONFIRMED" | "PENDING_PAYMENT";
+  booking_status: "CONFIRMED" | "PENDING_PAYMENT" | "PAYMENT_UNDER_REVIEW";
   advance_status: string;
   payment: PaymentInstructions | null;
   hold_expires_at: string | null;
@@ -95,7 +96,7 @@ export type ManagedBooking = {
   booking_date: string;
   start_time: string;
   end_time: string;
-  booking_status: "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW" | "EXPIRED" | "PENDING_PAYMENT";
+  booking_status: "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW" | "EXPIRED" | "PENDING_PAYMENT" | "PAYMENT_UNDER_REVIEW";
   service_title: string;
   business_name: string;
   timezone: string;
@@ -104,6 +105,8 @@ export type ManagedBooking = {
   change_cutoff_hours?: number | null;
   policy_transition?: boolean;
   refund_due?: boolean;
+  total_amount?: string;
+  refund_resolution?: string;
   advance_status?: string;
   amount_to_pay: string;
   amount_paid: string;

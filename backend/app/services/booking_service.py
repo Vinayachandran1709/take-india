@@ -42,6 +42,7 @@ CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 ReferenceFactory = Callable[[date], str]
 PUBLIC_BOOKINGS_PER_PHONE_24H = 3
 _COUNTED_BOOKING_STATUSES = (
+    BookingStatus.PAYMENT_UNDER_REVIEW,
     BookingStatus.CONFIRMED,
     BookingStatus.CANCELLED,
     BookingStatus.COMPLETED,
@@ -195,8 +196,9 @@ async def appointment_resource(
         )
         if staff is None:
             raise AppError("NOT_FOUND", "Staff member not found", 404)
-        if (blocked(exceptions, start_time, end_time, staff_id=staff.id)
-                or teacher_reserved(classes, staff.id, start_time, end_time)):
+        if blocked(exceptions, start_time, end_time, staff_id=staff.id) or teacher_reserved(
+            classes, staff.id, start_time, end_time
+        ):
             raise AppError("SLOT_UNAVAILABLE", "That staff member is unavailable", 409)
         if await has_overlap(
             db,
@@ -254,8 +256,9 @@ async def appointment_resource(
         )
         if staff is None:
             continue
-        if (blocked(exceptions, start_time, end_time, staff_id=staff.id)
-                or teacher_reserved(classes, staff.id, start_time, end_time)):
+        if blocked(exceptions, start_time, end_time, staff_id=staff.id) or teacher_reserved(
+            classes, staff.id, start_time, end_time
+        ):
             continue
         if not await has_overlap(
             db,
@@ -352,20 +355,30 @@ async def batch_values(
     )
     if schedule is None:
         raise AppError("NOT_FOUND", "Batch schedule not found", 404)
-    session = resolve_session(schedule, payload.booking_date,
-                              await exceptions_for(db, merchant.id, payload.booking_date))
+    session = resolve_session(
+        schedule, payload.booking_date, await exceptions_for(db, merchant.id, payload.booking_date)
+    )
     if session is None:
         raise AppError("BATCH_UNAVAILABLE", "This class is unavailable on that date", 409)
     session_start = local_datetime(payload.booking_date, session.start_time, merchant.timezone)
     if session_start < require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone)):
         raise AppError("BATCH_UNAVAILABLE", "This batch is unavailable on the selected date", 409)
     if session.staff_member_id is not None:
-        teacher = await db.scalar(select(StaffMember).where(
-            StaffMember.id == session.staff_member_id, StaffMember.merchant_id == merchant.id,
-            StaffMember.is_active.is_(True),
-        ).with_for_update())
+        teacher = await db.scalar(
+            select(StaffMember)
+            .where(
+                StaffMember.id == session.staff_member_id,
+                StaffMember.merchant_id == merchant.id,
+                StaffMember.is_active.is_(True),
+            )
+            .with_for_update()
+        )
         if teacher is None or not await teacher_is_free(
-            db, merchant.id, payload.booking_date, session, now_utc,
+            db,
+            merchant.id,
+            payload.booking_date,
+            session,
+            now_utc,
         ):
             raise AppError("BATCH_UNAVAILABLE", "The teacher is unavailable at this time", 409)
     count = await db.scalar(
@@ -447,14 +460,24 @@ async def initiate_booking(
     clock: Clock = utc_now,
     reference_factory: ReferenceFactory = generate_booking_reference,
     v1_offline: bool = False,
+    manual: bool = False,
 ) -> Booking:
     now_utc = require_aware_utc(clock())
     merchant, service = await load_public_service(db, payload.service_id)
     await require_open_day(db, merchant.id, payload.booking_date)
     advance = v1_offline and service.advance_token_amount > 0
+    if (
+        advance
+        and not manual
+        and getattr(merchant, "retain_advance", False)
+        and not payload.retention_acknowledged
+    ):
+        raise AppError("POLICY_REQUIRED", "Review the cancellation policy before paying.", 400)
     if advance and (not merchant.upi_id or not merchant.upi_payee_name):
         raise AppError(
-            "UPI_UNAVAILABLE", "Contact the business to arrange this advance booking", 409,
+            "UPI_UNAVAILABLE",
+            "Contact the business to arrange this advance booking",
+            409,
         )
     responses = await validate_responses(db, service, payload.custom_field_responses)
 
@@ -481,13 +504,29 @@ async def initiate_booking(
         else service.price
     )
     hold_expires_at = now_utc + timedelta(
-        minutes=30 if v1_offline else get_settings().booking_hold_minutes
+        minutes=(30 if manual else 15) if v1_offline else get_settings().booking_hold_minutes
     )
     return await insert_booking_with_retry(
         db,
         {
             "merchant_id": merchant.id,
             "is_demo": is_demo,
+            "service_title": service.title,
+            "service_category": service.category,
+            "duration_minutes": service.duration_minutes
+            or int(
+                (
+                    datetime.combine(payload.booking_date, end_time)
+                    - datetime.combine(payload.booking_date, start_time)
+                ).total_seconds()
+                // 60
+            ),
+            "retention_disclosed": bool(
+                advance
+                and not manual
+                and getattr(merchant, "retain_advance", False)
+                and payload.retention_acknowledged
+            ),
             "service_id": service.id,
             "customer_id": customer.id,
             "whatsapp_consent_at": now_utc if payload.whatsapp_consent else None,
@@ -514,13 +553,21 @@ async def initiate_booking(
 
 async def require_demo_eligibility(db, merchant_id, customer_id):
     # The existing upsert locks this normalized phone/customer until commit.
-    existing = await db.scalar(select(Booking.id).where(
-        Booking.merchant_id == merchant_id, Booking.customer_id == customer_id,
-        Booking.is_demo.is_(True), Booking.booking_status != BookingStatus.CANCELLED,
-    ).limit(1))
+    existing = await db.scalar(
+        select(Booking.id)
+        .where(
+            Booking.merchant_id == merchant_id,
+            Booking.customer_id == customer_id,
+            Booking.is_demo.is_(True),
+            Booking.booking_status != BookingStatus.CANCELLED,
+        )
+        .limit(1)
+    )
     if existing is not None:
         raise AppError(
-            "DEMO_ALREADY_BOOKED", "A free demo has already been booked for this number", 409,
+            "DEMO_ALREADY_BOOKED",
+            "A free demo has already been booked for this number",
+            409,
         )
 
 
@@ -534,7 +581,12 @@ async def confirm_booking_without_payment(
 ) -> Booking:
     """Reserve and confirm in one transaction; the caller commits both together."""
     booking = await initiate_booking(
-        db, payload, clock=clock, reference_factory=reference_factory, v1_offline=True,
+        db,
+        payload,
+        clock=clock,
+        reference_factory=reference_factory,
+        v1_offline=True,
+        manual=owner_override,
     )
     if not owner_override:
         # initiate_booking upserts the merchant/phone customer first. Its
@@ -547,8 +599,10 @@ async def confirm_booking_without_payment(
                 Booking.customer_id == booking.customer_id,
                 Booking.created_at > now_utc - timedelta(hours=24),
                 Booking.booking_status.in_(_COUNTED_BOOKING_STATUSES),
-                or_(Booking.advance_status.not_in(("AWAITING", "NOT_RECEIVED")),
-                    Booking.payment_claimed_at.is_not(None)),
+                or_(
+                    Booking.advance_status.not_in(("AWAITING", "NOT_RECEIVED")),
+                    Booking.payment_claimed_at.is_not(None),
+                ),
             )
         )
         if int(recent or 0) >= PUBLIC_BOOKINGS_PER_PHONE_24H:
@@ -558,17 +612,33 @@ async def confirm_booking_without_payment(
                 429,
             )
     if getattr(booking, "advance_status", "PAY_AT_VENUE") == "AWAITING":
-        active_holds = await db.scalar(select(func.count(Booking.id)).where(
-            Booking.merchant_id == booking.merchant_id,
-            Booking.customer_id == booking.customer_id, Booking.id != booking.id,
-            Booking.booking_status == BookingStatus.PENDING_PAYMENT,
-            Booking.advance_status == "AWAITING",
-            Booking.hold_expires_at > require_aware_utc(clock()),
-        ))
+        reviews = await db.scalar(
+            select(func.count(Booking.id)).where(
+                Booking.merchant_id == booking.merchant_id,
+                Booking.customer_id == booking.customer_id,
+                Booking.booking_status == BookingStatus.PAYMENT_UNDER_REVIEW,
+            )
+        )
+        if int(reviews or 0):
+            raise AppError(
+                "CLAIM_LIMIT", "An advance is already under review. Contact the business.", 409
+            )
+        active_holds = await db.scalar(
+            select(func.count(Booking.id)).where(
+                Booking.merchant_id == booking.merchant_id,
+                Booking.customer_id == booking.customer_id,
+                Booking.id != booking.id,
+                Booking.booking_status == BookingStatus.PENDING_PAYMENT,
+                Booking.advance_status == "AWAITING",
+                Booking.hold_expires_at > require_aware_utc(clock()),
+            )
+        )
         if int(active_holds or 0) >= 1:
             raise AppError(
-                "ACTIVE_HOLD_LIMIT", "An unpaid hold already exists for this business", 429,
-                {"retry_after": 1800},
+                "ACTIVE_HOLD_LIMIT",
+                "An unpaid hold already exists for this business",
+                429,
+                {"retry_after": 1800 if owner_override else 900},
             )
         return booking
     booking.booking_status = BookingStatus.CONFIRMED

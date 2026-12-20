@@ -13,6 +13,9 @@ class AgendaBooking(BaseModel):
     start_time: time
     end_time: time
     booking_status: BookingStatus
+    staff_name: str | None = None
+    advance_status: str | None = None
+    has_answers: bool = False
     service_title: str
     customer_name: str
     customer_phone: str

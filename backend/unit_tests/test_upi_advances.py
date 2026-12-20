@@ -24,8 +24,11 @@ from unit_tests.test_unified_changes import OwnerDatabase
 def test_qr_is_a_local_png_and_upi_parameters_round_trip():
     uri = upi_uri("synthetic@upi", "A & B Studio", Decimal("199.50"), "TI-TEST-1")
     assert parse_qs(urlsplit(uri).query) == {
-        "pa": ["synthetic@upi"], "pn": ["A & B Studio"], "am": ["199.50"],
-        "cu": ["INR"], "tn": ["TI-TEST-1"],
+        "pa": ["synthetic@upi"],
+        "pn": ["A & B Studio"],
+        "am": ["199.50"],
+        "cu": ["INR"],
+        "tn": ["TI-TEST-1"],
     }
     png = qr_png(uri)
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
@@ -36,8 +39,10 @@ def test_qr_is_a_local_png_and_upi_parameters_round_trip():
 
 @pytest.mark.parametrize("seconds,expired", [(1, False), (0, True), (-1, True)])
 def test_hold_expiry_boundary(seconds, expired):
-    booking = SimpleNamespace(booking_status=BookingStatus.PENDING_PAYMENT,
-                              hold_expires_at=NOW + timedelta(seconds=seconds))
+    booking = SimpleNamespace(
+        booking_status=BookingStatus.PENDING_PAYMENT,
+        hold_expires_at=NOW + timedelta(seconds=seconds),
+    )
     assert (effective_booking_status(booking, NOW) == BookingStatus.EXPIRED) is expired
 
 
@@ -58,10 +63,12 @@ async def test_claim_is_unverified_committed_once_and_duplicate_sends_nothing(mo
     monkeypatch.setattr(manage, "enqueue_confirmation", enqueue)
     payload = PaymentClaimRequest(transaction_reference="owner-test-ref")
     for _ in range(2):
-        result = await manage.claim_payment(token, payload, db, lambda: NOW,
-                                            Response(), BackgroundTasks())
-        assert result == {"booking_status": "CONFIRMED", "advance_status": "CLAIMED"}
-    assert db.commits == len(notifications) == db.customer.total_bookings_count == 1
+        result = await manage.claim_payment(
+            token, payload, db, lambda: NOW, Response(), BackgroundTasks()
+        )
+        assert result == {"booking_status": "PAYMENT_UNDER_REVIEW", "advance_status": "CLAIMED"}
+    assert db.commits == len(notifications) == 1
+    assert db.customer.total_bookings_count == 0
     assert booking.payment_review_required is True
     assert booking.amount_paid == 0
     assert booking.payment_txn_ref == "owner-test-ref"
@@ -79,8 +86,9 @@ async def test_claim_at_expiry_never_confirms_or_sends(monkeypatch):
 
     monkeypatch.setattr(manage, "enqueue_confirmation", forbidden)
     with pytest.raises(AppError) as error:
-        await manage.claim_payment(token, PaymentClaimRequest(), db, lambda: NOW,
-                                   Response(), BackgroundTasks())
+        await manage.claim_payment(
+            token, PaymentClaimRequest(), db, lambda: NOW, Response(), BackgroundTasks()
+        )
     assert error.value.code == "HOLD_EXPIRED"
     assert booking.booking_status == BookingStatus.EXPIRED
     assert db.commits == 1
@@ -88,7 +96,10 @@ async def test_claim_at_expiry_never_confirms_or_sends(monkeypatch):
 
 async def test_unclaimed_hold_limit_query_excludes_other_states(monkeypatch):
     booking = SimpleNamespace(
-        id=uuid4(), merchant_id=uuid4(), customer_id=uuid4(), advance_status="AWAITING",
+        id=uuid4(),
+        merchant_id=uuid4(),
+        customer_id=uuid4(),
+        advance_status="AWAITING",
         booking_status=BookingStatus.PENDING_PAYMENT,
     )
     queries = []
@@ -96,7 +107,7 @@ async def test_unclaimed_hold_limit_query_excludes_other_states(monkeypatch):
     class Database:
         async def scalar(self, query):
             queries.append(query)
-            return 0 if len(queries) == 1 else 1
+            return 0 if len(queries) <= 2 else 1
 
     async def initiate(*args, **kwargs):
         assert kwargs["v1_offline"] is True
@@ -106,7 +117,8 @@ async def test_unclaimed_hold_limit_query_excludes_other_states(monkeypatch):
     with pytest.raises(AppError) as error:
         await booking_service.confirm_booking_without_payment(Database(), None, clock=lambda: NOW)
     assert error.value.code == "ACTIVE_HOLD_LIMIT"
-    compiled = queries[1].compile()
+    assert BookingStatus.PAYMENT_UNDER_REVIEW in queries[1].compile().params.values()
+    compiled = queries[2].compile()
     values = list(compiled.params.values())
     assert "AWAITING" in values and BookingStatus.PENDING_PAYMENT in values
     assert booking.id in values and booking.merchant_id in values and booking.customer_id in values
@@ -115,11 +127,19 @@ async def test_unclaimed_hold_limit_query_excludes_other_states(monkeypatch):
     assert "payment_claimed_at IS NOT NULL" in str(queries[0])
 
 
-async def test_positive_advance_snapshots_payee_and_holds_exactly_thirty_minutes(monkeypatch):
-    merchant = SimpleNamespace(id=uuid4(), upi_id="synthetic@upi", upi_payee_name="Studio",
-                                timezone="Asia/Kolkata")
-    service = SimpleNamespace(id=uuid4(), advance_token_amount=Decimal("25"),
-                               price=Decimal("100"), booking_mode="APPOINTMENT")
+async def test_positive_advance_snapshots_payee_and_holds_exactly_fifteen_minutes(monkeypatch):
+    merchant = SimpleNamespace(
+        id=uuid4(), upi_id="synthetic@upi", upi_payee_name="Studio", timezone="Asia/Kolkata"
+    )
+    service = SimpleNamespace(
+        id=uuid4(),
+        advance_token_amount=Decimal("25"),
+        price=Decimal("100"),
+        title="Cut",
+        category="Hair",
+        duration_minutes=30,
+        booking_mode="APPOINTMENT",
+    )
     customer = SimpleNamespace(id=uuid4())
     captured = {}
 
@@ -144,17 +164,29 @@ async def test_positive_advance_snapshots_payee_and_holds_exactly_thirty_minutes
             assert "schedule_exceptions" in str(query)
             return []
 
-    for name, function in (("load_public_service", load), ("validate_responses", responses),
-                           ("appointment_values", slot), ("upsert_customer", upsert),
-                           ("insert_booking_with_retry", insert)):
+    for name, function in (
+        ("load_public_service", load),
+        ("validate_responses", responses),
+        ("appointment_values", slot),
+        ("upsert_customer", upsert),
+        ("insert_booking_with_retry", insert),
+    ):
         monkeypatch.setattr(booking_service, name, function)
-    payload = SimpleNamespace(service_id=service.id, customer_name="Synthetic",
-                              customer_phone="+919000000001", whatsapp_consent=False,
-                              custom_field_responses={}, booking_date=NOW.date())
-    await booking_service.initiate_booking(
-        EmptyScheduleDatabase(), payload, clock=lambda: NOW, v1_offline=True,
+    payload = SimpleNamespace(
+        service_id=service.id,
+        customer_name="Synthetic",
+        customer_phone="+919000000001",
+        whatsapp_consent=False,
+        custom_field_responses={},
+        booking_date=NOW.date(),
     )
-    assert captured["hold_expires_at"] == NOW + timedelta(minutes=30)
+    await booking_service.initiate_booking(
+        EmptyScheduleDatabase(),
+        payload,
+        clock=lambda: NOW,
+        v1_offline=True,
+    )
+    assert captured["hold_expires_at"] == NOW + timedelta(minutes=15)
     assert captured["payment_upi_id"] == merchant.upi_id
     assert captured["payment_payee_name"] == merchant.upi_payee_name
     assert captured["amount_to_pay"] == Decimal("25")
@@ -239,11 +271,17 @@ async def test_cash_receipt_records_full_price_without_a_provider():
     assert db.commits == 1
 
 
-@pytest.mark.parametrize("closed_status", [
-    BookingStatus.PENDING_PAYMENT, BookingStatus.EXPIRED, BookingStatus.CANCELLED,
-])
+@pytest.mark.parametrize(
+    "closed_status",
+    [
+        BookingStatus.PENDING_PAYMENT,
+        BookingStatus.EXPIRED,
+        BookingStatus.CANCELLED,
+    ],
+)
 async def test_late_unclaimed_receipt_is_once_keeps_capacity_closed_and_flags_refund(
-    closed_status, monkeypatch,
+    closed_status,
+    monkeypatch,
 ):
     db = OwnerDatabase()
     db.booking.advance_status = "AWAITING"
@@ -261,7 +299,8 @@ async def test_late_unclaimed_receipt_is_once_keeps_capacity_closed_and_flags_re
             response = await client.post(url, json={"received": True})
             assert response.status_code == 200
     assert db.booking.booking_status == (
-        BookingStatus.CANCELLED if closed_status == BookingStatus.CANCELLED
+        BookingStatus.CANCELLED
+        if closed_status == BookingStatus.CANCELLED
         else BookingStatus.EXPIRED
     )
     assert db.booking.advance_status == "RECEIVED"
@@ -273,7 +312,8 @@ async def test_late_unclaimed_receipt_is_once_keeps_capacity_closed_and_flags_re
 
 @pytest.mark.parametrize("expiry_first", [False, True])
 async def test_receipt_expiry_serialized_orders_never_reopen_an_expired_hold(
-    expiry_first, monkeypatch,
+    expiry_first,
+    monkeypatch,
 ):
     # Deterministic two-order simulation; actual PostgreSQL race remains a gated E2E case.
     from unit_tests.test_owner_operations import NOW as OWNER_NOW
@@ -306,10 +346,15 @@ async def test_receipt_expiry_serialized_orders_never_reopen_an_expired_hold(
     assert len(calls) == (0 if expiry_first else 1)
 
 
-@pytest.mark.parametrize("advance,outcome,code", [
-    ("CLAIMED", "not_received", 200), ("CLAIMED", "refunded", 200),
-    ("RECEIVED", "not_received", 409), ("RECEIVED", "refunded", 200),
-])
+@pytest.mark.parametrize(
+    "advance,outcome,code",
+    [
+        ("CLAIMED", "not_received", 200),
+        ("CLAIMED", "refunded", 200),
+        ("RECEIVED", "not_received", 409),
+        ("RECEIVED", "refunded", 200),
+    ],
+)
 async def test_offline_refund_review_requires_attestation(advance, outcome, code):
     db = OwnerDatabase()
     db.booking.booking_status = BookingStatus.CANCELLED
@@ -327,5 +372,6 @@ async def test_awaiting_advance_does_not_enqueue_confirmation(monkeypatch):
         pytest.fail("An unpaid hold is not a confirmed booking")
 
     monkeypatch.setattr(confirmed_bookings, "get_notification_details", forbidden)
-    await confirmed_bookings.enqueue_confirmation(None, SimpleNamespace(
-        booking_status=BookingStatus.PENDING_PAYMENT), None, BackgroundTasks())
+    await confirmed_bookings.enqueue_confirmation(
+        None, SimpleNamespace(booking_status=BookingStatus.PENDING_PAYMENT), None, BackgroundTasks()
+    )

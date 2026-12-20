@@ -34,6 +34,7 @@ def sunday_weekday(value: date) -> int:
 def occupying_booking(now_utc: datetime) -> Any:
     return or_(
         Booking.booking_status == BookingStatus.CONFIRMED,
+        Booking.booking_status == BookingStatus.PAYMENT_UNDER_REVIEW,
         and_(
             Booking.booking_status == BookingStatus.PENDING_PAYMENT,
             Booking.hold_expires_at > require_aware_utc(now_utc),
@@ -157,7 +158,10 @@ async def appointment_availability(
                     {"id": str(member.id), "name": member.name}
                     for member in staff
                     if not blocked(
-                        exceptions, slot_start.time(), slot_end.time(), staff_id=member.id,
+                        exceptions,
+                        slot_start.time(),
+                        slot_end.time(),
+                        staff_id=member.id,
                     )
                     and not teacher_reserved(classes, member.id, slot_start.time(), slot_end.time())
                     and not any(
@@ -171,8 +175,7 @@ async def appointment_availability(
             else:
                 available_staff = []
                 available = not any(
-                    booking.start_time < slot_end.time()
-                    and booking.end_time > slot_start.time()
+                    booking.start_time < slot_end.time() and booking.end_time > slot_start.time()
                     for booking in merchant_resource_bookings
                 )
             slots.append(
@@ -198,9 +201,16 @@ async def batch_availability(
     if booking_date < now_local.date():
         return []
     exceptions = await exceptions_for(db, merchant.id, booking_date)
-    schedules = [session for schedule in await class_schedules(
-        db, merchant.id, service.id, booking_date,
-    ) if (session := resolve_session(schedule, booking_date, exceptions)) is not None]
+    schedules = [
+        session
+        for schedule in await class_schedules(
+            db,
+            merchant.id,
+            service.id,
+            booking_date,
+        )
+        if (session := resolve_session(schedule, booking_date, exceptions)) is not None
+    ]
     if not schedules:
         return []
     counts = dict(
@@ -226,10 +236,13 @@ async def batch_availability(
         teacher_name = None
         teacher_available = await teacher_is_free(db, merchant.id, booking_date, schedule, now_utc)
         if schedule.staff_member_id is not None:
-            teacher = await db.scalar(select(StaffMember).where(
-                StaffMember.id == schedule.staff_member_id, StaffMember.merchant_id == merchant.id,
-                StaffMember.is_active.is_(True),
-            ))
+            teacher = await db.scalar(
+                select(StaffMember).where(
+                    StaffMember.id == schedule.staff_member_id,
+                    StaffMember.merchant_id == merchant.id,
+                    StaffMember.is_active.is_(True),
+                )
+            )
             teacher_available = teacher_available and teacher is not None
             teacher_name = teacher.name if teacher is not None else None
         slots.append(

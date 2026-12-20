@@ -55,7 +55,7 @@ test('advance claim shows unverified receipt and copy fallback remains available
   await page.getByRole('button', { name: 'Copy UPI ID' }).click();
   await expect(page.getByRole('status')).toContainText('Select and copy');
   await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
-  await expect(page.getByText('Your payment claim still needs owner verification.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Your slot is held until the business verifies your advance.', { exact: false })).toBeVisible();
 });
 
 test('homepage, pricing, terms and signup agree on the 14-day trial', async ({ page }) => {
@@ -90,7 +90,7 @@ test('owner manually adds with consent attestation and verifies claimed receipt'
   await page.getByLabel('Customer phone', { exact: true }).fill('9000000003');
   await expect(page.getByRole('checkbox', { name: /The customer agreed to WhatsApp/ })).not.toBeChecked();
   await page.getByRole('button', { name: 'Add booking', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'TI-SYNTHETIC-MANUAL' })).toContainText('advance pending');
+  await expect(page.getByRole('status').filter({ hasText: 'TI-SYNTHETIC-MANUAL' })).toContainText('Pending payment');
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Mark ₹25.00 received offline', exact: true }).click();
   await expect(page.getByText('Advance: RECEIVED · Requested ₹25.00')).toBeVisible();
@@ -108,7 +108,7 @@ test('exception changes require visible preview and explicit cancellation review
   await expect(page.getByRole('heading', { name: '1 affected booking(s) will be cancelled' })).toBeVisible();
   const confirm = page.getByRole('button', { name: 'Confirm reviewed change', exact: true });
   await expect(confirm).toBeDisabled();
-  await page.getByRole('checkbox', { name: 'I reviewed these cancellations and approve this exact schedule change.' }).check();
+  await page.getByRole('checkbox', { name: 'I reviewed the impact on bookings and approve this exact schedule change.' }).check();
   await confirm.click();
   await expect(page.getByRole('status')).toContainText('Saved. 1 booking(s) cancelled');
   const state = await (await request.get('http://127.0.0.1:3999/__counts')).json();
