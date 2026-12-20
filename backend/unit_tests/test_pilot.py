@@ -114,3 +114,29 @@ def test_retain_requires_customer_and_disclosure():
         {"advance_status": "CLAIMED"},
     ]:
         assert not can_retain(Row(**{**vars(record), **override}))
+
+
+@pytest.mark.parametrize("preference,requested", [(False, None), (True, 7), (None, 7)])
+async def test_reschedule_preserves_explicit_and_legacy_staff(monkeypatch, preference, requested):
+    from datetime import time
+    from unittest.mock import AsyncMock
+
+    from app.services import booking_changes as moves
+
+    hours = Row(is_closed=False, open_time=time(10), close_time=time(20))
+    monkeypatch.setattr(moves, "require_open_day", AsyncMock())
+    monkeypatch.setattr(moves, "operating_hour_for", AsyncMock(return_value=hours))
+    choose = AsyncMock(return_value=requested or 8)
+    monkeypatch.setattr(moves, "appointment_resource", choose)
+    booking = Row(id=8, duration_minutes=60, staff_requested=preference, staff_member_id=7)
+    await moves.move_booking(
+        None,
+        booking,
+        Row(is_active=True, duration_minutes=30, booking_mode="APPOINTMENT"),
+        Row(id=1, timezone="Asia/Kolkata"),
+        Row(new_booking_date=NOW.date() + timedelta(days=1), new_start_time=time(11)),
+        NOW,
+    )
+    assert choose.await_args.kwargs["requested_staff_id"] == requested
+    assert booking.staff_member_id == (requested or 8)
+    assert booking.end_time == time(12)

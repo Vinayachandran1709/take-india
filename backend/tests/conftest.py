@@ -59,6 +59,9 @@ async def client(
         async with session_maker() as session:
             yield session
 
+    from app.core import auth_limits
+
+    auth_limits.limiter = auth_limits.AuthRateLimiter()
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[get_clock] = lambda: (lambda: FIXED_NOW)
     async with AsyncClient(

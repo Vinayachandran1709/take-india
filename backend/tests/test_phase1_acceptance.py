@@ -6,7 +6,8 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Booking
+from app.models import Booking, Merchant
+from sqlalchemy import update
 from scripts.seed import seed_data
 from tests.conftest import FIXED_NOW
 
@@ -21,6 +22,9 @@ async def test_seeded_public_availability_and_unpaid_holds(
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", forbidden_http)
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", forbidden_http)
     await seed_data(db)
+    await db.execute(update(Merchant).values(
+        onboarding_status="complete",trial_ends_at=FIXED_NOW + timedelta(days=14)))
+    await db.commit()
     for slug, mode, title in (
         ("glow-salon-spa", "APPOINTMENT", "Signature Hair & Spa"),
         ("beatz-dance-studio", "BATCH", "Evening Dance Batch"),

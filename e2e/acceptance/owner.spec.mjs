@@ -44,7 +44,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     expect(Number(updated.price)).toBe(175);
     if (mode === 'BATCH') {
       await page.getByRole('link', { name: 'Schedules', exact: true }).click();
-      await page.getByRole('combobox', { name: 'Batch service', exact: true }).selectOption(service.id);
+      await page.getByRole('combobox', { name: 'Class service', exact: true }).selectOption(service.id);
       await page.getByRole('combobox', { name: 'Day', exact: true }).selectOption('1');
       await page.getByLabel('Starts', { exact: true }).fill('12:00');
       await page.getByLabel('Ends', { exact: true }).fill('13:00');
@@ -77,11 +77,11 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     if (mode === 'BATCH') {
       await expect(page.getByRole('heading', { name: 'Advance ₹25.00', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
-      await expect(page.getByText('Your payment claim still needs owner verification.', { exact: false })).toBeVisible();
+      await expect(page.getByText('Your slot is held until the business verifies your advance.', { exact: false })).toBeVisible();
     } else await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
     const persisted = await snapshot(owner);
     expect(persisted.bookings.length).toBe(1);
-    expect(persisted.bookings[0].status).toBe('CONFIRMED');
+    expect(persisted.bookings[0].status).toBe(mode==='BATCH'?'PAYMENT_UNDER_REVIEW':'CONFIRMED');
     expect(persisted.bookings[0].advance).toBe(mode === 'BATCH' ? 'CLAIMED' : 'PAY_AT_VENUE');
     const manageLink = page.getByRole('link', { name: 'View or manage this booking', exact: true });
     const manageUrl = new URL(await manageLink.getAttribute('href'), STORE).href;
@@ -100,6 +100,11 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await page.goto(`${DASH}/dashboard/bookings`);
     await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('all');
     const row = page.getByRole('listitem').filter({ has: page.getByText(customerBooking.booking_reference, { exact: false }) });
+    if (mode === 'BATCH') {
+      page.once('dialog', dialog => dialog.accept());
+      await row.getByRole('button', { name: 'Mark ₹25.00 received offline', exact: true }).click();
+      await expect(row.getByText('Advance: received · Requested ₹25.00', { exact: true })).toBeVisible();
+    }
     await row.getByRole('button', { name: 'Reschedule', exact: true }).click();
     const change = page.getByRole('form', { name: 'Reschedule booking', exact: true });
     const newDate = mode === 'BATCH' ? '2030-01-14' : '2030-01-08';
@@ -112,11 +117,6 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await change.getByRole('button', { name: 'Confirm reschedule', exact: true }).click();
     await result(await moved);
     await expect(change).toHaveCount(0);
-    if (mode === 'BATCH') {
-      page.once('dialog', dialog => dialog.accept());
-      await row.getByRole('button', { name: 'Mark ₹25.00 received offline', exact: true }).click();
-      await expect(row.getByText('Advance: RECEIVED · Requested ₹25.00', { exact: true })).toBeVisible();
-    }
     // Original customer bearer link remains valid after the owner issues a new reschedule link.
     await page.goto(manageUrl);
     await expect(page.getByText(newDate, { exact: true })).toBeVisible();
@@ -140,7 +140,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     page.once('dialog', dialog => dialog.accept());
     await manualRow.getByRole('button', { name: 'Mark attended', exact: true }).click();
-    await expect(manualRow.getByText('COMPLETED', { exact: true })).toBeVisible();
+    await expect(manualRow.getByText('completed', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Customers', exact: true }).click();
     await expect(page.getByText(`Last attended: ${DAY}`, { exact: true })).toBeVisible();
     const csv = page.waitForEvent('download');

@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
-import type { Merchant } from '../lib/types'
+import { useDashboardQuery } from '../lib/useDashboardQuery'
+import type { Merchant, Service } from '../lib/types'
 
 export function UpiSettings({ merchant, onSaved }: { merchant: Merchant; onSaved: (merchant: Merchant) => void }) {
+  const services = useDashboardQuery<Service[]>('/services')
+  const requiringUpi = (services.data ?? []).filter(s => s.is_active && Number(s.advance_token_amount) > 0)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -22,6 +25,7 @@ export function UpiSettings({ merchant, onSaved }: { merchant: Merchant; onSaved
   }
   return <section className="panel mt-7"><h2>Direct UPI advances</h2>
     <p className="mt-3 text-sm">Customers pay you directly. A payment claim is unverified until you confirm receipt. Refunds are handled offline.</p>
+    {!!requiringUpi.length && <p className="mt-2 text-sm">Keep a valid UPI ID and payee name for {requiringUpi.map(s => s.title).join(', ')}.</p>}
     <form onSubmit={save} className="mt-4 grid gap-4 sm:grid-cols-2">
       <label>UPI ID<input name="upi_id" maxLength={255} defaultValue={merchant.upi_id ?? ''} /></label>
       <label>Payee name<input name="upi_payee_name" minLength={2} maxLength={120} defaultValue={merchant.upi_payee_name ?? ''} /></label>

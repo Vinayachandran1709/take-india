@@ -59,7 +59,7 @@ export async function ownerSession(request, merchant, email, password, csrf) {
   return owner;
 }
 
-export async function createOwner(request, { vertical = 'SALON', mode = 'APPOINTMENT', capacity = 2, advance = '0', demo = false } = {}) {
+export async function createOwner(request, { vertical = 'SALON', mode = 'APPOINTMENT', capacity = 2, advance = '0', demo = false, solo = false } = {}) {
   restrictRequests(request);
   const id = randomUUID().slice(0, 8);
   const email = `synthetic-${id}@example.com`, password = randomUUID() + randomUUID();
@@ -69,8 +69,19 @@ export async function createOwner(request, { vertical = 'SALON', mode = 'APPOINT
     business_name: `Synthetic ${id}`, owner_name: 'Synthetic Owner', business_vertical: vertical,
     phone_number: '9000000001', city: 'Chennai', slug: `synthetic-${id}`,
   } }));
+  if (solo) {
+    expect(identity.merchant.billing.trial_ends_at).toBeNull();
+    await clock(request,'2030-01-01T00:05:00+00:00');
+    const invalid = await request.post(API+'/onboarding/first-service',{headers,data:{
+      owner_provides_services:true,service:{title:'Synthetic service',category:'Services',booking_mode:'APPOINTMENT',
+        duration_minutes:60,price:'100',advance_token_amount:'25',staff_member_ids:[]},classes:[] }});
+    expect(invalid.status()).toBe(400);
+    expect((await invalid.json()).error.code).toBe('UPI_REQUIRED');
+  }
   const batch = mode === 'BATCH';
   await result(await request.post(`${API}/onboarding/first-service`, { headers, data: {
+    owner_provides_services:solo,
+    ...(Number(advance)>0 ? { upi_id:'synthetic@upi',upi_payee_name:'Synthetic Studio' } : {}),
     service: { title: 'Synthetic service', category: batch ? 'Classes' : 'Services', booking_mode: mode,
       price: demo ? '0' : '100', advance_token_amount: advance, is_free_demo: demo,
       duration_minutes: batch ? null : 60, max_capacity: batch ? capacity : null, staff_member_ids: [] },
@@ -78,6 +89,11 @@ export async function createOwner(request, { vertical = 'SALON', mode = 'APPOINT
     teacher_name: batch ? 'Synthetic Teacher' : null,
   } }));
   const finished = await result(await request.post(`${API}/onboarding/finish`, { headers, data: { change_cutoff_hours: 24 } }));
+  if(solo){
+    expect(Date.parse(finished.merchant.billing.trial_ends_at)).toBe(Date.parse('2030-01-15T00:05:00Z'));
+    expect(finished.hours.length).toBe(7);
+    expect(finished.hours.every(d=>!d.is_closed && d.open_time.startsWith('10:00') && d.close_time.startsWith('20:00'))).toBe(true);
+  }
   const owner = await ownerSession(request, finished.merchant || identity.merchant, email, password, auth.csrf_token);
   if (Number(advance) > 0) await result(await owner.call('PATCH', '/merchant/me', { upi_id: 'synthetic@upi', upi_payee_name: 'Synthetic Studio' }));
   return owner;

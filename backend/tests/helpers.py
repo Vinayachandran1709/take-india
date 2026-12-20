@@ -1,5 +1,6 @@
 import uuid
-from datetime import time
+from datetime import time, timedelta
+from tests.conftest import FIXED_NOW
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,7 +26,8 @@ async def merchant(
         email=email,
         password_hash=hash_password("password123"),
         timezone="Asia/Kolkata",
-        is_active=active,
+        is_active=active, onboarding_status="complete",
+        trial_ends_at=FIXED_NOW + timedelta(days=14),
     )
     db.add(value)
     await db.flush()

@@ -6,7 +6,7 @@ test('early-access transport remains separate from V1 with explicit acknowledgem
 });
 
 const tabs = [['Agenda', 'Daily agenda'], ['Bookings', 'Bookings'], ['Customers', 'Customers'],
-  ['Services', 'Services & staff'], ['Schedules', 'Batch schedules'], ['Settings', 'Business settings'], ['Billing', 'Your subscription']];
+  ['Services', 'Services & staff'], ['Schedules', 'Class schedules'], ['Settings', 'Business settings'], ['Billing', 'Your subscription']];
 const barrier = () => { let release; const done = new Promise(resolve => { release = resolve; }); return { done, release }; };
 const metric = (info, name, value) => info.annotations.push({ type: 'typein-metric', description: JSON.stringify({ name, value: Math.round(value) }) });
 
@@ -96,10 +96,10 @@ test('late GETs cannot undo mutations or expose another merchant after logout an
   await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await oldCaptured.done;
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Cancel booking', exact: true }).click();
-  await expect(page.getByRole('list').getByText('CANCELLED', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list').getByText('cancelled', { exact: true })).toBeVisible();
   oldRead.release();
   await control(a.request, 'idle', {});
-  await expect(page.getByRole('list').getByText('CANCELLED', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list').getByText('cancelled', { exact: true })).toBeVisible();
   await page.unroute(`${API}/merchants/me/bookings?*`);
   const stale = barrier(), staleCaptured = barrier();
   hold = true;

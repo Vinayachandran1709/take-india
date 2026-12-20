@@ -309,7 +309,7 @@ async def test_signature_before_parsing_transient_retry_and_token_isolation(clie
 async def test_settings_rotation_disconnect_and_redaction(client, db, gateway):
     owner, old_config, hold, _ = await setup_hold(db, client)
     order = await create_order(client, hold)
-    auth = {"Authorization": f"Bearer {create_access_token(owner.id)}"}
+    auth = {"Authorization": f"Bearer {create_access_token(owner.id, lambda: FIXED_NOW)}"}
     settings_url = "/api/v1/merchants/me/payment-settings"
     payload = {
         "mode": "LIVE",
@@ -342,7 +342,7 @@ async def test_settings_rotation_disconnect_and_redaction(client, db, gateway):
     assert {decrypt(c.key_secret_encrypted) for c in configs} == {SECRET, SECRET + "_rotated"}
     other = await merchant(db, slug="other", email="other@example.com")
     await db.commit()
-    other_auth = {"Authorization": f"Bearer {create_access_token(other.id)}"}
+    other_auth = {"Authorization": f"Bearer {create_access_token(other.id, lambda: FIXED_NOW)}"}
     assert (await client.get("/api/v1/merchants/me/bookings", headers=other_auth)).json() == []
 
 

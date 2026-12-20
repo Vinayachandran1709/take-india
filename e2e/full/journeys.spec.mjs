@@ -40,6 +40,8 @@ for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal s
     await page.getByRole('button', { name: 'Save business details' }).click();
     await expect(page.getByRole('heading', { name: /Step 3 of 4/ })).toBeVisible();
     await page.reload();
+    await page.getByLabel('First service name').fill('First service');
+    await page.getByLabel('Do you personally provide services?').selectOption(vertical==='SALON'?'yes':'no');
     await page.getByLabel('Price (₹)', { exact: true }).fill('100');
     if (vertical === 'YOGA_DANCE') {
       await page.getByLabel('Seats per class').fill('2');
@@ -117,10 +119,12 @@ test('advance hold claim receipt not-received and late receipt preserve capacity
   expect((await publicBooking(owner, { start_time: '11:00' })).status()).toBe(429);
   await Promise.all([claim(owner, held), claim(owner, held)]);
   await control(owner.request, 'idle', {});
-  expect((await snapshot(owner)).logs.length).toBe(2);
+  expect((await snapshot(owner)).logs.length).toBe(1);
   let state = await snapshot(owner);
   expect(state.bookings[0].advance === 'CLAIMED' && state.bookings[0].paid === '0.00').toBe(true);
-  expect(state.logs.length).toBe(2);
+  expect(state.bookings[0].status).toBe('PAYMENT_UNDER_REVIEW');
+  expect(state.logs.map(l=>l.template)).toEqual(['owner_new_booking_v1']);
+  expect((await publicBooking(owner,{start_time:'11:00'})).status()).toBe(409);
   const id = state.bookings[0].id;
   await result(await owner.call('POST', `/merchants/me/bookings/${id}/payment/received`, { received: true }));
   await result(await owner.call('POST', `/merchants/me/bookings/${id}/payment/received`, { received: true }));
@@ -184,10 +188,10 @@ test('all five exceptions stale-preview rejection overlapping resources and idem
   await result(await refreshed.confirm());
   await control(owner.request, 'idle', {});
   const notifications = (await snapshot(owner)).logs;
-  expect(notifications.length).toBe(6);
+  expect(notifications.length).toBe(4);
   for (const booking of (await snapshot(owner)).bookings) {
     expect(notifications.filter(row => row.booking_id === booking.id).map(row => row.template).sort()).toEqual([
-      'booking_cancelled_by_business_v1', 'booking_confirmation_v1', 'owner_new_booking_v1',
+      'booking_cancelled_by_business_v1', 'owner_new_booking_v1',
     ]);
   }
   const count = (await snapshot(owner)).logs.length;
@@ -426,7 +430,7 @@ test('creation burst reminder ledger and public SEO/deep links meet their actual
   const limited = await owner.request.post(`${API}/bookings/initiate`, { data: {} });
   expect(limited.status()).toBe(429); expect(Number(limited.headers()['retry-after']) > 0).toBe(true);
   expect((await owner.request.get(`${API}/storefront/${owner.merchant.slug}`)).status()).toBe(200);
-  for (const now of ['2030-01-28T00:00:00+00:00', '2030-01-30T00:00:00+00:00', '2030-01-31T00:00:00+00:00']) {
+  for (const now of ['2030-01-12T00:00:00+00:00', '2030-01-14T00:00:00+00:00', '2030-01-15T00:00:00+00:00']) {
     await clock(owner.request, now);
     const first = await control(owner.request, 'reminders', {}), repeated = await control(owner.request, 'reminders', {});
     expect(first.sent > 0 && repeated.sent === 0).toBe(true);
@@ -477,4 +481,113 @@ test('legacy conflicting policy keeps old link behavior until the explicit owner
   const after = await result(await owner.request.get(url));
   expect(!after.policy_transition && after.can_cancel && after.can_reschedule).toBe(true);
   expect((await result(await owner.call('GET', '/services'))).every(service => service.cancel_cutoff_hours === 12 && service.reschedule_cutoff_hours === 12)).toBe(true);
+});
+
+test('pilot shared sender rejects stale and echo events and coalesces concurrent inbound messages',async ({page})=>{
+  expect(await control(page.request,'inbound-probe',{})).toEqual({before:0,after:1,codes:Array(6).fill(200)});
+});
+
+test('pilot UPI review expiry rejection recovery and disclosed retention', async ({page})=>{
+  const owner=await createOwner(page.request,{advance:'25'});
+  const api=(id,op,data={})=>owner.call('POST',`/merchants/me/bookings/${id}/${op}`,data);
+  const all=async()=>result(await owner.call('GET','/merchants/me/bookings?period=all'));
+  await result(await owner.call('PATCH','/merchant/me',{retain_advance:true}));
+  expect((await publicBooking(owner)).status()).toBe(400);
+  const hold=await book(owner,{retention_acknowledged:true,customer_note:'quiet room'});
+  expect(Date.parse(hold.hold_expires_at)-Date.parse(hold.server_now)).toBe(900000);
+  const id=await bookingId(owner,hold.booking_reference);
+  const recovery=await api(id,'manage-link');
+  expect(recovery.headers()['cache-control']).toBe('no-store');
+  const recoveryPath=new URL((await result(recovery)).url).pathname;
+  const listing=await all();
+  expect(listing.items[0].customer_note).toBe('quiet room');
+  expect(/management_token|token_hash|\/manage\/|public_booking_token/.test(JSON.stringify(listing))).toBe(false);
+  expect((await claim(owner,hold)).booking_status).toBe('PAYMENT_UNDER_REVIEW');
+  await clock(owner.request,'2030-01-01T02:00:00+00:00');
+  await owner.login();
+  expect((await result(await owner.request.get(API+recoveryPath))).booking_status).toBe('PAYMENT_UNDER_REVIEW');
+  expect((await owner.request.get(API+recoveryPath+'/calendar')).status()).toBe(409);
+  await result(await api(id,'payment/received',{received:true}));
+  expect((await result(await owner.request.get(API+recoveryPath))).booking_status).toBe('CONFIRMED');
+  await result(await owner.request.post(`${API}/manage/${hold.management_token}/cancel`));
+  expect((await all()).items[0].can_retain).toBe(true);
+  await result(await api(id,'refund-resolution',{outcome:'retained',note:'agreed',owner_attested:true}));
+  expect((await all()).items[0].refund_due).toBe(false);
+  const manual=await result(await owner.call('POST','/bookings/manual',intent(owner,{turnstile_token:undefined})),201);
+  expect(manual.management_token).toBeNull();
+  expect(Date.parse(manual.hold_expires_at)-Date.parse(manual.server_now)).toBe(1800000);
+  const url=new URL((await result(await api(manual.owner_booking_id,'manage-link'))).url);
+  await result(await owner.request.post(API+url.pathname+'/payment-claim',{data:{}}));
+  await result(await api(manual.owner_booking_id,'payment/not-received'));
+  const again=await book(owner,{retention_acknowledged:true,customer_phone:'9000000004'});
+  const next=await bookingId(owner,again.booking_reference);
+  await result(await api(next,'payment/received',{received:true}));
+  await result(await api(next,'payment/balance',{received:true}));
+  await result(await api(next,'cancel'));
+  expect((await api(next,'refund-resolution',{owner_attested:true,outcome:'retained'})).status()).toBe(409);
+});
+
+test('pilot service edit and same phone preserve history, slug locks and attendance correction expires',async ({page})=>{
+  const owner=await createOwner(page.request);
+  const call=owner.call;
+  const slug='new-'+randomUUID().slice(0,10);
+  await result(await call('PATCH','/merchant/me',{slug,area:'Central',maps_url:'https://maps.app.goo.gl/sample'}));
+  const first=await book(owner,{customer_name:'First visitor'});
+  expect((await call('PATCH','/merchant/me',{slug:slug+'x'})).status()).toBe(409);
+  await result(await call('PATCH',`/services/${owner.service.id}`,{title:'Changed service',price:'175',duration_minutes:30}));
+  await book(owner,{start_time:'12:00',customer_name:'Second visitor'});
+  const list=await result(await call('GET','/merchants/me/bookings?period=all'));
+  const [original,second]=list.items;
+  expect([original.customer_name,original.service_title,Number(original.total_amount)]).toEqual(['First visitor','Synthetic service',100]);
+  expect([second.customer_name,second.service_title,Number(second.total_amount)]).toEqual(['Second visitor','Changed service',175]);
+  const url=`${API}/manage/${first.management_token}`;
+  await result(await owner.request.post(url+'/reschedule',{data:{new_booking_date:DAY,new_start_time:'14:00'}}));
+  expect((await result(await owner.request.get(url))).end_time.slice(0,5)).toBe('15:00');
+  const mark=(attended,confirm_correction=false)=>call('POST',`/merchants/me/bookings/${original.id}/attendance`,{attended,confirm_correction});
+  await clock(owner.request,'2030-01-07T12:00:00+00:00');await owner.login();
+  await result(await mark(false));
+  expect((await mark(true)).status()).toBe(409);
+  await result(await mark(true,true));
+  const customers=await result(await call('GET','/merchants/me/customers'));
+  expect([customers.items[0].attended_count,customers.items[0].no_show_count]).toEqual([1,0]);
+  await clock(owner.request,'2030-01-08T12:00:00+00:00');await owner.login();
+  expect((await mark(false,true)).status()).toBe(409);
+});
+
+test('pilot teacher change with capacity keeps the existing class at the same time',async ({page})=>{
+  const owner=await createOwner(page.request,{mode:'BATCH'});
+  await book(owner);
+  const draft={kind:'CHANGE_SESSION',booking_date:DAY,batch_schedule_id:owner.batches[0].id,
+    replace_teacher:true,new_staff_member_id:null,max_capacity:1};
+  const change=await exception(owner,draft);
+  expect(change.preview.keep_bookings).toBe(true);
+  expect((await result(await change.confirm())).kept).toBe(1);
+  expect((await snapshot(owner)).bookings[0].status).toBe('CONFIRMED');
+});
+
+test('pilot solo setup starts trial at finish, enforces all UPI edits and staff conflicts',async ({page})=>{
+  const owner=await createOwner(page.request,{solo:true});
+  const call=owner.call;
+  expect(owner.service.staff_member_ids).toHaveLength(1);
+  const path='/services/'+owner.service.id;
+  const advance={advance_token_amount:'25'};
+  const other={title:'Facial',category:'Services',booking_mode:'APPOINTMENT',price:'100',
+    duration_minutes:60,staff_member_ids:owner.service.staff_member_ids};
+  expect((await call('POST','/services',{...other,...advance})).status()).toBe(400);
+  expect((await call('PATCH',path,advance)).status()).toBe(400);
+  const upi={upi_id:'synthetic@upi',upi_payee_name:'Synthetic'};
+  await result(await call('PATCH','/merchant/me',upi));
+  const extra=await result(await call('POST','/services',{...other,...advance}),201);
+  const clear=()=>call('PATCH','/merchant/me',{upi_id:null,upi_payee_name:null});
+  const blocked=await clear();
+  expect(blocked.status()).toBe(409);
+  expect((await blocked.json()).error.message).toContain('Facial');
+  expect((await call('PATCH','/merchant/me',{upi_id:'invalid'})).status()).toBe(400);
+  const edit=data=>call('PATCH','/services/'+extra.id,data);
+  await result(await edit({is_active:false}));
+  await result(await clear());
+  expect((await edit({is_active:true})).status()).toBe(400);
+  await result(await edit({is_active:true,advance_token_amount:'0'}));
+  await book(owner);
+  expect((await publicBooking(owner,{service_id:extra.id,customer_phone:'9000000010'})).status()).toBe(409);
 });

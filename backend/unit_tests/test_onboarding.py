@@ -241,3 +241,38 @@ def test_first_service_rejects_duplicate_sessions_and_retired_setup_mode():
                 }
             }
         )
+
+
+async def test_sunday_early_class_reopens_only_needed_day_and_keeps_legacy_trial(auth_runtime):
+    db = SetupDatabase()
+    expiry = db.merchant.trial_ends_at
+    async with client_for_auth(db) as client:
+        headers = {"X-CSRF-Token": await login(client, db)}
+        prefix = "/api/v1/onboarding/"
+        assert (
+            await client.post(prefix + "identity", json=identity(), headers=headers)
+        ).status_code == 200
+        data = first_class()
+        data["classes"][0].update(day_of_week=0, start_time="06:00", end_time="07:00")
+        data["hours"] = {
+            "days": [
+                {
+                    "day_of_week": day,
+                    "is_closed": day in {0, 2},
+                    "open_time": "10:00",
+                    "close_time": "22:00",
+                }
+                for day in range(7)
+            ]
+        }
+        assert (
+            await client.post(prefix + "first-service", json=data, headers=headers)
+        ).status_code == 200
+        hours = {item.day_of_week: item for item in db.rows[OperatingHour]}
+        assert not hours[0].is_closed and str(hours[0].open_time) == "06:00:00"
+        assert hours[2].is_closed and str(hours[1].close_time) == "22:00:00"
+        response = await client.post(
+            prefix + "finish", json={"change_cutoff_hours": 24}, headers=headers
+        )
+        assert response.status_code == 200
+        assert expiry is not None and db.merchant.trial_ends_at == expiry

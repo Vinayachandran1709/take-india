@@ -169,7 +169,7 @@ async def list_owner_bookings(
                     for column in (
                         Booking.booking_reference,
                         func.coalesce(Booking.service_title, Service.title),
-                        Customer.full_name,
+                        func.coalesce(Booking.customer_display_name, Customer.full_name),
                         Customer.phone_number,
                     )
                 ]

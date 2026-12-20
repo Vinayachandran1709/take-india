@@ -27,7 +27,7 @@ async def test_health_signup_login_me_and_wrong_password(client: AsyncClient) ->
             "password": "password123",
         },
     )
-    assert signup.status_code == 201, signup.text
+    assert signup.status_code == 201
     body = signup.json()
     assert body["merchant"]["phone_number"] == "+919876543210"
     token = body["access_token"]
@@ -37,11 +37,13 @@ async def test_health_signup_login_me_and_wrong_password(client: AsyncClient) ->
     assert me.status_code == 200
     assert me.json()["email"] == "owner@example.com"
 
+    client.cookies.clear()
     login = await client.post(
         "/api/v1/auth/login",
         json={"email": "owner@example.com", "password": "password123"},
     )
     assert login.status_code == 200
+    client.cookies.clear()
     wrong = await client.post(
         "/api/v1/auth/login",
         json={"email": "owner@example.com", "password": "incorrect"},
@@ -79,7 +81,14 @@ async def test_cross_tenant_service_is_hidden(client: AsyncClient) -> None:
                 "password": "password123",
             },
         )
-        return response.json()["access_token"]
+        client.cookies.clear()
+        token = response.json()["access_token"]
+        settings = await client.patch(
+            "/api/v1/merchant/me", headers={"Authorization": f"Bearer {token}"},
+            json={"upi_id":"test@upi","upi_payee_name":"Synthetic Merchant"},
+        )
+        assert settings.status_code == 200
+        return token
 
     owner = await signup("owner-one", "one@example.com")
     outsider = await signup("owner-two", "two@example.com")
@@ -143,7 +152,14 @@ async def test_nested_resources_are_tenant_scoped_and_soft_delete_is_repeatable(
                 "password": "password123",
             },
         )
-        return response.json()["access_token"]
+        client.cookies.clear()
+        token = response.json()["access_token"]
+        settings = await client.patch(
+            "/api/v1/merchant/me", headers={"Authorization": f"Bearer {token}"},
+            json={"upi_id":"test@upi","upi_payee_name":"Synthetic Merchant"},
+        )
+        assert settings.status_code == 200
+        return token
 
     owner_token = await create_account("config-owner", "config-owner@example.com")
     outsider_token = await create_account("config-outsider", "config-outsider@example.com")

@@ -159,6 +159,9 @@ def external(request):
             state.mail_keys[key] = identifier
         return httpx.Response(200, json={"id": identifier})
     if host == "graph.facebook.com" and path.endswith("/synthetic_sender/messages"):
+        if payload.get("type") == "text":
+            state.redirects += 1
+            return httpx.Response(200,json={"messages":[{"id":str(uuid4())}]})
         state.whatsapp_attempts.append({"template": payload["template"]["name"],
             "recipient": payload["to"]})
         if state.failed_whatsapp or state.whatsapp_error_code:
@@ -224,6 +227,7 @@ async def scenario():
     state.failed_whatsapp = False
     state.whatsapp_error_code = None
     state.whatsapp_attempts = []
+    state.redirects = 0
     state.failures = []
     auth_limits.limiter = AuthRateLimiter()
     booking_limits.creation_limiter = AuthRateLimiter()
@@ -339,6 +343,23 @@ async def webhook(path, body, *, bad=False, event_id=None):
         result = await client.post(f"http://127.0.0.1:3999/api/v1/webhooks/{path}",
                                    content=raw, headers=headers)
     return {"http_status": result.status_code, "result": result.json()}
+
+
+@control.post("/inbound-probe")
+async def inbound_probe():
+    phone="9190"+str(uuid4().int % 100000000).zfill(8)
+    async def send(age=0,echo=False):
+        msg={"type":"text","from":phone,"id":str(uuid4()),
+            "timestamp":str(int(datetime.now(UTC).timestamp())-age),"is_echo":echo}
+        value={"metadata":{"phone_number_id":"synthetic_sender"},
+            "messaging_product":"whatsapp","messages":[msg],"contacts":[{"wa_id":phone}]}
+        return await webhook("whatsapp",{"object":"whatsapp_business_account",
+            "entry":[{"id":"synthetic_waba","changes":[{"field":"messages","value":value}]}]})
+    responses=[await send(86401),await send(echo=True)]
+    before=state.redirects
+    responses.extend(await asyncio.gather(send(),send(),send()))
+    responses.append(await send())
+    return {"before":before,"after":state.redirects,"codes":[r["http_status"] for r in responses]}
 
 
 @control.post("/whatsapp-status")
