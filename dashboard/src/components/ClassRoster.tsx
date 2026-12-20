@@ -42,7 +42,7 @@ export function ClassRoster({ scheduleId, capacity }: { scheduleId: string; capa
       {items.map(booking => {
         const canMark = booking.booking_status === 'CONFIRMED' || Boolean(booking.can_correct)
         return <li key={booking.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-          <div>{booking.customer_name}{booking.is_demo ? ' · Trial' : ''}<p className="text-xs">{statusLabels[booking.booking_status] ?? 'Upcoming'}</p></div>
+          <div><span>{booking.customer_name}</span>{booking.is_demo && <span> · Trial</span>}<p className="text-xs">{statusLabels[booking.booking_status] ?? 'Upcoming'}</p></div>
           {canMark && <div className="flex flex-wrap gap-2">
             <button type="button" className="secondary" disabled={Boolean(pending) || booking.booking_status === 'COMPLETED'} onClick={() => void mark(booking, true)}>Attended</button>
             <button type="button" className="secondary" disabled={Boolean(pending) || booking.booking_status === 'NO_SHOW'} onClick={() => void mark(booking, false)}>No-show</button>

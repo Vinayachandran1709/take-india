@@ -4,13 +4,15 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.enums import BookingMode, BookingStatus
 
 
 class ManageBookingResponse(BaseModel):
-    appointment_items: list[dict] | None = None
+    appointment_items: list[dict] | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
     booking_reference: str
     service_id: UUID
     merchant_id: UUID

@@ -61,13 +61,18 @@ test('studio trial uses shared capacity and appears on the owner class roster', 
   await page.getByLabel('Mobile number').fill('9000000008');
   await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
   await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
+  const rosterPath = `/merchants/me/bookings?period=all&class_date=${DAY}&class_schedule_id=${owner.batches[0].id}`;
+  const roster = await result(await owner.call('GET', rosterPath));
+  expect(roster.items.map(item => item.is_demo)).toEqual([true]);
   await page.goto(`${DASH}/dashboard/schedules`);
   await page.getByText('Attendance roster', { exact: true }).click();
   await page.getByLabel('Class date').fill(DAY);
-  await expect(page.getByText('Synthetic Trial · Trial', { exact: true })).toBeVisible();
+  const row = page.getByRole('listitem').filter({ hasText: 'Synthetic Trial' });
+  await expect(row.getByText('Synthetic Trial', { exact: true })).toBeVisible();
   await clock(page.request, '2030-01-07T05:00:00Z');
-  await page.getByRole('button', { name: 'Attended', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Attended', exact: true })).toBeDisabled();
+  await row.getByRole('button', { name: 'Attended', exact: true }).click();
+  await expect(row.locator('p')).toHaveText('Attended');
+  expect((await result(await owner.call('GET', rosterPath))).items[0].booking_status).toBe('COMPLETED');
 });
 
 for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal studio'], ['NAIL_STUDIO', 'Nail studio'],

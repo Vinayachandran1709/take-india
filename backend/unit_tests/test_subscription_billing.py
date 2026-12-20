@@ -688,6 +688,8 @@ async def test_webhook_signature_gate_and_event_deduplication(monkeypatch):
 
 
 async def test_locked_merchant_routes_and_customer_manage_link(monkeypatch):
+    from app.services.turnstile import get_turnstile_verifier
+
     owner = merchant(trial_ends_at=NOW - timedelta(days=1))
 
     class Database:
@@ -706,10 +708,14 @@ async def test_locked_merchant_routes_and_customer_manage_link(monkeypatch):
     async def fail_booking(*_args, **_kwargs):
         pytest.fail("Booking logic must not run for a locked merchant")
 
+    async def verified(*_args):
+        return None
+
     monkeypatch.setattr(confirmed_bookings, "confirm_booking_without_payment", fail_booking)
     app.dependency_overrides[get_db] = lambda: Database()
     app.dependency_overrides[get_current_merchant] = lambda: owner
     app.dependency_overrides[get_clock] = lambda: lambda: NOW
+    app.dependency_overrides[get_turnstile_verifier] = lambda: verified
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             services = await client.get("/api/v1/services")
@@ -725,7 +731,7 @@ async def test_locked_merchant_routes_and_customer_manage_link(monkeypatch):
             )
             manage = await client.get("/api/v1/manage/invalid")
     finally:
-        for dependency in (get_db, get_current_merchant, get_clock):
+        for dependency in (get_db, get_current_merchant, get_clock, get_turnstile_verifier):
             app.dependency_overrides.pop(dependency, None)
     assert services.status_code == 403
     assert services.json()["error"]["code"] == "subscription_required"
