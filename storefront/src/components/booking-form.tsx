@@ -196,7 +196,11 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
         <div className="mt-5">
           {availabilityState === "loading" && <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><LoaderCircle className="animate-spin" size={17} /> Checking live availability…</p>}
           {availabilityState === "error" && <p className="text-sm text-red-700">Availability could not be loaded. Try another date.</p>}
-          {availabilityState === "ready" && service.booking_mode !== "CUSTOM_ORDER" && slots.length === 0 && <p className="rounded-xl bg-[#fff7e8] p-4 text-sm text-[#7b5717]">No times are available on this date.</p>}
+          {availabilityState === "ready" && service.booking_mode !== "CUSTOM_ORDER" &&
+            !slots.some(slot => slot.available && (!useDemo || slot.demo_seats_remaining)) &&
+            <p className="rounded-xl bg-[#fff7e8] p-4 text-sm text-[#7b5717]">
+              {useDemo ? "No free trial seats are available on this date." : "No times are available on this date."}
+            </p>}
           {service.booking_mode === "APPOINTMENT" && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {slots.filter((slot) => slot.available).map((slot) => (

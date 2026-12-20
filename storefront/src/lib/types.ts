@@ -65,7 +65,13 @@ export type Storefront = {
     google_place_id: string | null;
     change_cutoff_hours: number | null;
   };
-  hours: { day_of_week: number; is_closed: boolean; open_time: string | null; close_time: string | null }[];
+  hours: {
+    day_of_week: number;
+    is_closed: boolean;
+    open_time: string | null;
+    close_time: string | null;
+    additional_windows?: { start: string; end: string }[] | null;
+  }[];
   categories: string[];
   services: Service[];
 };

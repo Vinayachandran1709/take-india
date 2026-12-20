@@ -1,6 +1,12 @@
 import { directions } from "@/lib/merchant-page";
 import type { Storefront } from "@/lib/types";
 
+function dailyHours(day: Storefront["hours"][number]) {
+  if (day.is_closed || !day.open_time || !day.close_time) return "Closed";
+  return [{ start: day.open_time, end: day.close_time }, ...(day.additional_windows ?? [])]
+    .map(({ start, end }) => `${start.slice(0, 5)}–${end.slice(0, 5)}`).join(", ");
+}
+
 export function BusinessDetails({ storefront }: { storefront: Storefront }) {
   const m = storefront.merchant;
   const map = directions(m);
@@ -11,7 +17,7 @@ export function BusinessDetails({ storefront }: { storefront: Storefront }) {
       {map && <a className="mt-3 inline-block font-semibold text-[var(--brand)] underline" href={map} target="_blank" rel="noopener noreferrer">Open directions in Maps</a>}
       <h3 className="mt-5 font-bold">Booking changes</h3><p className="mt-2 text-sm leading-6 text-[var(--muted)]">{m.change_cutoff_hours == null ? "Each service has its own change policy. Check it before booking." : `Customers may cancel or reschedule only when more than ${m.change_cutoff_hours} hours remain. At the cutoff or later, contact the owner.`} Refunds are handled offline by the business. A payment claim needs owner verification.</p>
     </div><div><h2 className="text-lg font-bold">Business hours</h2><p className="mt-2 text-xs text-[var(--muted)]">Times in {m.timezone}. Class times and one-off availability may differ.</p>
-      {(storefront.hours ?? []).length ? <dl className="mt-3 space-y-2 text-sm">{storefront.hours.map(day => <div className="flex justify-between gap-4" key={day.day_of_week}><dt>{days[day.day_of_week]}</dt><dd>{day.is_closed ? "Closed" : `${day.open_time?.slice(0, 5)}–${day.close_time?.slice(0, 5)}`}</dd></div>)}</dl> : <p className="mt-3 text-sm">Contact the business for opening hours.</p>}
+      {(storefront.hours ?? []).length ? <dl className="mt-3 space-y-2 text-sm">{storefront.hours.map(day => <div className="flex justify-between gap-4" key={day.day_of_week}><dt>{days[day.day_of_week]}</dt><dd className="text-right">{dailyHours(day)}</dd></div>)}</dl> : <p className="mt-3 text-sm">Contact the business for opening hours.</p>}
     </div></section>;
 }
 

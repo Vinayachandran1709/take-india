@@ -1,4 +1,4 @@
-import type { Storefront } from "./types";
+import type { Service, Storefront } from "./types";
 
 export const apiBaseUrl =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
@@ -34,4 +34,11 @@ export function rupees(value: string): string {
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(Number(value));
+}
+
+export function servicePrice(service: Service): string {
+  const variants = service.appointment_options?.variants ?? [];
+  if (!variants.length) return rupees(service.price);
+  const minimum = Math.min(Number(service.price), ...variants.map(item => Number(item.price)));
+  return `From ${rupees(String(minimum))}`;
 }

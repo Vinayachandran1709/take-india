@@ -5,7 +5,7 @@ import { ArrowRight, CalendarClock } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { StorefrontHeader } from "@/components/storefront-header";
-import { getStorefront, rupees } from "@/lib/api";
+import { getStorefront, servicePrice } from "@/lib/api";
 import { BusinessActions, BusinessDetails } from "@/components/business-details";
 import { ClassTimetable } from "@/components/class-timetable";
 import { businessJson, merchantMetadata, merchantToday, publicImage } from "@/lib/merchant-page";
@@ -48,7 +48,7 @@ export default async function MerchantStorefront({ params }: PageProps<"/[slug]"
                       <h3 className="mt-6 text-xl font-bold tracking-tight">{service.title}</h3>
                       {service.is_free_demo && <p className="mt-3 font-bold text-[var(--brand)]">Free demo class · one per person</p>}
                       <p className="mt-2 line-clamp-2 text-sm leading-6 text-[var(--muted)]">{service.description ?? "Reserve this service online."}</p>
-                      <div className="mt-6 flex items-end justify-between"><span className="font-bold">{rupees(service.price)}</span><span className="flex items-center gap-1 text-xs text-[var(--muted)]"><CalendarClock size={14} />{service.duration_minutes ? `${service.duration_minutes} min` : service.booking_mode === "BATCH" ? "Scheduled class" : `${service.prep_lead_time_hours ?? 0}h notice`}</span></div>
+                      <div className="mt-6 flex items-end justify-between"><span className="font-bold">{servicePrice(service)}</span><span className="flex items-center gap-1 text-xs text-[var(--muted)]"><CalendarClock size={14} />{service.duration_minutes ? `${service.duration_minutes} min` : service.booking_mode === "BATCH" ? "Scheduled class" : `${service.prep_lead_time_hours ?? 0}h notice`}</span></div>
                     </Link>
                   ))}
                 </div>

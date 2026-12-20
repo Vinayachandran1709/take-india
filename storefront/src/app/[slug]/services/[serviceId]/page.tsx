@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 
 import { BookingForm } from "@/components/booking-form";
 import { StorefrontHeader } from "@/components/storefront-header";
-import { getStorefront, rupees } from "@/lib/api";
+import { getStorefront, servicePrice } from "@/lib/api";
 import { BusinessActions } from "@/components/business-details";
 import { merchantMetadata, merchantToday } from "@/lib/merchant-page";
 
@@ -43,9 +43,7 @@ export default async function ServicePage({
             {service.is_free_demo && <p className="mt-3 font-bold text-[var(--brand)]">Free demo class · one per phone number at this business</p>}
             <p className="mt-4 leading-7 text-[var(--muted)]">{service.description ?? "Choose an available time and confirm your booking."}</p>
             <div className="mt-7 flex flex-wrap gap-3 text-sm font-semibold">
-              <span className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 py-2"><BadgeIndianRupee size={17} />{service.appointment_options?.variants.length
-                ? `From ${rupees(String(Math.min(Number(service.price), ...service.appointment_options.variants.map(item => Number(item.price)))))}`
-                : rupees(service.price)}</span>
+              <span className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 py-2"><BadgeIndianRupee size={17} />{servicePrice(service)}</span>
               <span className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 py-2"><Clock3 size={17} />{service.duration_minutes ? `${service.duration_minutes} minutes` : service.booking_mode === "CUSTOM_ORDER" ? `${service.prep_lead_time_hours ?? 0}h lead time` : "Fixed schedule"}</span>
             </div>
             <p className="mt-6 text-sm leading-6 text-[var(--muted)]">{storefront.merchant.change_cutoff_hours == null ? `Cancellation ${service.allow_cancellations ? `requires more than ${service.cancel_cutoff_hours} hours' notice` : "requires owner action"}. Rescheduling ${service.reschedule_cutoff_hours == null ? "requires owner action" : `requires more than ${service.reschedule_cutoff_hours} hours' notice`}.` : `Customer cancellation/rescheduling requires more than ${storefront.merchant.change_cutoff_hours} hours' notice. At the cutoff or later, contact the owner.`} All times are in {storefront.merchant.timezone}.</p>
