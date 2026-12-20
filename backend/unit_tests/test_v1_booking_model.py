@@ -235,6 +235,8 @@ async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
 
 
 async def test_v1_http_response_issues_a_hashed_management_token(monkeypatch):
+    from app.services.turnstile import get_turnstile_verifier
+
     booking = SimpleNamespace(
         booking_reference="TI-20300107-TESTTOKEN1",
         booking_status=BookingStatus.CONFIRMED,
@@ -277,6 +279,7 @@ async def test_v1_http_response_issues_a_hashed_management_token(monkeypatch):
     monkeypatch.setattr(confirmed_bookings, "confirm_booking_without_payment", confirm)
     monkeypatch.setattr(confirmed_bookings, "get_notification_details", no_notification_details)
     monkeypatch.setattr(confirmed_bookings, "require_booking_access", allow_booking)
+    monkeypatch.setitem(v1_app.dependency_overrides, get_turnstile_verifier, lambda: allow_booking)
     v1_app.dependency_overrides[get_db] = override_db
     try:
         async with AsyncClient(

@@ -146,6 +146,8 @@ async def test_notification_details_query_is_tenant_scoped():
 async def test_whatsapp_task_runs_only_after_booking_commit(
     monkeypatch, consent, details_available,
 ):
+    from app.services.turnstile import get_turnstile_verifier
+
     events = []
     booking = SimpleNamespace(
         booking_reference="TI-20300107-WHATSAPP",
@@ -216,6 +218,7 @@ async def test_whatsapp_task_runs_only_after_booking_commit(
         return None
 
     monkeypatch.setattr(confirmed_bookings, "require_booking_access", allow_booking)
+    monkeypatch.setitem(app.dependency_overrides, get_turnstile_verifier, lambda: allow_booking)
     app.dependency_overrides[get_db] = override_db
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
