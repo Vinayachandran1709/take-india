@@ -44,6 +44,7 @@ function BusinessDetails({ initial, onSave, busy }: { initial: Merchant; onSave:
 
 function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSave: (value: unknown) => void; busy: boolean }) {
   const [mode, setMode] = useState(merchant.business_vertical === 'YOGA_DANCE' ? 'BATCH' : 'APPOINTMENT')
+  const [customHours,setCustomHours] = useState(false)
   const [advance, setAdvance] = useState(0)
   const [days, setDays] = useState<number[]>([])
   const [demo, setDemo] = useState(false)
@@ -55,17 +56,18 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
     if (mode === 'BATCH' && days.length === 0) { setError('Choose at least one class day.'); return }
     setError('')
     const capacity = mode === 'BATCH' ? Number(values.get('capacity')) : null
-    onSave({ ...(!demo && advance > 0 ? { upi_id: values.get('upi_id'), upi_payee_name: values.get('upi_payee_name') } : {}), service: { title: values.get('title'), category: mode === 'BATCH' ? 'Classes' : 'Services',
+    onSave({ owner_provides_services: values.get('owner_service') === 'yes', ...(!demo && advance > 0 ? { upi_id: values.get('upi_id'), upi_payee_name: values.get('upi_payee_name') } : {}), service: { title: values.get('title'), category: mode === 'BATCH' ? 'Classes' : 'Services',
       booking_mode: mode, price: demo ? '0' : values.get('price'), advance_token_amount: demo ? '0' : values.get('advance') || '0',
       duration_minutes: mode === 'APPOINTMENT' ? Number(values.get('duration')) : null, max_capacity: capacity,
       is_free_demo: demo, staff_member_ids: [] },
     classes: mode === 'BATCH' ? days.map(day => ({ day_of_week: day, start_time: values.get('start'), end_time: values.get('end'), max_capacity: capacity })) : [],
     teacher_name: mode === 'BATCH' ? String(values.get('teacher') ?? '').trim() || null : null,
-    hours: { days: names.map((_, day) => ({ day_of_week: day, is_closed: false,
-      open_time: values.get('opening'), close_time: values.get('closing') })) } })
+    hours: { days: names.map((_, day) => ({ day_of_week: day, is_closed: customHours && values.has('closed'+day),
+      open_time: customHours && values.has('closed'+day) ? null : values.get(customHours ? 'open'+day : 'opening'), close_time: customHours && values.has('closed'+day) ? null : values.get(customHours ? 'close'+day : 'closing') })) } })
   }
   return <form onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2"><fieldset disabled={busy} className="contents">
-    <label>First service name<input required name="title" minLength={2} maxLength={160} defaultValue={mode === 'BATCH' ? 'Class' : 'Appointment'} /></label>
+    <label>First service name<input required name="title" minLength={2} maxLength={160} placeholder={mode === 'BATCH' ? 'Morning yoga' : 'Haircut'} /></label>
+    <label>Do you personally provide services?<select name="owner_service" required defaultValue=""><option disabled value="">Choose yes or no</option><option value="yes">Yes, add me to staff</option><option value="no">No</option></select></label>
     <label>Booking mode<select aria-label="Booking mode" value={mode} onChange={event => { setMode(event.target.value); setDemo(false) }}><option value="APPOINTMENT">Appointment</option><option value="BATCH">Class</option></select></label>
     <label>Price (₹)<input required name="price" type="number" min="0" step="0.01" disabled={demo} /></label>
     <label>UPI advance (₹)<input name="advance" onChange={event => setAdvance(Number(event.target.value))} type="number" min="0" step="0.01" defaultValue="0" disabled={demo} /></label>
@@ -77,7 +79,12 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
       <label className="sm:col-span-2 flex items-center gap-2"><input type="checkbox" checked={demo} onChange={event => setDemo(event.target.checked)} />Free demo class: ₹0 price/advance, one non-cancelled demo per phone/business</label>
     </>}
     <p className="sm:col-span-2 text-sm">Weekly business hours default to Monday–Sunday, 10:00–20:00. Adjust these times now or review individual days in Business settings later. Class days extend to fit the class.</p>
-    <label>Business opens<input required name="opening" type="time" defaultValue="10:00" /></label><label>Business closes<input required name="closing" type="time" defaultValue="20:00" /></label>
+    <label className="sm:col-span-2"><input type="checkbox" checked={customHours} onChange={event => setCustomHours(event.target.checked)}/> Set different hours by day</label>
+    {customHours ? names.map((name, day) => <fieldset key={day} className="rounded-xl border p-3"><legend>{name}</legend>
+      <label><input type="checkbox" name={'closed'+day} disabled={mode === 'BATCH' && days.includes(day)} /> Closed</label>
+      <label>Opens<input required name={'open'+day} type="time" defaultValue="10:00"/></label>
+      <label>Closes<input required name={'close'+day} type="time" defaultValue="20:00"/></label>
+    </fieldset>) : <><label>Business opens<input required name="opening" type="time" defaultValue="10:00" /></label><label>Business closes<input required name="closing" type="time" defaultValue="20:00" /></label></>}
     {!demo && advance > 0 && <><label>UPI ID<input required name="upi_id" maxLength={255} /></label><label>Payee name<input required name="upi_payee_name" minLength={2} maxLength={120} /></label></>}
     {error && <p role="alert" className="sm:col-span-2 text-red-700">{error}</p>}
     <button className="primary sm:col-span-2" disabled={busy}>{busy ? 'Saving…' : 'Save first service'}</button>
@@ -114,7 +121,7 @@ export function OnboardingPage() {
       {current?.onboarding_status === 'profile' && <section className="panel mt-6"><BusinessDetails initial={current} busy={busy} onSave={value => void save('identity', value)} /></section>}
       {current?.onboarding_status === 'service' && <section className="panel mt-6"><FirstServiceForm merchant={current} busy={busy} onSave={value => void save('first-service', value)} /></section>}
       {current?.onboarding_status === 'policy' && <section className="panel mt-6"><p>Customers may cancel or reschedule only when strictly more time than this cutoff remains. At exactly the cutoff, owner action is required.</p><form className="mt-5 grid gap-4" onSubmit={event => { event.preventDefault(); void save('finish', { change_cutoff_hours: Number(new FormData(event.currentTarget).get('cutoff')) }) }}><label>Change cutoff<select aria-label="Change cutoff" name="cutoff" defaultValue={cutoff}>{[...new Set([0, 2, 6, 12, 24, 48, 72, cutoff])].sort((a, b) => a - b).map(value => <option key={value} value={value}>{value} hours</option>)}</select></label><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Finish setup'}</button></form></section>}
-      {current?.onboarding_status === 'complete' && <><p className="mt-4">Preview your booking link before sharing.</p><SharePage /><section className="panel mt-6"><h2>Before your first bookings</h2><ul className="mt-4 list-disc space-y-2 pl-5"><li>Check your services, staff and class timetable.</li><li>Add your Maps information, logo/cover image URLs and UPI payee settings.</li><li>Review weekly hours, prices and the unified cutoff.</li></ul><Link className="primary mt-5" to="/dashboard">Open dashboard</Link></section></>}
+      {current?.onboarding_status === 'complete' && <><p className="mt-4">Preview your booking link before sharing.</p><SharePage /><section className="panel mt-6"><h2>Before your first bookings</h2><ul className="mt-4 list-disc space-y-2 pl-5"><li>Check your services, staff and class timetable.</li><li>Check directions and payment settings. Images are optional.</li><li>Review weekly hours, prices and the unified cutoff.</li></ul><Link className="primary mt-5" to="/dashboard">Open dashboard</Link></section></>}
     </>}
   </div></main>
 }

@@ -51,7 +51,7 @@ export function CustomersPage() {
       {page.items.length === 0 ? <p className="panel mt-6">No customers match your search.</p> : <ul className="mt-6 space-y-3">
         {page.items.map((customer) => <li key={customer.id} className="panel grid gap-2 sm:grid-cols-2">
           <div><h2>{customer.full_name}</h2><a className="mt-1 inline-block underline" href={`tel:${customer.phone_number}`}>{customer.phone_number}</a></div>
-          <div className="text-sm"><p>{customer.booking_count} bookings</p><p className="mt-1 text-[#68756e]">Last attended: {customer.last_visit_date ?? 'No attended visit yet'}</p></div>
+          <div className="text-sm"><p>{customer.booking_count} bookings · {customer.attended_count} attended · {customer.no_show_count} no-shows</p><p className="mt-1 text-[#68756e]">Last attended: {customer.last_visit_date ?? 'No attended visit yet'}</p></div>
         </li>)}
       </ul>}
       <nav className="mt-6 flex items-center justify-between gap-3" aria-label="Customer pages">

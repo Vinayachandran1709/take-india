@@ -43,6 +43,8 @@ export type Storefront = {
     phone_number: string;
     business_vertical: string | null;
     city: string | null;
+    maps_url?: string | null;
+    area?: string | null;
     google_place_id: string | null;
     change_cutoff_hours: number | null;
   };

@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { root, env } = require('./runtime.cjs');
 const schema = path.join(root, 'docs/migrations/pilot_disposable_full_schema.sql');
-const revision = '10ac00000001';
+const revision = '10ac00000002';
 // Recovery never admits or modifies the preserved failed container/approval.
 const profiles = Object.freeze({
   diagnose: { name: '/typein-mvp-e2e-diagnose', label: 'mvp-e2e-diagnose', port: 54330,

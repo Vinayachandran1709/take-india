@@ -24,12 +24,12 @@ export function OwnerReschedule({ booking, slug, onDone, onClose }: {
       signal: controller.signal, params: { service_id: booking.service_id, date },
     }).then(({ data }) => {
       if (!controller.signal.aborted) setSlots({ date, items: data.available_slots.filter((slot) =>
-        slot.available && (slot.batch_schedule_id || !booking.staff_member_id || slot.available_staff?.some((staff) => staff.id === booking.staff_member_id))), error: '' })
+        slot.available && (slot.batch_schedule_id || booking.staff_requested === false || !booking.staff_member_id || slot.available_staff?.some((staff) => staff.id === booking.staff_member_id))), error: '' })
     }).catch((requestError) => {
       if (!controller.signal.aborted) setSlots({ date, items: [], error: errorMessage(requestError) })
     })
     return () => controller.abort()
-  }, [date, booking.service_id, booking.staff_member_id, slug])
+  }, [date, booking.service_id, booking.staff_member_id, booking.staff_requested, slug])
 
   async function save(event: FormEvent) {
     event.preventDefault()

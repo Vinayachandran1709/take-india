@@ -27,6 +27,7 @@ class BusinessIdentity(ApiModel):
 
 
 class FirstService(ApiModel):
+    owner_provides_services: bool = False
     upi_id: str | None = None
     upi_payee_name: str | None = Field(default=None, min_length=2, max_length=120)
     _validate_upi = field_validator("upi_id")(validate_upi_id)

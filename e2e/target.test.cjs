@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const { checkManifest, checkContainer, checkDatabase, checkEmpty, checkEngine } = require('./local-target.cjs');
 const id = 'a'.repeat(64), sha = 'b'.repeat(40), hash = 'c'.repeat(64);
 const manifest = { scope: 'FULL_LOCAL_SYNTHETIC_WRITES_ONLY', container_id: id, code_sha: sha,
-  schema_sha256: hash, revision: '10ac00000001', database: 'typein_mvp_e2e', target_mode: 'full', port: 54331 };
+  schema_sha256: hash, revision: '10ac00000002', database: 'typein_mvp_e2e', target_mode: 'full', port: 54331 };
 const container = { id, name: '/typein-mvp-e2e-full', image: 'postgres:18', running: true,
   labels: { 'typein.disposable': 'mvp-e2e-full' }, ports: { '5432/tcp': [{ HostIp: '127.0.0.1', HostPort: '54331' }] } };
-const database = { database: 'typein_mvp_e2e', user: 'typein_e2e', version: '180001', revision: ['10ac00000001'], merchants: 0, waitlist: 0 };
+const database = { database: 'typein_mvp_e2e', user: 'typein_e2e', version: '180001', revision: ['10ac00000002'], merchants: 0, waitlist: 0 };
 test('exact authorized code/schema/container/target identities pass pure guards', () => {
   assert.equal(checkManifest(manifest, sha, hash), manifest);
   assert.equal(checkContainer(container, id), container);
@@ -21,7 +21,7 @@ test('remote binding wrong image/container or public port is rejected', () => {
     { ports: { '5432/tcp': [{ HostIp: '0.0.0.0', HostPort: '54329' }] } }, { ports: { '5432/tcp': [{ HostIp: '127.0.0.1', HostPort: '5432' }] } }]) assert.throws(() => checkContainer({ ...container, ...changes }, id));
 });
 test('wrong unknown multiple schema or nonempty shared/waitlist target is rejected', () => {
-  for (const changes of [{ database: 'production' }, { user: 'postgres' }, { revision: [] }, { revision: ['10ac00000001', 'other'] }, { version: '160005' }, { merchants: 1 }, { waitlist: 1 }]) assert.throws(() => checkDatabase({ ...database, ...changes }));
+  for (const changes of [{ database: 'production' }, { user: 'postgres' }, { revision: [] }, { revision: ['10ac00000002', 'other'] }, { version: '160005' }, { merchants: 1 }, { waitlist: 1 }]) assert.throws(() => checkDatabase({ ...database, ...changes }));
   assert.equal(checkDatabase({ ...database, merchants: 6 }, false).merchants, 6);
 });
 test('owner schema application preflight requires a fresh exact local database', () => {

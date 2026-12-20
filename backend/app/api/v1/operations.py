@@ -73,6 +73,17 @@ def owner_booking_query(merchant_id: UUID):
     )
 
 
+def can_correct(booking, now):
+    from datetime import timedelta
+
+    marked = getattr(booking, "attendance_marked_at", None)
+    return (
+        booking.booking_status in {BookingStatus.COMPLETED, BookingStatus.NO_SHOW}
+        and marked is not None
+        and marked <= now < marked + timedelta(hours=24)
+    )
+
+
 def owner_booking(row, now) -> OwnerBooking:
     booking, title, name, phone, *staff = row
     return OwnerBooking(
@@ -87,7 +98,10 @@ def owner_booking(row, now) -> OwnerBooking:
         can_message=getattr(booking, "whatsapp_consent_at", None) is not None,
         refund_resolution=getattr(booking, "refund_resolution", None),
         staff_member_id=getattr(booking, "staff_member_id", None),
-        customer_name=name,
+        customer_name=getattr(booking, "customer_display_name", None) or name,
+        customer_note=getattr(booking, "customer_note", None),
+        staff_requested=getattr(booking, "staff_requested", None),
+        can_correct=can_correct(booking, now),
         customer_phone=phone,
         booking_date=booking.booking_date,
         start_time=booking.start_time,
@@ -197,8 +211,11 @@ async def mark_attendance(
     target = BookingStatus.COMPLETED if payload.attended else BookingStatus.NO_SHOW
     if booking.booking_status == target:
         return {"booking_status": target.value}
-    if booking.booking_status != BookingStatus.CONFIRMED:
-        raise AppError("INVALID_STATE", "Only confirmed bookings can be marked", 409)
+    correction = booking.booking_status != BookingStatus.CONFIRMED
+    if correction and not (payload.confirm_correction and can_correct(booking, clock())):
+        raise AppError(
+            "INVALID_STATE", "Confirm a correction within 24 hours of marking attendance.", 409
+        )
     starts_at = local_datetime(booking.booking_date, booking.start_time, merchant.timezone)
     if starts_at > require_aware_utc(clock()):
         raise AppError("INVALID_STATE", "Attendance can be marked after the booking starts", 409)
@@ -210,9 +227,11 @@ async def mark_attendance(
         )
         .with_for_update()
     )
+    if not correction:
+        booking.attendance_marked_at = clock()
     booking.booking_status = target
     await db.flush()
-    if customer is not None and payload.attended:
+    if customer is not None and (payload.attended or correction):
         customer.last_visit_date = await db.scalar(
             select(func.max(Booking.booking_date)).where(
                 Booking.customer_id == customer.id,
@@ -509,7 +528,13 @@ def customer_query(merchant_id: UUID, search: str, today):
         )
     )
     query = (
-        select(Customer, count, last_visit)
+        select(
+            Customer,
+            count,
+            last_visit,
+            func.count(Booking.id).filter(Booking.booking_status == BookingStatus.COMPLETED),
+            func.count(Booking.id).filter(Booking.booking_status == BookingStatus.NO_SHOW),
+        )
         .outerjoin(
             Booking,
             and_(
@@ -555,9 +580,11 @@ async def list_customers(
                 full_name=row.full_name,
                 phone_number=row.phone_number,
                 booking_count=count,
+                attended_count=attended,
+                no_show_count=missed,
                 last_visit_date=last_visit,
             )
-            for row, count, last_visit in rows.all()
+            for row, count, last_visit, attended, missed in rows.all()
         ],
         total=total,
         offset=offset,
@@ -587,6 +614,8 @@ async def export_customers(
                 "Name",
                 "Phone",
                 "Confirmed/attended/no-show bookings",
+                "Attended",
+                "No-show",
                 "Last attended visit",
             ]
         )
@@ -601,7 +630,7 @@ async def export_customers(
             .execution_options(yield_per=500)
         )
         try:
-            async for row, count, last_visit in result:
+            async for row, count, last_visit, attended, missed in result:
                 buffer.seek(0)
                 buffer.truncate(0)
                 writer.writerow(
@@ -609,6 +638,8 @@ async def export_customers(
                         csv_cell(row.full_name),
                         csv_cell(row.phone_number),
                         str(count),
+                        str(attended),
+                        str(missed),
                         csv_cell(last_visit),
                     ]
                 )

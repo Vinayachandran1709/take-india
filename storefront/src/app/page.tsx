@@ -42,7 +42,7 @@ export default function HomePage() {
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}/>
     <section className={s.hero}><div className={s.wrap}>
       <h1>{homeHeadline}</h1>
-      <p className={s.lede}>Manage your entire business with WhatsApp and your typein dashboard. Customers can find your store in a chat, on Instagram or on Google and book in their browser.</p>
+      <p className={s.lede}>Manage your entire business with WhatsApp and your typein dashboard. Customers can find your store in a chat, on Instagram or on Google.</p>
       <div className={s.actions}><TrialLink/><a className={s.secondary} href="#pricing">See pricing</a></div>
       <p className={s.note}>{trialDays} days free. No card needed.</p>
       <HeroDemo screens={bookingScreens()} studioCard={<StudioCard/>} agenda={<AgendaSlip/>}/>
@@ -62,7 +62,7 @@ export default function HomePage() {
     </Feature>
     <Feature title="Your day, sorted before you open." text="See today’s and tomorrow’s bookings, add someone who called or walked in, and mark who attended."><Desk/></Feature>
     <Feature sage title="Customers reschedule themselves. On your terms." text="Choose one cutoff for changes. Customers can open their booking confirmation to cancel or choose another available time before the deadline. After that, they contact you."><Policy/></Feature>
-    <Feature title="Take an advance straight to your UPI." text="For a bridal trial or a longer session, request an advance. The customer has 30 minutes to pay and tell you they’ve paid. You check your UPI app to confirm receipt. Other services can stay pay-at-venue."><Advance/></Feature>
+    <Feature title="Take an advance straight to your UPI." text="For a bridal trial or a longer session, request an advance. The customer has 15 minutes to pay and tell you they’ve paid. You check your UPI app to confirm receipt. Other services can stay pay-at-venue."><Advance/></Feature>
     <Feature sage title="Booking updates on WhatsApp, sent for you." text="Customers who opt in can receive confirmations and changes from typein’s number, with your business named in the message. Customers can manage their visit from the confirmation or return to your store after a cancellation."><Updates/></Feature>
 
     <section className={s.section} aria-labelledby="return-visits"><div className={s.editorial}>

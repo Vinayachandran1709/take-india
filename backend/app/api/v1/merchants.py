@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import (
     CurrentClock,
@@ -8,8 +9,9 @@ from app.api.dependencies import (
     require_billing_access,
 )
 from app.core.exceptions import AppError
+from app.core.slugs import is_reserved_slug
 from app.core.verticals import VERTICAL_TYPES
-from app.models import Merchant, Service
+from app.models import Booking, Merchant, Service
 from app.schemas.api import MerchantOut, MerchantUpdate
 from app.schemas.billing import BillingSummary
 from app.services.billing_service import billing_summary
@@ -28,7 +30,7 @@ async def get_merchant(merchant: CurrentMerchant, clock: CurrentClock) -> Mercha
 async def update_merchant(
     payload: MerchantUpdate, merchant: CurrentMerchant, db: DatabaseSession
 ) -> Merchant:
-    if {"upi_id", "upi_payee_name"} & payload.model_fields_set:
+    if {"upi_id", "upi_payee_name", "slug", "retain_advance"} & payload.model_fields_set:
         from app.api.v1.services import lock_merchant_policy
 
         merchant = await lock_merchant_policy(merchant, db)
@@ -52,6 +54,11 @@ async def update_merchant(
                 raise AppError(
                     "UPI_REQUIRED", "Remove advances first from: " + ", ".join(blocking), 409
                 )
+    if payload.slug and payload.slug != merchant.slug:
+        if is_reserved_slug(payload.slug):
+            raise AppError("RESOURCE_CONFLICT", "That link name is unavailable.", 409)
+        if await db.scalar(select(Booking.id).where(Booking.merchant_id == merchant.id).limit(1)):
+            raise AppError("SLUG_LOCKED", "Your link is locked after the first booking.", 409)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(merchant, field, value)
     if "business_vertical" in payload.model_fields_set:
@@ -70,7 +77,11 @@ async def update_merchant(
                 reschedule_cutoff_hours=payload.change_cutoff_hours,
             )
         )
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise AppError("RESOURCE_CONFLICT", "Those profile details are unavailable.", 409) from exc
     await db.refresh(merchant)
     return merchant
 

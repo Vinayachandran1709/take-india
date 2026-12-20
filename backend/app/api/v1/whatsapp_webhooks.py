@@ -5,14 +5,16 @@ import hmac
 import json
 import logging
 import uuid
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.api.dependencies import DatabaseSession
 from app.core.config import get_settings
 from app.models import MessageLog, MetaInboundMessage, WhatsAppWebhookEvent
+from app.services.redirect_reply import eligible, reply_once, reserve
 
 router = APIRouter(prefix="/webhooks/whatsapp", tags=["whatsapp webhook"])
 logger = logging.getLogger(__name__)
@@ -38,7 +40,9 @@ async def verify_webhook(
 
 
 @router.post("")
-async def receive_webhook(request: Request, db: DatabaseSession) -> dict[str, str]:
+async def receive_webhook(
+    request: Request, db: DatabaseSession, background_tasks: BackgroundTasks
+) -> dict[str, str]:
     secret = get_settings().whatsapp_app_secret
     if secret is None:
         raise HTTPException(status_code=503, detail="Webhook is not configured")
@@ -59,6 +63,7 @@ async def receive_webhook(request: Request, db: DatabaseSession) -> dict[str, st
     if not isinstance(payload, dict) or payload.get("object") != "whatsapp_business_account":
         raise HTTPException(status_code=400, detail="Invalid webhook object")
 
+    redirects = {}
     event_key = hashlib.sha256(raw).hexdigest()
     async with db.begin():
         inserted = await db.scalar(
@@ -90,7 +95,8 @@ async def receive_webhook(request: Request, db: DatabaseSession) -> dict[str, st
                     ):
                         continue
                     record = await db.scalar(
-                        select(MessageLog).where(MessageLog.provider_message_id == provider_id)
+                        select(MessageLog)
+                        .where(MessageLog.provider_message_id == provider_id)
                         .with_for_update()
                     )
                     if record is None:
@@ -111,7 +117,7 @@ async def receive_webhook(request: Request, db: DatabaseSession) -> dict[str, st
                 for message in value.get("messages", []):
                     if not isinstance(message, dict) or not isinstance(message.get("id"), str):
                         continue
-                    await db.execute(
+                    inserted_message = await db.execute(
                         insert(MetaInboundMessage)
                         .values(
                             id=uuid.uuid4(),
@@ -121,6 +127,17 @@ async def receive_webhook(request: Request, db: DatabaseSession) -> dict[str, st
                         .on_conflict_do_nothing(
                             index_elements=[MetaInboundMessage.provider_message_id]
                         )
+                        .returning(MetaInboundMessage.id)
                     )
+                    candidate = eligible(
+                        entry, change, value, message, get_settings(), datetime.now(UTC)
+                    )
+                    if candidate and inserted_message.scalar_one_or_none() is not None:
+                        phone, at = candidate
+                        redirects[phone] = max(at, redirects.get(phone, at))
                     logger.info("Meta inbound message metadata recorded")
+        # Consistent lock order for batched webhooks across workers.
+        for phone, at in sorted(redirects.items()):
+            if await reserve(db, phone, datetime.now(UTC)):
+                background_tasks.add_task(reply_once, phone, at)
     return {"status": "ok"}

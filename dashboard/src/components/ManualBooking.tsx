@@ -45,7 +45,7 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
     const form = event.currentTarget
     const values = new FormData(form)
     const payload: Record<string, unknown> = { service_id: service.id, booking_date: date,
-      customer_name: values.get('name'), customer_phone: values.get('phone'),
+      customer_note: values.get('note') || null, customer_name: values.get('name'), customer_phone: values.get('phone'),
       whatsapp_consent: values.get('consent') === 'on', custom_field_responses: custom }
     if (service.booking_mode === 'BATCH') payload.batch_schedule_id = chosen.batch_schedule_id
     else {
@@ -72,7 +72,8 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
       {service?.booking_mode === 'CUSTOM_ORDER' && chosen && <><label>From<input required type="time" name="start" min={chosen.start_time} max={chosen.end_time} /></label><label>Until<input required type="time" name="end" min={chosen.start_time} max={chosen.end_time} /></label></>}
       <label>Customer name<input required name="name" minLength={2} maxLength={160} /></label>
       <label>Customer phone<input required name="phone" type="tel" /></label>
-      {ready && fields.map((field) => field.field_type === 'FILE_UPLOAD' ? <p key={field.id}>{field.field_label}: uploads deferred.</p> : field.field_type === 'BOOLEAN' ? <label className="flex items-center gap-2" key={field.id}><input type="checkbox" checked={Boolean(custom[field.field_label])} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.checked })} />{field.field_label}</label> : <label key={field.id}>{field.field_label}{field.is_required ? ' *' : ''}{field.field_type === 'DROPDOWN' ? <select required={field.is_required} value={String(custom[field.field_label] ?? '')} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.value })}><option value="">Choose</option>{field.options?.map((option) => <option key={option}>{option}</option>)}</select> : <input required={field.is_required} value={String(custom[field.field_label] ?? '')} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.value })} />}</label>)}
+      <label>Customer note (optional)<textarea name="note" maxLength={500}/></label>
+      {ready && fields.map((field) => field.field_type === 'FILE_UPLOAD' ? null : field.field_type === 'BOOLEAN' ? <label className="flex items-center gap-2" key={field.id}><input type="checkbox" checked={Boolean(custom[field.field_label])} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.checked })} />{field.field_label}</label> : <label key={field.id}>{field.field_label}{field.is_required ? ' *' : ''}{field.field_type === 'DROPDOWN' ? <select required={field.is_required} value={String(custom[field.field_label] ?? '')} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.value })}><option value="">Choose</option>{field.options?.map((option) => <option key={option}>{option}</option>)}</select> : <input required={field.is_required} value={String(custom[field.field_label] ?? '')} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.value })} />}</label>)}
       <label className="sm:col-span-2 flex items-start gap-2"><input type="checkbox" name="consent" />The customer agreed to WhatsApp updates about this booking. Send their confirmation if available.</label>
       <button className="primary" disabled={busy || !ready || !chosen}>{busy ? 'Saving…' : 'Add booking'}</button>
     </form>{pending && <PrivateLink {...pending} pending />}{error && <p role="alert" className="mt-3 text-red-700">{error}</p>}{message && <p role="status" className="mt-3">{message}</p>}

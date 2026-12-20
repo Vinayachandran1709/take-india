@@ -115,7 +115,14 @@ async def create_service(
     service = Service(merchant_id=merchant.id, **values)
     db.add(service)
     await db.flush()
-    await sync_staff(service, payload.staff_member_ids, db)
+    ids = payload.staff_member_ids
+    if (
+        not ids
+        and service.booking_mode == "APPOINTMENT"
+        and getattr(merchant, "owner_staff_id", None)
+    ):
+        ids = [merchant.owner_staff_id]
+    await sync_staff(service, ids, db)
     await db.commit()
     await db.refresh(service)
     return await service_out(service, db)
@@ -165,7 +172,14 @@ async def update_service(
         raise AppError("INVALID_MODE", "Create another service to change booking type.", 400)
     for field, value in validated.model_dump(exclude={"staff_member_ids"}).items():
         setattr(service, field, value)
-    await sync_staff(service, validated.staff_member_ids, db)
+    ids = validated.staff_member_ids
+    if (
+        not ids
+        and service.booking_mode == "APPOINTMENT"
+        and getattr(merchant, "owner_staff_id", None)
+    ):
+        ids = [merchant.owner_staff_id]
+    await sync_staff(service, ids, db)
     await db.commit()
     await db.refresh(service)
     return await service_out(service, db)

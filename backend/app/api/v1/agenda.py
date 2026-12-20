@@ -59,7 +59,7 @@ async def upcoming_agenda(
             staff_name=staff[0] if staff else None,
             advance_status=getattr(booking, "advance_status", None),
             has_answers=bool(getattr(booking, "custom_field_responses", {})),
-            customer_name=customer_name,
+            customer_name=getattr(booking, "customer_display_name", None) or customer_name,
             customer_phone=customer_phone,
         )
         for booking, service_title, customer_name, customer_phone, *staff in rows.all()

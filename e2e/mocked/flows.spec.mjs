@@ -62,7 +62,7 @@ test('homepage, pricing, terms and signup agree on the 14-day trial', async ({ p
   for (const [route, offer] of [
     ['/', 'Your first 14 days are free'],
     ['/pricing', 'Try typein free for 14 days'],
-    ['/terms', '14 days free from signup'],
+    ['/terms', '14 days free after completing setup'],
   ]) {
     await page.goto(route);
     await expect(page.locator('main')).toContainText(offer);
@@ -70,7 +70,7 @@ test('homepage, pricing, terms and signup agree on the 14-day trial', async ({ p
     await expect(page.locator('main')).not.toContainText(/30[- ]days?|one month free/i);
   }
   await page.goto('http://127.0.0.1:3517/signup');
-  await expect(page.getByText(/14-day trial starts when you create an account/)).toBeVisible();
+  await expect(page.getByText(/14-day trial starts when you finish setup/)).toBeVisible();
   await expect(page.getByLabel('Email address')).toBeVisible();
   await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
 });
@@ -146,6 +146,7 @@ test('four-screen setup resumes on reload and produces a share link', async ({ p
   await expect(page.getByRole('heading', { name: /Step 3 of 4/ })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: /Step 3 of 4/ })).toBeVisible();
+  await page.getByLabel('Do you personally provide services?').selectOption('yes');
   await page.getByLabel('First service name').fill('Consultation');
   await page.getByLabel('Price (₹)', { exact: true }).fill('500');
   await page.getByRole('button', { name: 'Save first service' }).click();
@@ -205,14 +206,20 @@ test('timetable filters preserve date/session and remembered details never retai
   await page.getByRole('checkbox', { name: 'Remember my name and phone on this device' }).check();
   await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
   await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
+  await expect(page.getByText('Payment under review',{exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Add to calendar (.ics)'})).toHaveCount(0);
+  expect((await page.request.post('http://127.0.0.1:3999/__verify')).ok()).toBe(true);
+  await page.getByRole('link',{name:'View or manage this booking'}).click();
   const downloaded = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Add to calendar (.ics)' }).click();
   expect((await downloaded).suggestedFilename()).toBe('typein-booking.ics');
+  await page.goBack();
   await page.reload();
   await expect(page.getByLabel('Full name')).toHaveValue('Remembered Synthetic');
   await expect(page.getByLabel('Mobile number')).toHaveValue('9000000002');
-  await expect(page.getByRole('checkbox', { name: /By booking, you agree/ })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /Send me WhatsApp booking updates/ })).not.toBeChecked();
   await page.getByRole('checkbox', { name: 'Remember my name and phone on this device' }).uncheck();
+  await page.goBack();
   await page.reload();
   await expect(page.getByLabel('Full name')).toHaveValue('');
 });

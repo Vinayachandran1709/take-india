@@ -41,7 +41,7 @@ export const audiences = [
 ] as const;
 
 export const principles = [
-  ["No app or login", "Customers book in their browser with their name and mobile number. A WhatsApp account is optional."],
+  ["No app or login", "Customers book with their name and mobile number. A WhatsApp account is optional."],
   ["Your money, direct", "Collect at the venue or ask for an advance to your own UPI ID."],
   ["No commission", "Pay a flat monthly price. Keep the value of each booking."],
   ["Availability checked", "Each appointment or class seat is checked again at confirmation."],
@@ -55,8 +55,8 @@ export const included = [
 ];
 
 export const faqs = [
-  ["How do I get started?", "Start your free trial with an email address and password. Add your business, first service and hours, then introduce customers to your store."],
-  ["Do my customers need an app or an account?", "No. They can book in their browser from Instagram, Google, a chat or your QR code. WhatsApp updates are optional."],
+  ["How do I get started?", "Sign up with an email address and password. Your free trial starts when you finish setup. Add your business, first service and hours, then introduce customers to your store."],
+  ["Do my customers need an app or an account?", "No. They can book from Instagram, Google, a chat or your QR code. WhatsApp updates are optional."],
   ["Can one business offer different services?", "Yes. Your store can list multiple services and scheduled classes, each with its own availability."],
   ["Can customers change a booking?", "Customers can open their confirmation to cancel or reschedule when the business’s policy permits it."],
   ["Can I add bookings that come by phone or walk-in?", "Yes. Add them in your dashboard using the same available times and seats."],

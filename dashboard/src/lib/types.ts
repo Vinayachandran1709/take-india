@@ -5,6 +5,9 @@ export type Merchant = {
   city: string | null
   logo_url: string | null
   cover_image_url: string | null
+  maps_url?: string | null
+  area?: string | null
+  owner_alert_phone?: string | null
   google_place_id: string | null
   id: string
   business_name: string
@@ -113,6 +116,9 @@ export type OwnerBooking = {
   end_time: string
   staff_name?: string
   intake_responses?: Record<string, unknown>
+  customer_note?: string
+  staff_requested?: boolean | null
+  can_correct?: boolean
   can_retain?: boolean
   can_message?: boolean
   refund_resolution?: string
@@ -134,7 +140,7 @@ export type OwnerBookingPage = {
 }
 
 export type CustomerPage = {
-  items: { id: string; full_name: string; phone_number: string; booking_count: number;
+  items: { id: string; full_name: string; phone_number: string; booking_count: number; attended_count: number; no_show_count: number;
     last_visit_date: string | null }[]
   total: number
   offset: number

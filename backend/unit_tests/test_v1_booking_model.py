@@ -143,8 +143,11 @@ async def test_public_cap_counts_cancelled_bookings_and_owner_can_override(monke
     from app.services import booking_service
 
     booking = SimpleNamespace(
-        merchant_id=uuid4(), customer_id=uuid4(), booking_status=BookingStatus.PENDING_PAYMENT,
-        hold_expires_at=datetime.now(UTC), amount_to_pay=Decimal("1.00"),
+        merchant_id=uuid4(),
+        customer_id=uuid4(),
+        booking_status=BookingStatus.PENDING_PAYMENT,
+        hold_expires_at=datetime.now(UTC),
+        amount_to_pay=Decimal("1.00"),
     )
     customer = SimpleNamespace(total_bookings_count=0)
     seen = []
@@ -169,9 +172,12 @@ async def test_public_cap_counts_cancelled_bookings_and_owner_can_override(monke
     assert "PENDING_PAYMENT" not in query
     assert "bookings.created_at >" in query
 
-    assert await booking_service.confirm_booking_without_payment(
-        Database(), object(), owner_override=True
-    ) is booking
+    assert (
+        await booking_service.confirm_booking_without_payment(
+            Database(), object(), owner_override=True
+        )
+        is booking
+    )
     assert len(seen) == 1
     assert customer.total_bookings_count == 1
 
@@ -186,9 +192,12 @@ async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
         booking_status=BookingStatus.CONFIRMED,
         payment_status=PaymentStatus.PENDING,
         booking_date=date(2030, 1, 7),
-        start_time=time(10), end_time=time(11),
-        staff_member_id=None, batch_schedule_id=None,
-        amount_to_pay=Decimal("0.00"), hold_expires_at=None,
+        start_time=time(10),
+        end_time=time(11),
+        staff_member_id=None,
+        batch_schedule_id=None,
+        amount_to_pay=Decimal("0.00"),
+        hold_expires_at=None,
         management_token_hash=None,
     )
     seen = []
@@ -308,7 +317,7 @@ def test_v1_migration_is_additive_and_reversible_without_database_access():
 
     config = Config()
     config.set_main_option("script_location", str(MIGRATION.parents[1]))
-    assert ScriptDirectory.from_config(config).get_heads() == ["10ac00000001"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["10ac00000002"]
 
     def render(operation):
         output = StringIO()

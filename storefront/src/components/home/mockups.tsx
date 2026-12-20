@@ -67,7 +67,7 @@ export function Policy() {
 }
 
 export function Advance() {
-  return <div className={s.pair} aria-hidden="true"><div className={s.specimen}><div className={s.specHead}>Customer’s advance</div><div className={s.advanceTotal}><strong className={s.amount}>₹500</strong><span className={s.qrSketch} aria-hidden="true">{["1110011","1011001","1110111","0001010","1100110","1001101","1110011"].join("").split("").map((pixel, index) => <i key={index} data-ink={pixel === "1"}/>)}</span></div><p>Paying Meera Salon / Bridal Trial</p><span className={s.pending}>Slot held for 29:41</span><div className={s.payActions}><span className={s.mockButton}>Pay with UPI app</span><span className={s.under}>I’ve paid</span></div></div>
+  return <div className={s.pair} aria-hidden="true"><div className={s.specimen}><div className={s.specHead}>Customer’s advance</div><div className={s.advanceTotal}><strong className={s.amount}>₹500</strong><span className={s.qrSketch} aria-hidden="true">{["1110011","1011001","1110111","0001010","1100110","1001101","1110011"].join("").split("").map((pixel, index) => <i key={index} data-ink={pixel === "1"}/>)}</span></div><p>Paying Meera Salon / Bridal Trial</p><span className={s.pending}>Slot held for 14:41</span><div className={s.payActions}><span className={s.mockButton}>Pay with UPI app</span><span className={s.under}>I’ve paid</span></div></div>
     <div className={s.specimen}><div className={s.specHead}>Owner’s booking record</div><h3>Divya K.</h3><p>Bridal Trial / Sat, 13:00</p><span className={s.pending}>Advance claimed</span><p>Check your UPI app first, then mark the advance received.</p><span className={s.mockButton}>Mark received</span></div></div>;
 }
 

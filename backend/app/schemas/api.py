@@ -94,6 +94,9 @@ class TokenResponse(ApiModel):
 
 
 class MerchantOut(ApiModel):
+    owner_alert_phone: str | None = None
+    area: str | None = None
+    maps_url: str | None = None
     retain_advance: bool | None = False
     business_vertical: str | None = None
     city: str | None = None
@@ -140,7 +143,39 @@ class ResetPasswordRequest(ApiModel):
 
 
 class MerchantUpdate(ApiModel):
+    area: str | None = Field(default=None, max_length=120)
+    owner_alert_phone: str | None = None
+    slug: str | None = Field(
+        default=None, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", min_length=3, max_length=30
+    )
+    maps_url: str | None = Field(default=None, max_length=2048)
     retain_advance: bool | None = None
+
+    @field_validator("maps_url")
+    @classmethod
+    def directions(cls, value):
+        from urllib.parse import urlsplit
+
+        if value is None:
+            return None
+        parts = urlsplit(value)
+        host = parts.netloc.lower()
+        long = host in {"google.com", "www.google.com", "google.co.in", "www.google.co.in"}
+        if (
+            parts.scheme != "https"
+            or "\\" in value
+            or not (
+                (long and (parts.path == "/maps" or parts.path.startswith("/maps/")))
+                or (
+                    host in {"maps.google.com", "maps.google.co.in", "maps.app.goo.gl"}
+                    and bool(parts.path.strip("/") or parts.query)
+                )
+                or (host == "goo.gl" and parts.path.startswith("/maps/"))
+            )
+        ):
+            raise ValueError("Paste a Google Maps share URL")
+        return value
+
     google_place_id: str | None = Field(
         default=None, min_length=1, max_length=255, pattern=r"^[A-Za-z0-9_-]+$"
     )
@@ -178,6 +213,7 @@ class MerchantUpdate(ApiModel):
             "timezone",
             "business_vertical",
             "retain_advance",
+            "slug",
         ):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be empty")
@@ -192,7 +228,7 @@ class MerchantUpdate(ApiModel):
             raise ValueError("Choose one of the six supported business types")
         return value
 
-    @field_validator("phone_number")
+    @field_validator("phone_number", "owner_alert_phone")
     @classmethod
     def normalize_optional_phone(cls, value: str | None) -> str | None:
         return normalized_phone(value) if value is not None else None
@@ -408,6 +444,8 @@ class BatchScheduleOut(BatchScheduleCreate):
 
 
 class PublicMerchantOut(ApiModel):
+    area: str | None = None
+    maps_url: str | None = None
     retain_advance: bool | None = False
     business_name: str
     slug: str
@@ -463,6 +501,7 @@ class AvailabilityResponse(ApiModel):
 
 
 class BookingInitiateRequest(ApiModel):
+    customer_note: str | None = Field(default=None, max_length=500)
     retention_acknowledged: bool = False
     turnstile_token: SecretStr | None = Field(default=None, max_length=2048)
     service_id: uuid.UUID

@@ -93,7 +93,7 @@ async def get_notification_details(
             Merchant.business_name,
             Customer.phone_number,
             Customer.full_name,
-            Merchant.phone_number,
+            func.coalesce(Merchant.owner_alert_phone, Merchant.phone_number),
             Merchant.email,
         )
         .select_from(Service)
@@ -169,6 +169,7 @@ async def enqueue_confirmation(db, booking, token, background_tasks, *, owner_al
         service_title, business_name, phone_number, customer_name, owner_phone, owner_email = (
             details
         )
+        customer_name = getattr(booking, "customer_display_name", None) or customer_name
         service_title = getattr(booking, "service_title", None) or service_title
         datetime_str = datetime.combine(booking.booking_date, booking.start_time).strftime(
             "%d %b %Y, %I:%M %p"

@@ -304,25 +304,29 @@ async def test_waitlist_rate_limit_is_per_client_and_expires():
 
 
 def test_waitlist_uses_railway_client_ip_only_in_railway(monkeypatch):
-    request = Request({
-        "type": "http",
-        "method": "POST",
-        "path": "/api/v1/waitlist",
-        "headers": [(b"x-real-ip", b"203.0.113.10")],
-        "client": ("10.0.0.1", 12345),
-    })
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/waitlist",
+            "headers": [(b"x-real-ip", b"203.0.113.10")],
+            "client": ("10.0.0.1", 12345),
+        }
+    )
     monkeypatch.delenv("RENDER", raising=False)
     monkeypatch.delenv("RAILWAY_ENVIRONMENT_ID", raising=False)
     assert client_address(request) == "10.0.0.1"
     monkeypatch.setenv("RAILWAY_ENVIRONMENT_ID", "test-railway-environment")
     assert client_address(request) == "203.0.113.10"
-    invalid = Request({
-        "type": "http",
-        "method": "POST",
-        "path": "/api/v1/waitlist",
-        "headers": [(b"x-real-ip", b"not-an-address")],
-        "client": ("10.0.0.1", 12345),
-    })
+    invalid = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/waitlist",
+            "headers": [(b"x-real-ip", b"not-an-address")],
+            "client": ("10.0.0.1", 12345),
+        }
+    )
     assert client_address(invalid) == "10.0.0.1"
 
 
@@ -337,7 +341,7 @@ def test_new_migration_only_creates_or_removes_waitlist_table():
     assert migration.down_revision == "e82f3b0125cd"
     config = Config()
     config.set_main_option("script_location", str(path.parents[1]))
-    assert ScriptDirectory.from_config(config).get_heads() == ["10ac00000001"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["10ac00000002"]
     actions = [(migration.upgrade, "CREATE TABLE"), (migration.downgrade, "DROP TABLE")]
     for method, keyword in actions:
         output = StringIO()
@@ -355,8 +359,7 @@ def test_new_migration_only_creates_or_removes_waitlist_table():
 
 def test_name_migration_only_changes_waitlist_table():
     path = (
-        Path(__file__).resolve().parents[1]
-        / "alembic/versions/a7d8c9012f34_add_waitlist_name.py"
+        Path(__file__).resolve().parents[1] / "alembic/versions/a7d8c9012f34_add_waitlist_name.py"
     )
     spec = importlib.util.spec_from_file_location("waitlist_name_migration", path)
     migration = importlib.util.module_from_spec(spec)

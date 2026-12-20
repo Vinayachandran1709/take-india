@@ -122,7 +122,9 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
                 db,
                 merchant=merchant,
                 service=service,
-                requested_staff_id=booking.staff_member_id,
+                requested_staff_id=None
+                if getattr(booking, "staff_requested", None) is False
+                else booking.staff_member_id,
                 booking_date=payload.new_booking_date,
                 start_time=payload.new_start_time,
                 end_time=new_end.time(),

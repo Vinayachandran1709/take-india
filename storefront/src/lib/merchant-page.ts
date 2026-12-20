@@ -18,7 +18,8 @@ export function publicImage(value: string | null) {
 }
 
 export function directions(merchant: Storefront["merchant"]) {
-  const query = merchant.address || merchant.city;
+  if (merchant.maps_url) return merchant.maps_url;
+  const query = [merchant.address,merchant.area,merchant.city].filter(Boolean).join(", ");
   if (!query && !merchant.google_place_id) return null;
   const params = new URLSearchParams({ api: "1", query: query || merchant.business_name });
   if (merchant.google_place_id) params.set("query_place_id", merchant.google_place_id);

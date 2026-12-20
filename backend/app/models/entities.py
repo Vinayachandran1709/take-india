@@ -73,6 +73,10 @@ class Merchant(TimestampMixin, Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     business_name: Mapped[str] = mapped_column(String(160), nullable=False)
     business_vertical: Mapped[str | None] = mapped_column(String(24))
+    area: Mapped[str | None] = mapped_column(String(120))
+    owner_alert_phone: Mapped[str | None] = mapped_column(String(24))
+    maps_url: Mapped[str | None] = mapped_column(String(2048))
+    owner_staff_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     city: Mapped[str | None] = mapped_column(String(120))
     auth_version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
@@ -429,6 +433,10 @@ class Booking(TimestampMixin, Base):
     booking_date: Mapped[date] = mapped_column(Date, nullable=False)
     start_time: Mapped[time] = mapped_column(Time, nullable=False)
     end_time: Mapped[time] = mapped_column(Time, nullable=False)
+    customer_display_name: Mapped[str | None] = mapped_column(String(160))
+    customer_note: Mapped[str | None] = mapped_column(String(500))
+    staff_requested: Mapped[bool | None] = mapped_column(Boolean)
+    attendance_marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     service_title: Mapped[str | None] = mapped_column(String(160))
     service_category: Mapped[str | None] = mapped_column(String(160))
     duration_minutes: Mapped[int | None] = mapped_column(Integer)
@@ -500,3 +508,10 @@ class BookingManagementLink(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
+
+
+class RedirectWindow(Base):
+    __tablename__ = "whatsapp_redirect_windows"
+
+    sender_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    reserved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

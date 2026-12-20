@@ -336,7 +336,7 @@ async def batch_values(
         payload.batch_schedule_id is None
         or payload.start_time is not None
         or payload.end_time is not None
-        or payload.staff_member_id is not None
+        or getattr(payload, "staff_member_id", None) is not None
     ):
         raise AppError(
             "VALIDATION_ERROR",
@@ -404,7 +404,7 @@ async def custom_order_values(
     if (
         payload.start_time is None
         or payload.end_time is None
-        or payload.staff_member_id is not None
+        or getattr(payload, "staff_member_id", None) is not None
         or payload.batch_schedule_id is not None
     ):
         raise AppError(
@@ -511,6 +511,9 @@ async def initiate_booking(
         {
             "merchant_id": merchant.id,
             "is_demo": is_demo,
+            "customer_display_name": payload.customer_name,
+            "customer_note": getattr(payload, "customer_note", None),
+            "staff_requested": getattr(payload, "staff_member_id", None) is not None,
             "service_title": service.title,
             "service_category": service.category,
             "duration_minutes": service.duration_minutes

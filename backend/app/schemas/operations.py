@@ -17,6 +17,9 @@ class OwnerBooking(BaseModel):
     booking_reference: str
     service_id: UUID
     service_title: str
+    customer_note: str | None = None
+    staff_requested: bool | None = None
+    can_correct: bool = False
     staff_name: str | None = None
     intake_responses: dict[str, object] = Field(default_factory=dict)
     can_retain: bool = False
@@ -53,6 +56,8 @@ class CustomerItem(BaseModel):
     id: UUID
     full_name: str
     phone_number: str
+    attended_count: int = 0
+    no_show_count: int = 0
     booking_count: int
     last_visit_date: date | None
 
@@ -65,6 +70,7 @@ class CustomerPage(BaseModel):
 
 
 class AttendanceRequest(BaseModel):
+    confirm_correction: bool = False
     attended: bool
 
 

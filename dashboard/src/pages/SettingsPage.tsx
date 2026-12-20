@@ -8,10 +8,11 @@ import type { Merchant, OperatingHour } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const defaultHours: OperatingHour[] = dayNames.map((_, day) => ({ day_of_week: day, open_time: '10:00', close_time: '19:00', is_closed: day === 0 }))
+const defaultHours: OperatingHour[] = dayNames.map((_, day) => ({ day_of_week: day, open_time: '10:00', close_time: '20:00', is_closed: false }))
 const verticals = [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal studio'], ['NAIL_STUDIO', 'Nail studio'], ['YOGA_DANCE', 'Yoga or dance studio'], ['BEAUTY_CLINIC', 'Beauty clinic'], ['HEALTH_WELLNESS', 'Health and wellness clinic']]
 
 export function SettingsPage() {
+  const history = useDashboardQuery<{total:number}>('/merchants/me/bookings',{period:'all',limit:1})
   const profile = useDashboardQuery<Merchant>('/merchant/me')
   const schedule = useDashboardQuery<OperatingHour[]>('/operating-hours')
   const [savedMerchant, setMerchant] = useState<Merchant | null>(null)
@@ -28,7 +29,11 @@ export function SettingsPage() {
     const form = new FormData(event.currentTarget)
     const values: Record<string, unknown> = {}
     for (const name of ['business_name', 'owner_name', 'phone_number', 'timezone']) values[name] = form.get(name)
-    for (const name of ['address', 'city', 'logo_url', 'cover_image_url', 'google_place_id']) values[name] = form.get(name) || null
+    for (const name of ['address', 'city', 'logo_url', 'cover_image_url', 'maps_url','area','owner_alert_phone']) values[name] = form.get(name) || null
+    if (form.get('slug') && form.get('slug') !== merchant?.slug) {
+      if (!window.confirm('Changing your address breaks all previously shared links and QR codes. Continue?')) return
+      values.slug = form.get('slug')
+    }
     if (form.get('business_vertical')) values.business_vertical = form.get('business_vertical')
     setBusy(true); setMessage('')
     try { const { data } = await api.patch<Merchant>('/merchant/me', values); setMerchant(data); setMessage('Profile saved.') }
@@ -43,20 +48,24 @@ export function SettingsPage() {
     finally { setBusy(false) }
   }
   return <div className="mx-auto max-w-5xl"><h1 className="text-3xl font-bold tracking-tight">Business settings</h1><p className="mt-2 text-[#68756e]">Merchant-local times use {merchant.timezone}.</p>
-    <ChangePolicySettings /><UpiSettings merchant={merchant} onSaved={setMerchant} /><SharePage />
+    <ChangePolicySettings /><UpiSettings merchant={merchant} onSaved={setMerchant} /><SharePage key={merchant.slug} />
     <div className="mt-8 grid gap-7 xl:grid-cols-2"><section className="panel"><h2>Profile</h2>
       <form onSubmit={saveProfile} className="mt-5 grid gap-4"><fieldset disabled={busy} className="contents">
         <label>Business name<input required name="business_name" minLength={2} maxLength={160} defaultValue={merchant.business_name} /></label>
         <label>Owner name<input required name="owner_name" minLength={2} maxLength={120} defaultValue={merchant.owner_name} /></label>
         <label>Business type<select name="business_vertical" defaultValue={merchant.business_vertical ?? ''}><option value="">Keep existing classification</option>{verticals.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
         <label>Phone<input required name="phone_number" type="tel" defaultValue={merchant.phone_number} /></label>
+        <label>Store address · typein.co/<input name="slug" required disabled={history.data?.total !== 0} minLength={3} maxLength={30} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" defaultValue={merchant.slug} /></label>
+        <p>{history.data?.total === 0 ? 'Changing this breaks shared links and QR codes. Download a new QR after saving.' : 'The address locks after the first booking.'}</p>
+        <label>Private WhatsApp for owner alerts (optional)<input name="owner_alert_phone" type="tel" defaultValue={merchant.owner_alert_phone ?? ''} placeholder="Uses the business phone if empty" /></label>
+        <label>Area / neighbourhood<input name="area" maxLength={120} defaultValue={merchant.area ?? ''} /></label>
         <label>City<input name="city" minLength={2} maxLength={120} defaultValue={merchant.city ?? ''} /></label>
         <label>Address<textarea name="address" rows={3} defaultValue={merchant.address ?? ''} /></label>
-        <label>Google Maps place ID (optional)<input name="google_place_id" maxLength={255} pattern="[A-Za-z0-9_-]+" defaultValue={merchant.google_place_id ?? ''} /></label>
-        <p className="text-sm text-[#68756e]">Directions use your address/city and optional place ID. No map is embedded.</p>
-        <label>Logo image URL<input name="logo_url" type="url" maxLength={500} defaultValue={merchant.logo_url ?? ''} /></label>
+        <label>Google Maps share URL (optional)<input type="url" name="maps_url" maxLength={2048} defaultValue={merchant.maps_url ?? ''} /></label>
+        <p>In Google Maps choose Share and Copy link. If blank, saved place details still apply.</p>
+        <details><summary>Optional logo and cover</summary><label>Logo image URL<input name="logo_url" type="url" maxLength={500} defaultValue={merchant.logo_url ?? ''} /></label>
         <label>Cover image URL<input name="cover_image_url" type="url" maxLength={500} defaultValue={merchant.cover_image_url ?? ''} /></label>
-        <p className="text-sm text-[#68756e]">Use public HTTPS image links. Direct image uploads are deferred for this pilot.</p>
+        <p className="text-sm text-[#68756e]">Use public HTTPS image links.</p></details>
         <label>Timezone<input required name="timezone" defaultValue={merchant.timezone} /></label>
         <button className="primary" disabled={busy}><Save size={17} /> Save profile</button>
       </fieldset></form></section>

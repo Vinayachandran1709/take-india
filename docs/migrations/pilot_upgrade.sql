@@ -18,4 +18,21 @@ UPDATE bookings b SET service_title=s.title, service_category=s.category,
 
 UPDATE alembic_version SET version_num='10ac00000001' WHERE alembic_version.version_num = '9e72b1a430c6';
 
+-- Running upgrade 10ac00000001 -> 10ac00000002
+
+ALTER TABLE merchants ADD area varchar(120), ADD owner_alert_phone varchar(24),
+        ADD maps_url varchar(2048), ADD owner_staff_id uuid;
+
+ALTER TABLE bookings ADD customer_display_name varchar(160),
+        ADD customer_note varchar(500), ADD staff_requested boolean,
+        ADD attendance_marked_at timestamptz;
+
+UPDATE bookings b SET customer_display_name=c.full_name FROM customers c
+        WHERE c.id=b.customer_id AND c.merchant_id=b.merchant_id;
+
+CREATE TABLE whatsapp_redirect_windows
+        (sender_hash varchar(64) PRIMARY KEY, reserved_at timestamptz NOT NULL);
+
+UPDATE alembic_version SET version_num='10ac00000002' WHERE alembic_version.version_num = '10ac00000001';
+
 COMMIT;

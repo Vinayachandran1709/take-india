@@ -80,7 +80,7 @@ export function BillingPage() {
         key: data.key_id,
         subscription_id: data.subscription_id,
         name: 'typein',
-        description: 'Rs 1,499 per month',
+        description: '₹1,499 per month',
         prefill: {
           name: merchant.business_name,
           email: merchant.email,
@@ -130,7 +130,7 @@ export function BillingPage() {
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>}
       {summary && <section className="rounded-3xl border border-[#dce4df] bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-xl font-bold text-[#123c2d]">typein monthly</h2><p className="mt-1 text-[#456254]">Rs 1,499 per month</p></div>
+          <div><h2 className="text-xl font-bold text-[#123c2d]">typein monthly</h2><p className="mt-1 text-[#456254]">₹1,499 per month</p></div>
           <span className="rounded-full bg-[#eaf5ee] px-4 py-2 text-sm font-bold capitalize text-[#166b4a]">{summary.effective_status.replace('_', ' ')}</span>
         </div>
         <dl className="mt-6 grid gap-4 border-t border-[#dce4df] pt-5 text-sm sm:grid-cols-2">
@@ -150,7 +150,7 @@ export function BillingPage() {
           {confirmCancel && <div className="w-full rounded-xl border border-[#e6cf9b] bg-[#fff8e9] p-4"><p className="text-sm text-[#614819]">{summary.effective_status === 'trialing' ? 'Cancel now? Your free trial will continue until its original end date.' : 'Cancel at the end of this billing cycle? You can keep using typein until then.'}</p><div className="mt-3 flex gap-3"><button type="button" onClick={() => void cancel()} disabled={busy} className="rounded-lg bg-[#123c2d] px-4 py-2 font-semibold text-white disabled:opacity-50">Confirm cancellation</button><button type="button" onClick={() => setConfirmCancel(false)} className="rounded-lg px-4 py-2 font-semibold text-[#123c2d]">Keep subscription</button></div></div>}
         </div>
       </section>}
-      {billing && <section className="rounded-3xl border border-[#dce4df] bg-white p-6 shadow-sm sm:p-8"><h2 className="text-xl font-bold text-[#123c2d]">Payment history</h2>{billing.payments.length === 0 ? <p className="mt-4 text-[#456254]">No subscription payments recorded yet.</p> : <ul className="mt-4 divide-y divide-[#dce4df]">{billing.payments.map((payment) => <li key={payment.razorpay_payment_id} className="flex flex-wrap items-center justify-between gap-2 py-4 text-sm"><span><span className="block font-semibold">Rs {(payment.amount_paise / 100).toLocaleString('en-IN')}</span><span className="text-[#456254]">{displayDate(payment.paid_at)}</span></span><span className="capitalize text-[#456254]">{payment.status}</span></li>)}</ul>}</section>}
+      {billing && <section className="rounded-3xl border border-[#dce4df] bg-white p-6 shadow-sm sm:p-8"><h2 className="text-xl font-bold text-[#123c2d]">Payment history</h2>{billing.payments.length === 0 ? <p className="mt-4 text-[#456254]">No subscription payments recorded yet.</p> : <ul className="mt-4 divide-y divide-[#dce4df]">{billing.payments.map((payment) => <li key={payment.razorpay_payment_id} className="flex flex-wrap items-center justify-between gap-2 py-4 text-sm"><span><span className="block font-semibold">₹{(payment.amount_paise / 100).toLocaleString('en-IN')}</span><span className="text-[#456254]">{displayDate(payment.paid_at)}</span></span><span className="capitalize text-[#456254]">{payment.status}</span></li>)}</ul>}</section>}
     </div>
   )
 }

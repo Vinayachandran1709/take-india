@@ -110,7 +110,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
           <div><dt className="text-[var(--muted)]">Date</dt><dd className="font-semibold">{booking.booking_date}</dd></div>
           <div><dt className="text-[var(--muted)]">Time</dt><dd className="font-semibold">{booking.start_time.slice(0, 5)}–{booking.end_time.slice(0, 5)}</dd></div>
-          <div><dt className="text-[var(--muted)]">Status</dt><dd className="font-semibold">{booking.booking_status.replaceAll("_", " ")}</dd></div>
+          <div><dt className="text-[var(--muted)]">Status</dt><dd className="font-semibold">{booking.booking_status.replaceAll("_", " ").toLowerCase()}</dd></div>
           <div><dt className="text-[var(--muted)]">Reference</dt><dd className="font-semibold">{booking.booking_reference}</dd></div>
         </dl>
         <p className="mt-4 text-xs text-[var(--muted)]">Times shown in {booking.timezone}.</p>

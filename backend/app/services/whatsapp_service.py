@@ -50,6 +50,10 @@ async def _send_template(template_name: str, phone_number: str, *parameters: str
             ],
         },
     }
+    return await send_payload(settings, payload)
+
+
+async def send_payload(settings, payload) -> SendResult:
     url = (
         f"https://graph.facebook.com/{settings.whatsapp_api_version}/"
         f"{settings.whatsapp_phone_number_id}/messages"
@@ -191,8 +195,9 @@ async def dispatch_booking_message(
         async with SessionLocal() as db:
             # Booking mutations lock merchant before booking. Match that order before
             # the log INSERT acquires its booking/merchant foreign-key locks.
-            await db.execute(select(Merchant.id).where(
-                Merchant.id == merchant_id).with_for_update())
+            await db.execute(
+                select(Merchant.id).where(Merchant.id == merchant_id).with_for_update()
+            )
             db.add(
                 MessageLog(
                     id=record_id,
@@ -226,7 +231,8 @@ async def dispatch_booking_message(
                 "typein booking update",
                 "<p>A booking update needs your attention. Open your typein dashboard.</p>",
                 "A booking update needs your attention. Open your typein dashboard.",
-                idempotency_key=f"owner-alert/{record_id}", max_attempts=3,
+                idempotency_key=f"owner-alert/{record_id}",
+                max_attempts=3,
             )
     except Exception:
         # Logging must not include exception text: an HTTP library may include credentials.

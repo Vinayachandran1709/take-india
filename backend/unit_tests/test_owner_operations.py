@@ -64,7 +64,7 @@ class Database:
         )
         self.queries = []
         self.commits = 0
-        self.stream_result = Result([(self.customer, 3, None)])
+        self.stream_result = Result([(self.customer, 3, None, 1, 1)])
 
     async def scalar(self, query):
         self.queries.append(query)
@@ -80,7 +80,7 @@ class Database:
     async def execute(self, query):
         self.queries.append(query)
         if query.column_descriptions[0]["entity"].__name__ == "Customer":
-            return Result([(self.customer, 3, None)])
+            return Result([(self.customer, 3, None, 1, 1)])
         return Result([(self.booking, "Synthetic Service", "Synthetic Customer", "+919000000001")])
 
     async def scalars(self, query):
@@ -191,6 +191,8 @@ async def test_customer_statistics_count_only_agreed_statuses_and_attended_visit
     async with client_for(db) as client:
         response = await client.get("/api/v1/merchants/me/customers")
     assert response.status_code == 200
+    assert response.json()["items"][0]["attended_count"] == 1
+    assert response.json()["items"][0]["no_show_count"] == 1
     assert response.json()["items"][0]["booking_count"] == 3
     query = db.queries[-1]
     params = query.compile().params

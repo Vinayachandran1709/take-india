@@ -1,5 +1,28 @@
 BEGIN;
 
+-- Running downgrade 10ac00000002 -> 10ac00000001
+
+DO $$ BEGIN
+        IF EXISTS (SELECT FROM whatsapp_redirect_windows)
+        OR EXISTS (SELECT FROM merchants WHERE area IS NOT NULL OR owner_alert_phone IS NOT NULL
+                    OR maps_url IS NOT NULL OR owner_staff_id IS NOT NULL)
+        OR EXISTS (SELECT FROM bookings b JOIN customers c ON c.id=b.customer_id
+                   AND c.merchant_id=b.merchant_id WHERE b.customer_note IS NOT NULL
+                   OR b.attendance_marked_at IS NOT NULL OR b.staff_requested IS NOT NULL
+                   OR b.customer_display_name IS DISTINCT FROM c.full_name)
+        THEN RAISE EXCEPTION 'Preserve pilot operations. Use a forward fix.'; END IF;
+        END $$;
+
+DROP TABLE whatsapp_redirect_windows;
+
+ALTER TABLE bookings DROP COLUMN customer_display_name,
+        DROP COLUMN customer_note, DROP COLUMN staff_requested, DROP COLUMN attendance_marked_at;
+
+ALTER TABLE merchants DROP COLUMN area, DROP COLUMN owner_alert_phone,
+        DROP COLUMN maps_url, DROP COLUMN owner_staff_id;
+
+UPDATE alembic_version SET version_num='10ac00000001' WHERE alembic_version.version_num = '10ac00000002';
+
 -- Running downgrade 10ac00000001 -> 9e72b1a430c6
 
 DO $$ BEGIN

@@ -139,7 +139,14 @@ async def save_first_service(
         merchant.upi_id = payload.upi_id
         merchant.upi_payee_name = payload.upi_payee_name.strip()
     ensure_advance_ready(merchant, payload.service.advance_token_amount)
-    staff_ids = payload.service.staff_member_ids
+    staff_ids = list(payload.service.staff_member_ids)
+    if payload.owner_provides_services:
+        owner = StaffMember(merchant_id=merchant.id, name=merchant.owner_name, is_active=True)
+        db.add(owner)
+        await db.flush()
+        merchant.owner_staff_id = owner.id
+        if payload.service.booking_mode == "APPOINTMENT":
+            staff_ids.append(owner.id)
     await validate_staff_ids(staff_ids, merchant.id, db)
     values = payload.service.model_dump(exclude={"staff_member_ids"})
     apply_merchant_policy(merchant, values)
@@ -152,7 +159,7 @@ async def save_first_service(
             for item in staff_ids
         ]
     )
-    teacher_id = None
+    teacher_id = getattr(merchant, "owner_staff_id", None)
     if payload.teacher_name:
         teacher = StaffMember(merchant_id=merchant.id, name=payload.teacher_name, is_active=True)
         db.add(teacher)

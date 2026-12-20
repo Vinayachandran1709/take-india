@@ -33,6 +33,7 @@ export function BookingForm({ retainAdvance, slug, service, businessName, minDat
   const [customEnd, setCustomEnd] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [note,setNote] = useState("");
   const [remember, setRemember] = useState(false);
   const [verification, setVerification] = useState("");
   const [verificationAttempt, setVerificationAttempt] = useState(0);
@@ -101,6 +102,7 @@ export function BookingForm({ retainAdvance, slug, service, businessName, minDat
         customer_name: name,
         customer_phone: phone,
         retention_acknowledged: agreed,
+        customer_note: note.trim() || null,
         whatsapp_consent: whatsappConsent,
         booking_date: bookingDate,
         custom_field_responses: responses,
@@ -211,9 +213,11 @@ export function BookingForm({ retainAdvance, slug, service, businessName, minDat
           <label className="text-sm font-semibold">Full name<input required value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
           <label className="text-sm font-semibold">Mobile number<input required type="tel" inputMode="tel" placeholder="9876543210" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
         </div>
-        <label className="mt-5 flex items-start gap-3 text-sm leading-6 text-[var(--muted)]">
+        {service.booking_mode === "BATCH" && <p className="mt-4">One seat per booking. For two or more seats, leave a note or contact the business. A note does not reserve extra seats.</p>}
+        <label className="mt-3 block">Note for the business (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>
+        <label className="mt-5 flex items-start gap-3 rounded-xl bg-[#eff8f0] p-4 text-sm leading-6 text-[var(--muted)]">
           <input type="checkbox" checked={whatsappConsent} onChange={(event) => setWhatsappConsent(event.target.checked)} className="mt-1 size-4 shrink-0 accent-[var(--brand)]" />
-          <span>By booking, you agree {businessName} and typein may contact you on WhatsApp about this booking.</span>
+          <span>Send me WhatsApp booking updates for {businessName} from typein’s shared number (optional). For help, contact the business directly.</span>
         </label>
         <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>
         {retainAdvance && Number(service.advance_token_amount) > 0 && <label className="mt-4 block"><input type="checkbox" required checked={agreed} onChange={event => setAgreed(event.target.checked)} /> I agree that if I cancel, the business keeps my advance. This applies only when I cancel.</label>}

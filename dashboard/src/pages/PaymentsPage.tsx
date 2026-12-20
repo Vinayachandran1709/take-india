@@ -1,3 +1,4 @@
+import { rupees } from '../lib/money'
 import { type FormEvent, useEffect, useState } from 'react'
 import { api, errorMessage } from '../lib/api'
 
@@ -65,7 +66,7 @@ export function PaymentsPage() {
     </section>
     {message && <p role="status" className="rounded-xl bg-white p-4">{message}</p>}
     <section className="panel"><div className="flex items-center justify-between"><h2>Latest 50 bookings</h2><button onClick={() => void refresh().catch((error) => setMessage(errorMessage(error)))}>Refresh</button></div>
-      <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>Booking</th><th>Status</th><th>Paid / balance</th></tr></thead><tbody>{bookings.map((booking) => <tr key={booking.booking_reference} className="border-t"><td className="p-3">{booking.service_name}<br />{booking.booking_date}<br />{booking.booking_reference}</td><td className="p-3">{booking.booking_status}<br />{booking.payment_status}<br />{booking.provider_status}{booking.reconciliation_state === "DUPLICATE_CAPTURE_REVIEW" && <p>Duplicate capture needs investigation</p>}{booking.receipt && <p className="text-xs">{booking.receipt}</p>}{booking.payment_review_required && <p className="font-bold text-amber-800">Captured payment needs review</p>}</td><td className="p-3">₹{booking.amount_paid} / ₹{booking.balance_due}</td></tr>)}</tbody></table>{bookings.length === 0 && <p className="py-5">No bookings yet.</p>}</div>
+      <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>Booking</th><th>Status</th><th>Paid / balance</th></tr></thead><tbody>{bookings.map((booking) => <tr key={booking.booking_reference} className="border-t"><td className="p-3">{booking.service_name}<br />{booking.booking_date}<br />{booking.booking_reference}</td><td className="p-3">{booking.booking_status}<br />{booking.payment_status}<br />{booking.provider_status}{booking.reconciliation_state === "DUPLICATE_CAPTURE_REVIEW" && <p>Duplicate capture needs investigation</p>}{booking.receipt && <p className="text-xs">{booking.receipt}</p>}{booking.payment_review_required && <p className="font-bold text-amber-800">Captured payment needs review</p>}</td><td className="p-3">{rupees(booking.amount_paid)} / {rupees(booking.balance_due)}</td></tr>)}</tbody></table>{bookings.length === 0 && <p className="py-5">No bookings yet.</p>}</div>
     </section>
   </div>
 }

@@ -42,7 +42,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     <section className="flex items-center justify-center px-5 py-10 sm:px-10"><div className="w-full max-w-md rounded-3xl border border-[#dce4df] bg-white p-7 shadow-[0_24px_80px_rgba(18,60,45,0.09)] sm:p-9">
       <span className="mb-5 grid size-12 place-items-center rounded-2xl bg-[#edf6f1] text-[#176848]"><LockKeyhole size={21} /></span>
       <h2 className="text-3xl font-bold tracking-[-0.035em]">{mode === 'login' ? 'Welcome back' : 'Create your typein account'}</h2>
-      <p className="mt-2 text-sm leading-6 text-[#66736c]">{mode === 'login' ? 'Sign in to manage your bookings.' : `Step 1 of 4 · Your ${trialDays}-day trial starts when you create an account.`}</p>
+      <p className="mt-2 text-sm leading-6 text-[#66736c]">{mode === 'login' ? 'Sign in to manage your bookings.' : `Step 1 of 4 · Your ${trialDays}-day trial starts when you finish setup.`}</p>
       {session.status === 'unavailable' && <p role="status" className="mt-4 text-sm">Your previous sign-in could not be checked. <button className="underline" onClick={() => void session.reload()}>Try again</button> or sign in below.</p>}
       <form onSubmit={submit} className="mt-7 grid gap-4">
         <label>Email address<input required name="email" type="email" autoComplete="username" /></label>

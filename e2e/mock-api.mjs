@@ -42,13 +42,13 @@ function reset() {
 reset();
 function booking() {
   return { booking_reference: 'TI-SYNTHETIC-1', booking_date: '2030-01-07', start_time: '10:00:00',
-    end_time: '11:00:00', booking_status: status, advance_status: status === 'PAYMENT_UNDER_REVIEW' ? 'CLAIMED' : 'AWAITING',
+    end_time: '11:00:00', booking_status: status, advance_status: status === 'PAYMENT_UNDER_REVIEW' ? 'CLAIMED' : status === 'CONFIRMED' ? 'RECEIVED' : 'AWAITING',
     payment_status: 'PENDING', management_token: token, service_id: serviceId, merchant_id: merchantId,
     merchant_slug: merchant.slug, booking_mode: 'APPOINTMENT', service_title: services[0].title,
     business_name: merchant.business_name, timezone: merchant.timezone, change_cutoff_hours: 24,
     can_cancel: status === 'CONFIRMED', can_reschedule: status === 'CONFIRMED',
     amount_to_pay: '25.00', amount_paid: '0.00', server_now: new Date().toISOString(),
-    hold_expires_at: status === 'PENDING_PAYMENT' ? new Date(Date.now() + 30 * 60000).toISOString() : null,
+    hold_expires_at: status === 'PENDING_PAYMENT' ? new Date(Date.now() + 15 * 60000).toISOString() : null,
     payment: status === 'PENDING_PAYMENT' ? { upi_id: merchant.upi_id, payee_name: merchant.upi_payee_name,
       amount: '25.00', reference: 'TI-SYNTHETIC-1', upi_uri: 'upi://pay?pa=synthetic%40upi&am=25.00&cu=INR', qr_image: tinyPng } : null };
 }
@@ -68,6 +68,7 @@ http.createServer(async (request, response) => {
   const reply = (data, status = 200) => { response.writeHead(status).end(JSON.stringify(data)); };
   if (path === '/health') return reply({ mode: 'mocked-browser-no-db' });
   if (path === '/__reset') { reset(); return reply({ reset: true }); }
+  if (path === '/__verify' && request.method==='POST' && status==='PAYMENT_UNDER_REVIEW') { status='CONFIRMED'; return reply({ok:true}); }
   if (path === '/__counts') return reply({ confirmations, booking_status: ownerBooking.booking_status });
   const signedIn = session && request.headers.cookie?.includes(`mock_session=${session}`);
   if (path === '/api/v1/merchant/me' || path === '/api/v1/auth/me') return signedIn ? reply(merchant) : reply({ error: { message: 'Sign in to continue' } }, 401);
