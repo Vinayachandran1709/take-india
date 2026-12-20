@@ -111,6 +111,7 @@ async def create_service(
     merchant = await lock_merchant_policy(merchant, db)
     ensure_advance_ready(merchant, payload.advance_token_amount, payload.is_active)
     values = payload.model_dump(exclude={"staff_member_ids"})
+    values["appointment_options"] = payload.model_dump(mode="json")["appointment_options"]
     apply_merchant_policy(merchant, values)
     service = Service(merchant_id=merchant.id, **values)
     db.add(service)
@@ -164,6 +165,8 @@ async def update_service(
         "cancel_cutoff_hours": service.cancel_cutoff_hours,
         "is_active": service.is_active,
         "staff_member_ids": requested_staff_ids,
+        "appointment_options": getattr(service, "appointment_options", None),
+        "demo_seats_per_session": getattr(service, "demo_seats_per_session", None),
         **changes,
     }
     validated = ServiceValues.model_validate(merged)
@@ -171,6 +174,8 @@ async def update_service(
     if service.booking_mode != validated.booking_mode:
         raise AppError("INVALID_MODE", "Create another service to change booking type.", 400)
     for field, value in validated.model_dump(exclude={"staff_member_ids"}).items():
+        if field == "appointment_options":
+            value = validated.model_dump(mode="json")[field]
         setattr(service, field, value)
     ids = validated.staff_member_ids
     if (

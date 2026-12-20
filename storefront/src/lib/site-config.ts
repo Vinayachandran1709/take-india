@@ -17,7 +17,9 @@ export const SITE_CONFIG = {
   SUPPORT: "Support is available by email and phone. Replies typically arrive within 2 working days.",
   EFFECTIVE_DATE: "9 November 2026",
   SIGNUP_ENABLED: false,
-  SIGNUP_URL: "https://app.typein.co/signup",
+  SIGNUP_URL: process.env.NEXT_PUBLIC_API_URL?.startsWith("https://typein-v1-api-staging.up.railway.app/")
+    ? "https://take-india-dashboard-git-43e1ca-imvinayachandran-1720s-projects.vercel.app/signup"
+    : "https://app.typein.co/signup",
   PRODUCT_VIDEO_URL: "",
 } as const;
 

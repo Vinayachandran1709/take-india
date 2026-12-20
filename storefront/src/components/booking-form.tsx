@@ -8,6 +8,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { apiBaseUrl } from "@/lib/api";
 import { PaymentPanel } from "@/components/payment-panel";
 import { BookingVerification } from "@/components/booking-verification";
+import { AppointmentOptions, type AppointmentSelection } from "@/components/appointment-options";
 import type {
   Availability,
   AvailabilitySlot,
@@ -21,7 +22,9 @@ function shortTime(value: string): string {
   return value.slice(0, 5);
 }
 
-export function BookingForm({ retainAdvance, slug, service, businessName, minDate, initialDate, initialSession }: { retainAdvance?: boolean; slug: string; service: Service; businessName: string; minDate: string; initialDate: string; initialSession: string }) {
+export function BookingForm({ retainAdvance, slug, service, otherServices = [], businessName, minDate, initialDate, initialSession }: { retainAdvance?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; minDate: string; initialDate: string; initialSession: string }) {
+  const [selection, setSelection] = useState<AppointmentSelection>({ variant_id: null, add_on_ids: [], additional_service_ids: [] });
+  const [useDemo, setUseDemo] = useState(false);
   const [bookingDate, setBookingDate] = useState(initialDate);
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [availabilityState, setAvailabilityState] = useState<"loading" | "ready" | "error">(
@@ -62,7 +65,8 @@ export function BookingForm({ retainAdvance, slug, service, businessName, minDat
     const controller = new AbortController();
     axios
       .get<Availability>(`${apiBaseUrl}/storefront/${encodeURIComponent(slug)}/available-slots`, {
-        params: { service_id: service.id, date: bookingDate },
+        params: { service_id: service.id, date: bookingDate, ...selection },
+        paramsSerializer: { indexes: null },
         signal: controller.signal,
       })
       .then(({ data }) => {
@@ -74,14 +78,17 @@ export function BookingForm({ retainAdvance, slug, service, businessName, minDat
         if (!axios.isCancel(requestError)) setAvailabilityState("error");
       });
     return () => controller.abort();
-  }, [bookingDate, service.id, slug, initialDate, initialSession]);
+  }, [bookingDate, service.id, slug, initialDate, initialSession, selection]);
 
-  const slots = availability?.available_slots ?? [];
+  const slots = availabilityState === "ready" ? availability?.available_slots ?? [] : [];
+  const quote = availabilityState === "ready" ? availability?.appointment_total : null;
+  const selectedOptions = Boolean(selection.variant_id || selection.add_on_ids.length || selection.additional_service_ids.length);
+  const advance = useDemo ? 0 : Number(quote?.advance ?? service.advance_token_amount);
   const canSubmit = useMemo(() => {
-    if (!name.trim() || !phone.trim()) return false;
+    if (!name.trim() || !phone.trim() || availabilityState !== "ready" || (selectedOptions && !quote)) return false;
     if (service.booking_mode === "CUSTOM_ORDER") return Boolean(customStart && customEnd);
-    return Boolean(selectedSlot);
-  }, [customEnd, customStart, name, phone, selectedSlot, service.booking_mode]);
+    return Boolean(selectedSlot && (!useDemo || selectedSlot.demo_seats_remaining));
+  }, [availabilityState, customEnd, customStart, name, phone, selectedSlot, service.booking_mode, selectedOptions, quote, useDemo]);
 
   function changeDate(value: string) {
     setBookingDate(value);
@@ -108,10 +115,15 @@ export function BookingForm({ retainAdvance, slug, service, businessName, minDat
         custom_field_responses: responses,
       };
       if (service.booking_mode === "APPOINTMENT") {
+        if (selectedOptions) {
+          intent.appointment = selection;
+          intent.expected_appointment = quote;
+        }
         intent.start_time = selectedSlot?.start_time;
         if (staffId) intent.staff_member_id = staffId;
       } else if (service.booking_mode === "BATCH") {
         intent.batch_schedule_id = selectedSlot?.batch_schedule_id;
+        if (useDemo) intent.use_demo_seat = true;
       } else {
         intent.start_time = customStart;
         intent.end_time = customEnd;
@@ -169,8 +181,17 @@ export function BookingForm({ retainAdvance, slug, service, businessName, minDat
 
   return (
     <form id="booking-form" onSubmit={submit} className="min-w-0 scroll-mt-5 space-y-7">
+      {service.booking_mode === "APPOINTMENT" && <AppointmentOptions service={service} otherServices={otherServices}
+        selection={selection} quote={quote} onChange={value => {
+          setSelection(value); setAvailabilityState("loading"); setSelectedSlot(null); setStaffId(""); setAgreed(false);
+        }} />}
       <section className="min-w-0 overflow-hidden rounded-3xl border border-[var(--border)] bg-white p-5 shadow-sm sm:p-7">
         <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarDays size={19} /> Choose a date</h2>
+        {Boolean(service.demo_seats_per_session) && <label className="mt-4 flex gap-2">
+          <input type="checkbox" checked={useDemo} onChange={event => {
+            setUseDemo(event.target.checked); setSelectedSlot(null); setAgreed(false);
+          }} /> Book a free trial seat · one per person at this business
+        </label>}
         <label className="mt-4 block text-sm font-semibold">Booking date<input type="date" min={minDate} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4 outline-none focus:border-[var(--brand)]" /></label>
         <div className="mt-5">
           {availabilityState === "loading" && <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><LoaderCircle className="animate-spin" size={17} /> Checking live availability…</p>}
@@ -187,7 +208,7 @@ export function BookingForm({ retainAdvance, slug, service, businessName, minDat
           )}
           {service.booking_mode === "BATCH" && (
             <div className="space-y-2">
-              {slots.filter((slot) => slot.available).map((slot) => (
+              {slots.filter((slot) => slot.available && (!useDemo || slot.demo_seats_remaining)).map((slot) => (
                 <button key={slot.batch_schedule_id} type="button" onClick={() => setSelectedSlot(slot)} className={`flex w-full items-center justify-between rounded-xl border p-4 text-left ${selectedSlot?.batch_schedule_id === slot.batch_schedule_id ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
                   <span><span className="block font-semibold">{shortTime(slot.start_time)}–{shortTime(slot.end_time)}</span><span className="text-xs text-[var(--muted)]">{slot.remaining_capacity} seats remaining{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}</span></span><Users size={18} />
                 </button>
@@ -220,7 +241,7 @@ export function BookingForm({ retainAdvance, slug, service, businessName, minDat
           <span>Send me WhatsApp booking updates for {businessName} from typein’s shared number (optional). For help, contact the business directly.</span>
         </label>
         <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>
-        {retainAdvance && Number(service.advance_token_amount) > 0 && <label className="mt-4 block"><input type="checkbox" required checked={agreed} onChange={event => setAgreed(event.target.checked)} /> I agree that if I cancel, the business keeps my advance. This applies only when I cancel.</label>}
+        {retainAdvance && advance > 0 && <label className="mt-4 block"><input type="checkbox" required checked={agreed} onChange={event => setAgreed(event.target.checked)} /> I agree that if I cancel, the business keeps my advance. This applies only when I cancel.</label>}
         {service.custom_fields.length > 0 && <div className="mt-5 grid gap-4">{service.custom_fields.map((field) => {
           if (field.field_type === "FILE_UPLOAD") return null;
           if (field.field_type === "BOOLEAN") return <label key={field.id} className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={Boolean(responses[field.field_label])} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.checked })} className="size-5 accent-[var(--brand)]" />{field.field_label}{field.is_required && " *"}</label>;

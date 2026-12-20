@@ -11,7 +11,24 @@ export type CustomField = {
   display_order: number;
 };
 
+export type AppointmentChoice = {
+  id: string;
+  label: string;
+  price: string;
+  minutes?: number | null;
+  exclusive_group?: string | null;
+};
+
+export type AppointmentItem = { service_id: string; label: string; price: string; minutes: number; kind: string };
+export type AppointmentTotal = { items: AppointmentItem[]; total_price: string; advance: string; duration_minutes: number };
+
 export type Service = {
+  demo_seats_per_session?: number | null;
+  appointment_options?: {
+    allow_combination: boolean;
+    variants: AppointmentChoice[];
+    add_ons: AppointmentChoice[];
+  } | null;
   is_free_demo: boolean;
   id: string;
   title: string;
@@ -54,6 +71,7 @@ export type Storefront = {
 };
 
 export type AvailabilitySlot = {
+  demo_seats_remaining?: number;
   start_time: string;
   end_time: string;
   available: boolean;
@@ -67,6 +85,7 @@ export type AvailabilitySlot = {
 };
 
 export type Availability = {
+  appointment_total?: AppointmentTotal | null;
   service_id: string;
   booking_mode: BookingMode;
   date: string;
@@ -100,6 +119,7 @@ export type ManagedBooking = {
   end_time: string;
   booking_status: "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW" | "EXPIRED" | "PENDING_PAYMENT" | "PAYMENT_UNDER_REVIEW";
   service_title: string;
+  appointment_items?: AppointmentItem[] | null;
   business_name: string;
   timezone: string;
   can_cancel: boolean;

@@ -140,6 +140,9 @@ class StaffMember(Base):
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    weekly_hours: Mapped[dict[str, list[dict[str, str]]] | None] = mapped_column(
+        JSONB(none_as_null=True)
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("CURRENT_TIMESTAMP"), nullable=False
     )
@@ -197,6 +200,8 @@ class Service(TimestampMixin, Base):
         Numeric(12, 2), nullable=False, default=Decimal("0.00")
     )
     duration_minutes: Mapped[int | None] = mapped_column(Integer)
+    appointment_options: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    demo_seats_per_session: Mapped[int | None] = mapped_column(Integer)
     max_capacity: Mapped[int | None] = mapped_column(Integer)
     prep_lead_time_hours: Mapped[int | None] = mapped_column(Integer)
     # A null reschedule cutoff disables self-service rescheduling. Existing services
@@ -285,6 +290,9 @@ class OperatingHour(Base):
     day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)
     open_time: Mapped[time | None] = mapped_column(Time)
     close_time: Mapped[time | None] = mapped_column(Time)
+    additional_windows: Mapped[list[dict[str, str]] | None] = mapped_column(
+        JSONB(none_as_null=True)
+    )
     is_closed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
@@ -434,6 +442,7 @@ class Booking(TimestampMixin, Base):
     start_time: Mapped[time] = mapped_column(Time, nullable=False)
     end_time: Mapped[time] = mapped_column(Time, nullable=False)
     customer_display_name: Mapped[str | None] = mapped_column(String(160))
+    appointment_items: Mapped[list[dict] | None] = mapped_column(JSONB(none_as_null=True))
     customer_note: Mapped[str | None] = mapped_column(String(500))
     staff_requested: Mapped[bool | None] = mapped_column(Boolean)
     attendance_marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

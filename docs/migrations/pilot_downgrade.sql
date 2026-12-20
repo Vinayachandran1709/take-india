@@ -1,5 +1,47 @@
 BEGIN;
 
+-- Running downgrade 10ac00000005 -> 10ac00000004
+
+DO $$ BEGIN
+        IF EXISTS (SELECT FROM services WHERE demo_seats_per_session IS NOT NULL) THEN
+            RAISE EXCEPTION 'Preserve shared trial seat settings. Use a forward fix.';
+        END IF;
+    END $$;
+
+ALTER TABLE services DROP COLUMN demo_seats_per_session;
+
+UPDATE alembic_version SET version_num='10ac00000004' WHERE alembic_version.version_num = '10ac00000005';
+
+-- Running downgrade 10ac00000004 -> 10ac00000003
+
+DO $$ BEGIN
+        IF EXISTS (SELECT FROM services WHERE appointment_options IS NOT NULL)
+        OR EXISTS (SELECT FROM bookings WHERE appointment_items IS NOT NULL) THEN
+            RAISE EXCEPTION 'Preserve appointment selections. Use a forward fix.';
+        END IF;
+    END $$;
+
+ALTER TABLE bookings DROP COLUMN appointment_items;
+
+ALTER TABLE services DROP COLUMN appointment_options;
+
+UPDATE alembic_version SET version_num='10ac00000003' WHERE alembic_version.version_num = '10ac00000004';
+
+-- Running downgrade 10ac00000003 -> 10ac00000002
+
+DO $$ BEGIN
+        IF EXISTS (SELECT FROM operating_hours WHERE additional_windows IS NOT NULL)
+        OR EXISTS (SELECT FROM staff_members WHERE weekly_hours IS NOT NULL) THEN
+            RAISE EXCEPTION 'Preserve customized hours. Use a forward fix.';
+        END IF;
+    END $$;
+
+ALTER TABLE staff_members DROP COLUMN weekly_hours;
+
+ALTER TABLE operating_hours DROP COLUMN additional_windows;
+
+UPDATE alembic_version SET version_num='10ac00000002' WHERE alembic_version.version_num = '10ac00000003';
+
 -- Running downgrade 10ac00000002 -> 10ac00000001
 
 DO $$ BEGIN

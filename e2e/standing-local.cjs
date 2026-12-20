@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 const { root, env } = require('./runtime.cjs');
 const POLICY = 'C:/Github_folder/take-india/docs/LOCAL_AUTOMATION_AUTHORIZATION.md';
 const POLICY_HASH = 'da6e35048a12c7036fc16870641a60c051aa67448d885a93d5b4db151d948ff5';
-const FULL_SCHEMA_HASH = 'f73ada283f5aa266494140c9cfd44976c1d0631f8689b92a971e2965fe335f52';
+const FULL_SCHEMA_HASH = '847c09c1b6f43c605bb16ac286a19c658214ee319bc5a70163c725935bb7a6a8';
 const CANDIDATE = 'fece3b2c2eee03c5e41b11b39a95cd0666c9de906cb358cbf503f8a3c12cf453';
 const PROTECTED = new Set(['4a532f97fe444c7655051a491438742245fa3eb624608a362876a1d64c78a351',
   '7b4ad356d245a121dfb4192736a3ccd49567f00bfcf279f5ca2b56c612a088f4']);
@@ -41,7 +41,7 @@ function check(value, sha, schema, mode, requireReady = true) {
       !/^[a-f0-9]{32}$/.test(value.run_id ?? '') || !/^[a-f0-9]{64}$/.test(value.container_id ?? '') ||
       PROTECTED.has(value.container_id) || !/^[a-f0-9]{40}$/.test(sha ?? '') || value.code_sha !== sha || value.schema_sha256 !== schema ||
       schema !== FULL_SCHEMA_HASH || !['full', 'diagnose'].includes(mode) || value.target_mode !== mode ||
-      value.database !== 'typein_mvp_e2e' || value.user !== 'typein_e2e' || value.revision !== '10ac00000002' ||
+      value.database !== 'typein_mvp_e2e' || value.user !== 'typein_e2e' || value.revision !== '10ac00000005' ||
       (requireReady && value.stage !== 'initialized')) refuse();
   const selected = profile(value);
   if (value.port !== selected.port || value.container_name !== selected.name || value.label !== selected.label ||
@@ -95,7 +95,7 @@ async function prepare(mode, suppliedId) {
   const value = { scope, policy_sha256: POLICY_HASH,
     source_thread_id: '01a27a62-4fdf-7b82-b4f2-56dd1b0716b7', source_message_id: '01a2852e-7f55-7d03-aeda-24e4106aa093',
     run_id: runId, target_mode: mode, container_id: suppliedId, database: 'typein_mvp_e2e', user: 'typein_e2e',
-    code_sha: code, schema_sha256: schema, revision: '10ac00000002', stage: 'preparing' };
+    code_sha: code, schema_sha256: schema, revision: '10ac00000005', stage: 'preparing' };
   // Only the exact owner-created full candidate can be adopted. All other targets are created here.
   if (suppliedId) {
     if (suppliedId !== CANDIDATE || mode !== 'full') refuse();

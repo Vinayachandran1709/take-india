@@ -3,7 +3,7 @@
 import hashlib
 import logging
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
 from sqlalchemy import and_, func, or_, select
@@ -17,8 +17,11 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.models import Booking, BookingManagementLink, Customer, Merchant, Service
 from app.models.enums import BookingStatus
+from app.schemas.api import AvailabilityResponse
 from app.schemas.manage import ManageBookingResponse, ManageRescheduleRequest, PaymentClaimRequest
+from app.services.appointments import saved_appointment_staff
 from app.services.availability_service import (
+    appointment_availability,
     local_datetime,
 )
 from app.services.booking_changes import move_booking
@@ -136,6 +139,7 @@ async def get_managed_booking(
         advance_status=getattr(booking, "advance_status", "PAY_AT_VENUE"),
         amount_to_pay=getattr(booking, "amount_to_pay", 0),
         total_amount=getattr(booking, "total_amount", 0),
+        appointment_items=getattr(booking, "appointment_items", None),
         refund_resolution=getattr(booking, "refund_resolution", None),
         amount_paid=getattr(booking, "amount_paid", 0),
         hold_expires_at=booking.hold_expires_at,
@@ -143,6 +147,31 @@ async def get_managed_booking(
         payment=payment_instructions(booking)
         if effective_booking_status(booking, clock()) == BookingStatus.PENDING_PAYMENT
         else None,
+    )
+
+
+@router.get("/{token}/available-slots", response_model=AvailabilityResponse)
+async def available_manage_slots(
+    token: str, date: date, db: DatabaseSession, clock: CurrentClock, response: Response,
+):
+    _private_response(response)
+    booking, service, merchant = await _get_booking_by_token(db, token)
+    _, allowed = _permissions(booking, service, merchant, clock())
+    if not allowed or service.booking_mode != "APPOINTMENT" or not service.is_active:
+        raise AppError("SLOT_UNAVAILABLE", "This appointment cannot be rescheduled online.", 409)
+    slots = await appointment_availability(
+        db, merchant, service, date, clock(), duration_minutes=booking.duration_minutes,
+        permitted_staff=await saved_appointment_staff(db, booking),
+        exclude_booking_id=booking.id,
+    )
+    staff_is_fixed = getattr(booking, "staff_requested", None) is not False
+    if booking.staff_member_id is not None and staff_is_fixed:
+        for slot in slots:
+            slot["available"] = any(
+                member["id"] == str(booking.staff_member_id) for member in slot["available_staff"]
+            )
+    return AvailabilityResponse(
+        service_id=service.id, booking_mode=service.booking_mode, date=date, available_slots=slots,
     )
 
 

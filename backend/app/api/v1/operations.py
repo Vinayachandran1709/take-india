@@ -3,6 +3,7 @@
 import csv
 import io
 import logging
+from datetime import date
 from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -97,6 +98,7 @@ def owner_booking(row, now) -> OwnerBooking:
         can_retain=can_retain(booking),
         can_message=getattr(booking, "whatsapp_consent_at", None) is not None,
         refund_resolution=getattr(booking, "refund_resolution", None),
+        appointment_items=getattr(booking, "appointment_items", None),
         staff_member_id=getattr(booking, "staff_member_id", None),
         customer_name=getattr(booking, "customer_display_name", None) or name,
         customer_note=getattr(booking, "customer_note", None),
@@ -130,12 +132,18 @@ async def list_owner_bookings(
     search: str = Query(default="", max_length=120),
     needs_verification: bool = False,
     refund_due: bool = False,
+    class_schedule_id: UUID | None = None,
+    class_date: date | None = None,
     offset: int = Query(default=0, ge=0, le=1_000_000),
     limit: int = Query(default=25, ge=1, le=100),
 ) -> BookingPage:
     response.headers["Cache-Control"] = "no-store"
     today = require_aware_utc(clock()).astimezone(ZoneInfo(merchant.timezone)).date()
     query = owner_booking_query(merchant.id)
+    if class_schedule_id is not None:
+        query = query.where(Booking.batch_schedule_id == class_schedule_id)
+    if class_date is not None:
+        query = query.where(Booking.booking_date == class_date)
     if period == "today":
         query = query.where(Booking.booking_date == today)
     elif period == "upcoming":

@@ -8,8 +8,10 @@ from sqlalchemy import func, select
 
 from app.models import BatchSchedule, Booking, StaffMember
 from app.models.enums import BookingMode
+from app.services.appointments import saved_appointment_staff
 from app.services.availability_service import (
     local_datetime,
+    occupied_demo_seats,
     occupying_booking,
     operating_hour_for,
 )
@@ -21,6 +23,7 @@ from app.services.schedule_exceptions import (
     resolve_session,
     teacher_is_free,
 )
+from app.services.working_hours import fitting_window, on_slot_grid, staff_works
 
 
 async def move_booking(db, booking, service, merchant, payload, now_utc):
@@ -70,7 +73,9 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
                 )
                 .with_for_update()
             )
-            if teacher is None or not await teacher_is_free(
+            if teacher is None or not staff_works(
+                teacher, payload.new_booking_date, chosen.start_time, chosen.end_time
+            ) or not await teacher_is_free(
                 db,
                 merchant.id,
                 payload.new_booking_date,
@@ -90,6 +95,16 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
         )
         if int(count or 0) >= chosen.max_capacity:
             raise HTTPException(status_code=409, detail="This class is full")
+        if getattr(booking, "is_demo", False) and not getattr(service, "is_free_demo", False):
+            limit = getattr(service, "demo_seats_per_session", None)
+            taken = await occupied_demo_seats(
+                db, merchant.id, schedule.id, payload.new_booking_date, now_utc,
+                exclude_id=booking.id,
+            )
+            if not limit or taken >= limit:
+                raise HTTPException(
+                    status_code=409, detail="This class has no free trial seats left"
+                )
         booking.batch_schedule_id = schedule.id
         booking.end_time = chosen.end_time
         booking.staff_member_id = chosen.staff_member_id
@@ -105,18 +120,15 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
         if duration <= timedelta(0) or new_end.date() != payload.new_booking_date:
             raise HTTPException(status_code=400, detail="Choose a time that fits on one day")
         hours = await operating_hour_for(db, merchant.id, payload.new_booking_date)
-        if hours is None or hours.is_closed or hours.open_time is None or hours.close_time is None:
-            raise HTTPException(status_code=409, detail="The business is closed at that time")
-        if payload.new_start_time < hours.open_time or new_end.time() > hours.close_time:
+        window = fitting_window(hours, payload.new_start_time, new_end.time())
+        if window is None:
             raise HTTPException(status_code=409, detail="Choose a time within business hours")
         if service.booking_mode == BookingMode.APPOINTMENT:
             if minutes is None or minutes <= 0:
                 raise HTTPException(
                     status_code=409, detail="This service has no valid appointment duration"
                 )
-            opening = local_datetime(payload.new_booking_date, hours.open_time, merchant.timezone)
-            elapsed = int((new_start - opening).total_seconds() // 60)
-            if elapsed < 0 or elapsed % minutes != 0:
+            if not on_slot_grid(window[0], payload.new_start_time, minutes):
                 raise HTTPException(status_code=409, detail="Choose an available appointment time")
             booking.staff_member_id = await appointment_resource(
                 db,
@@ -130,6 +142,7 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
                 end_time=new_end.time(),
                 now_utc=now_utc,
                 exclude_booking_id=booking.id,
+                permitted_staff=await saved_appointment_staff(db, booking),
             )
         elif new_start < now_utc.astimezone(ZoneInfo(merchant.timezone)) + timedelta(
             hours=service.prep_lead_time_hours or 0

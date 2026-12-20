@@ -58,6 +58,8 @@ async def update_staff(
     await lock_merchant_policy(merchant, db)
     staff = await scoped_staff(staff_id, merchant.id, db)
     for field, value in payload.model_dump(exclude_unset=True).items():
+        if field == "weekly_hours":
+            value = payload.model_dump(mode="json")[field]
         setattr(staff, field, value)
     await db.commit()
     await db.refresh(staff)

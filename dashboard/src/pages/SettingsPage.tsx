@@ -3,6 +3,7 @@ import { UpiSettings } from '../components/UpiSettings'
 import { Save } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { ChangePolicySettings } from '../components/ChangePolicySettings'
+import { WorkingWindows } from '../components/WorkingWindows'
 import { api, errorMessage } from '../lib/api'
 import type { Merchant, OperatingHour } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
@@ -43,7 +44,15 @@ export function SettingsPage() {
   async function saveHours() {
     if (busy) return
     setBusy(true); setMessage('')
-    try { const { data } = await api.put<OperatingHour[]>('/operating-hours', { days: hours.map(({ day_of_week, open_time, close_time, is_closed }) => ({ day_of_week, open_time: is_closed ? null : open_time, close_time: is_closed ? null : close_time, is_closed })) }); setHours(data); setMessage('Operating hours saved.') }
+    try {
+      const days = hours.map(({ day_of_week, open_time, close_time, is_closed, additional_windows }) => ({
+        day_of_week, is_closed, open_time: is_closed ? null : open_time,
+        close_time: is_closed ? null : close_time, additional_windows: is_closed ? null : additional_windows ?? null,
+      }))
+      const { data } = await api.put<OperatingHour[]>('/operating-hours', { days })
+      setHours(data)
+      setMessage('Operating hours saved.')
+    }
     catch (error) { setMessage(errorMessage(error)) }
     finally { setBusy(false) }
   }
@@ -70,5 +79,18 @@ export function SettingsPage() {
         <button className="primary" disabled={busy}><Save size={17} /> Save profile</button>
       </fieldset></form></section>
       <section className="panel"><h2>Weekly operating hours</h2><fieldset disabled={busy} className="mt-5 space-y-3">{hours.map((row, index) => <div key={row.day_of_week} className="grid grid-cols-[90px_1fr_1fr] items-center gap-2"><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!row.is_closed} onChange={event => setHours(hours.map((item, itemIndex) => itemIndex === index ? { ...item, is_closed: !event.target.checked } : item))} />{dayNames[row.day_of_week]}</label><input aria-label={`${dayNames[row.day_of_week]} opens`} disabled={row.is_closed} type="time" value={row.open_time ?? '10:00'} onChange={event => setHours(hours.map((item, itemIndex) => itemIndex === index ? { ...item, open_time: event.target.value } : item))} /><input aria-label={`${dayNames[row.day_of_week]} closes`} disabled={row.is_closed} type="time" value={row.close_time ?? '19:00'} onChange={event => setHours(hours.map((item, itemIndex) => itemIndex === index ? { ...item, close_time: event.target.value } : item))} /></div>)}</fieldset><button disabled={busy} onClick={() => void saveHours()} className="primary mt-5"><Save size={17} /> Save hours</button></section>
+      <form className="panel" onSubmit={event => { event.preventDefault(); void saveHours() }}>
+        <h2>Additional opening windows</h2>
+        <p className="mb-4 text-sm">Set the first window above. Add later windows here for split shifts.</p>
+        <fieldset disabled={busy} className="space-y-3">
+          {hours.filter(row => !row.is_closed).map(row => <details key={row.day_of_week}>
+            <summary>{dayNames[row.day_of_week]} · {row.additional_windows?.length ?? 0} additional</summary>
+            <WorkingWindows label={dayNames[row.day_of_week]} windows={row.additional_windows ?? []}
+              max={3} onChange={value => setHours(hours.map(item => item.day_of_week === row.day_of_week
+                ? { ...item, additional_windows: value } : item))} />
+          </details>)}
+          <button className="primary">Save split hours</button>
+        </fieldset>
+      </form>
     </div>{message && <p role="status" className="mt-5 rounded-xl bg-white p-4 text-sm">{message}</p>}</div>
 }

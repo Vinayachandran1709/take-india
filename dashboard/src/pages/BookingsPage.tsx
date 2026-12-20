@@ -95,6 +95,9 @@ export function BookingsPage() {
           {booking.is_demo && <span className="tag self-start">Demo</span>}
         </div>
         <p className="mt-3">{booking.customer_name} · <a className="underline" href={`tel:${booking.customer_phone}`}>{booking.customer_phone}</a></p>
+        {Boolean(booking.appointment_items?.length) && <ul className="my-2 text-sm">
+          {booking.appointment_items?.map((item, index) => <li key={index}>{item.label} · {rupees(item.price)} · {item.minutes} min</li>)}
+        </ul>}
         <p className="mt-1 text-sm text-[#68756e]">{booking.booking_reference} · Service {rupees(booking.total_amount)} · Recorded received {rupees(booking.amount_paid)}</p>
         <p className="mt-2 text-sm">Advance: {booking.advance_status.replaceAll('_', ' ').toLowerCase()}{booking.advance_status === 'CLAIMED' ? ' (receipt unverified)' : ''} · Requested {rupees(booking.amount_to_pay)}</p>
         {booking.can_correct && <button className="secondary mt-3" disabled={!!busy} onClick={() => void attendance(booking, booking.booking_status === 'NO_SHOW')}>Correct to {booking.booking_status === 'NO_SHOW' ? 'attended' : 'no-show'} (within 24 hours)</button>}

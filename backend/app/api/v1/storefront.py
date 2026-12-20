@@ -16,7 +16,9 @@ from app.schemas.api import (
     PublicServiceOut,
     StorefrontResponse,
 )
-from app.services.availability_service import get_availability
+from app.schemas.appointments import AppointmentSelection
+from app.services.appointments import resolve_appointment
+from app.services.availability_service import appointment_availability, get_availability
 from app.services.billing_service import billing_summary
 
 router = APIRouter(prefix="/storefront", tags=["storefront"])
@@ -85,6 +87,8 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
     public_services = [
         PublicServiceOut(
             is_free_demo=getattr(service, "is_free_demo", False),
+            appointment_options=getattr(service, "appointment_options", None),
+            demo_seats_per_session=getattr(service, "demo_seats_per_session", None),
             id=service.id,
             title=service.title,
             description=service.description,
@@ -121,14 +125,35 @@ async def available_slots(
     db: DatabaseSession,
     clock: CurrentClock,
     booking_date: Annotated[date, Query(alias="date")],
+    variant_id: uuid.UUID | None = None,
+    add_on_ids: Annotated[list[uuid.UUID] | None, Query(max_length=3)] = None,
+    additional_service_ids: Annotated[list[uuid.UUID] | None, Query(max_length=3)] = None,
 ) -> AvailabilityResponse:
     merchant = await public_merchant(slug, db)
     service = await public_service(merchant, service_id, db)
-    slots, earliest = await get_availability(db, merchant, service, booking_date, clock)
+    appointment_total = None
+    if variant_id or add_on_ids or additional_service_ids:
+        for ids in (add_on_ids or [], additional_service_ids or []):
+            if len(set(ids)) != len(ids):
+                raise AppError("INVALID_OPTIONS", "Select each option or service only once.", 400)
+        selection = AppointmentSelection(
+            variant_id=variant_id, add_on_ids=add_on_ids or [],
+            additional_service_ids=additional_service_ids or [],
+        )
+        appointment = await resolve_appointment(db, merchant.id, service, selection)
+        slots = await appointment_availability(
+            db, merchant, service, booking_date, clock(),
+            duration_minutes=appointment.total.duration_minutes,
+            permitted_staff=appointment.permitted_staff,
+        )
+        appointment_total, earliest = appointment.total, None
+    else:
+        slots, earliest = await get_availability(db, merchant, service, booking_date, clock)
     return AvailabilityResponse(
         service_id=service.id,
         booking_mode=service.booking_mode,
         date=booking_date,
         available_slots=slots,
         earliest_allowed_at=earliest,
+        appointment_total=appointment_total,
     )

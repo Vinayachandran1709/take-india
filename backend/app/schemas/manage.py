@@ -10,6 +10,7 @@ from app.models.enums import BookingMode, BookingStatus
 
 
 class ManageBookingResponse(BaseModel):
+    appointment_items: list[dict] | None = None
     booking_reference: str
     service_id: UUID
     merchant_id: UUID

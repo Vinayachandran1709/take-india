@@ -49,10 +49,19 @@ export type BillingPayment = {
 
 export type BillingDetail = { summary: BillingSummary; payments: BillingPayment[] }
 
-export type Staff = { id: string; name: string; is_active: boolean; created_at: string }
+export type TimeWindow = { start: string; end: string }
+export type Staff = {
+  id: string
+  name: string
+  is_active: boolean
+  created_at: string
+  weekly_hours?: Record<string, TimeWindow[]> | null
+}
 export type BookingMode = 'APPOINTMENT' | 'BATCH' | 'CUSTOM_ORDER'
 
 export type Service = {
+  appointment_options?: AppointmentOptions | null
+  demo_seats_per_session?: number | null
   is_free_demo: boolean
   id: string
   title: string
@@ -103,6 +112,7 @@ export type AgendaResponse = {
 }
 
 export type OwnerBooking = {
+  appointment_items?: { label: string; price: string; minutes: number }[] | null
   is_demo: boolean
   id: string
   booking_reference: string
@@ -147,7 +157,22 @@ export type CustomerPage = {
   limit: number
 }
 
+export type AppointmentChoice = {
+  id: string
+  label: string
+  price: string
+  minutes?: number | null
+  exclusive_group?: string | null
+}
+
+export type AppointmentOptions = {
+  variants: AppointmentChoice[]
+  add_ons: AppointmentChoice[]
+  allow_combination: boolean
+}
+
 export type OperatingHour = {
+  additional_windows?: TimeWindow[] | null
   id?: string
   day_of_week: number
   open_time: string | null

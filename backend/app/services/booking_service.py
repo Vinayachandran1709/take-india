@@ -18,7 +18,6 @@ from app.models import (
     Booking,
     Customer,
     Merchant,
-    OperatingHour,
     Service,
     ServiceCustomField,
     ServiceStaff,
@@ -26,7 +25,12 @@ from app.models import (
 )
 from app.models.enums import BookingMode, BookingStatus, PaymentStatus
 from app.schemas.api import BookingInitiateRequest
-from app.services.availability_service import occupying_booking, sunday_weekday
+from app.services.appointments import ResolvedAppointment, resolve_appointment
+from app.services.availability_service import (
+    occupied_demo_seats,
+    occupying_booking,
+    operating_hour_for,
+)
 from app.services.custom_fields import validate_custom_field_responses
 from app.services.schedule_exceptions import (
     blocked,
@@ -37,6 +41,7 @@ from app.services.schedule_exceptions import (
     teacher_is_free,
     teacher_reserved,
 )
+from app.services.working_hours import fitting_window, on_slot_grid, staff_works
 
 CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 ReferenceFactory = Callable[[date], str]
@@ -162,6 +167,7 @@ async def appointment_resource(
     end_time: time,
     now_utc: datetime,
     exclude_booking_id: uuid.UUID | None = None,
+    permitted_staff: set[uuid.UUID] | None = None,
 ) -> uuid.UUID | None:
     exceptions = await exceptions_for(db, merchant.id, booking_date)
     classes = await daily_sessions(db, merchant.id, booking_date, exceptions)
@@ -175,6 +181,15 @@ async def appointment_resource(
             .order_by(ServiceStaff.staff_member_id)
         )
     )
+
+    if permitted_staff is not None:
+        assigned_ids = [staff_id for staff_id in assigned_ids if staff_id in permitted_staff]
+        if not assigned_ids or (
+            requested_staff_id is not None and requested_staff_id not in assigned_ids
+        ):
+            raise AppError(
+                "SLOT_UNAVAILABLE", "No professional can take all selected services.", 409
+            )
 
     if requested_staff_id is not None:
         staff = await db.scalar(
@@ -196,7 +211,9 @@ async def appointment_resource(
         )
         if staff is None:
             raise AppError("NOT_FOUND", "Staff member not found", 404)
-        if blocked(exceptions, start_time, end_time, staff_id=staff.id) or teacher_reserved(
+        if not staff_works(staff, booking_date, start_time, end_time) or blocked(
+            exceptions, start_time, end_time, staff_id=staff.id
+        ) or teacher_reserved(
             classes, staff.id, start_time, end_time
         ):
             raise AppError("SLOT_UNAVAILABLE", "That staff member is unavailable", 409)
@@ -256,7 +273,9 @@ async def appointment_resource(
         )
         if staff is None:
             continue
-        if blocked(exceptions, start_time, end_time, staff_id=staff.id) or teacher_reserved(
+        if not staff_works(staff, booking_date, start_time, end_time) or blocked(
+            exceptions, start_time, end_time, staff_id=staff.id
+        ) or teacher_reserved(
             classes, staff.id, start_time, end_time
         ):
             continue
@@ -280,6 +299,7 @@ async def appointment_values(
     service: Service,
     payload: BookingInitiateRequest,
     now_utc: datetime,
+    appointment: ResolvedAppointment | None = None,
 ) -> tuple[time, time, uuid.UUID | None, None]:
     if payload.start_time is None or payload.end_time is not None or payload.batch_schedule_id:
         raise AppError(
@@ -287,28 +307,18 @@ async def appointment_values(
             "Appointments require start_time and do not accept end_time or batch_schedule_id",
             400,
         )
-    if service.duration_minutes is None:
+    minutes = appointment.total.duration_minutes if appointment else service.duration_minutes
+    if not minutes or minutes < 0:
         raise AppError("SERVICE_CONFIGURATION_ERROR", "Appointment duration is missing", 409)
-    hours = await db.scalar(
-        select(OperatingHour).where(
-            OperatingHour.merchant_id == merchant.id,
-            OperatingHour.day_of_week == sunday_weekday(payload.booking_date),
-        )
-    )
-    if hours is None or hours.is_closed or hours.open_time is None or hours.close_time is None:
-        raise AppError("SLOT_UNAVAILABLE", "The business is closed on this date", 409)
-
+    hours = await operating_hour_for(db, merchant.id, payload.booking_date)
     start = local_datetime(payload.booking_date, payload.start_time, merchant.timezone)
-    end = start + timedelta(minutes=service.duration_minutes)
-    opening = local_datetime(payload.booking_date, hours.open_time, merchant.timezone)
-    closing = local_datetime(payload.booking_date, hours.close_time, merchant.timezone)
-    elapsed = int((start - opening).total_seconds() // 60)
+    end = start + timedelta(minutes=minutes)
+    window = fitting_window(hours, payload.start_time, end.time())
     if (
         start < require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
-        or start < opening
-        or end > closing
-        or elapsed < 0
-        or elapsed % service.duration_minutes != 0
+        or end.date() != start.date()
+        or window is None
+        or not on_slot_grid(window[0], payload.start_time, minutes)
     ):
         raise AppError("SLOT_UNAVAILABLE", "The requested slot is unavailable", 409)
 
@@ -321,6 +331,7 @@ async def appointment_values(
         start_time=start.time(),
         end_time=end.time(),
         now_utc=now_utc,
+        permitted_staff=appointment.permitted_staff if appointment else None,
     )
     return start.time(), end.time(), staff_id, None
 
@@ -373,7 +384,9 @@ async def batch_values(
             )
             .with_for_update()
         )
-        if teacher is None or not await teacher_is_free(
+        if teacher is None or not staff_works(
+            teacher, payload.booking_date, session.start_time, session.end_time
+        ) or not await teacher_is_free(
             db,
             merchant.id,
             payload.booking_date,
@@ -391,6 +404,13 @@ async def batch_values(
     )
     if int(count or 0) >= session.max_capacity:
         raise AppError("BATCH_FULL", "This batch has reached capacity", 409)
+    if getattr(payload, "use_demo_seat", False):
+        limit = getattr(service, "demo_seats_per_session", None)
+        taken = await occupied_demo_seats(
+            db, merchant.id, schedule.id, payload.booking_date, now_utc
+        )
+        if not limit or taken >= limit:
+            raise AppError("DEMO_FULL", "This class has no free trial seats left.", 409)
     return session.start_time, session.end_time, session.staff_member_id, schedule.id
 
 
@@ -414,20 +434,13 @@ async def custom_order_values(
         )
     if payload.start_time >= payload.end_time:
         raise AppError("VALIDATION_ERROR", "start_time must be before end_time", 400)
-    hours = await db.scalar(
-        select(OperatingHour).where(
-            OperatingHour.merchant_id == merchant.id,
-            OperatingHour.day_of_week == sunday_weekday(payload.booking_date),
-        )
-    )
-    if hours is None or hours.is_closed or hours.open_time is None or hours.close_time is None:
-        raise AppError("WINDOW_UNAVAILABLE", "The business is closed on this date", 409)
+    hours = await operating_hour_for(db, merchant.id, payload.booking_date)
     start = local_datetime(payload.booking_date, payload.start_time, merchant.timezone)
     end = local_datetime(payload.booking_date, payload.end_time, merchant.timezone)
     earliest = require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone)) + timedelta(
         hours=service.prep_lead_time_hours or 0
     )
-    if payload.start_time < hours.open_time or payload.end_time > hours.close_time:
+    if fitting_window(hours, payload.start_time, payload.end_time) is None:
         raise AppError("WINDOW_UNAVAILABLE", "The requested window is outside operating hours", 409)
     if start < earliest:
         raise AppError("LEAD_TIME_REQUIRED", "The requested window is too soon", 409)
@@ -465,7 +478,29 @@ async def initiate_booking(
     now_utc = require_aware_utc(clock())
     merchant, service = await load_public_service(db, payload.service_id)
     await require_open_day(db, merchant.id, payload.booking_date)
-    advance = v1_offline and service.advance_token_amount > 0
+    appointment = None
+    price = service.price
+    advance_amount = service.advance_token_amount
+    use_demo_seat = getattr(payload, "use_demo_seat", False)
+    if use_demo_seat:
+        if not v1_offline or service.booking_mode != BookingMode.BATCH or not getattr(
+            service, "demo_seats_per_session", None
+        ):
+            raise AppError("INVALID_DEMO", "This class does not offer a shared demo seat.", 400)
+        price = advance_amount = Decimal("0.00")
+    if getattr(payload, "appointment", None) is not None:
+        if not v1_offline:
+            raise AppError(
+                "INVALID_OPTIONS", "Appointment options use the offline advance workflow.", 400,
+            )
+        appointment = await resolve_appointment(db, merchant.id, service, payload.appointment)
+        if appointment.total != payload.expected_appointment:
+            raise AppError(
+                "PRICE_CHANGED", "Refresh to review the current price and duration.", 409,
+            )
+        price = appointment.total.total_price
+        advance_amount = appointment.total.advance
+    advance = v1_offline and advance_amount > 0
     if (
         advance
         and not manual
@@ -483,7 +518,7 @@ async def initiate_booking(
 
     if service.booking_mode == BookingMode.APPOINTMENT:
         start_time, end_time, staff_id, schedule_id = await appointment_values(
-            db, merchant, service, payload, now_utc
+            db, merchant, service, payload, now_utc, appointment
         )
     elif service.booking_mode == BookingMode.BATCH:
         start_time, end_time, staff_id, schedule_id = await batch_values(
@@ -495,13 +530,15 @@ async def initiate_booking(
         )
 
     customer = await upsert_customer(db, merchant.id, payload.customer_name, payload.customer_phone)
-    is_demo = getattr(service, "is_free_demo", False)
+    is_demo = getattr(service, "is_free_demo", False) or use_demo_seat
     if is_demo:
         await require_demo_eligibility(db, merchant.id, customer.id)
-    payable = (
-        service.advance_token_amount
-        if service.advance_token_amount > Decimal("0.00")
-        else service.price
+    payable = advance_amount if advance_amount > Decimal("0.00") else price
+    appointment_snapshot = (
+        appointment.total.model_dump(mode="json")["items"] if appointment else None
+    )
+    appointment_minutes = (
+        appointment.total.duration_minutes if appointment else service.duration_minutes
     )
     hold_expires_at = now_utc + timedelta(
         minutes=(30 if manual else 15) if v1_offline else get_settings().booking_hold_minutes
@@ -516,7 +553,8 @@ async def initiate_booking(
             "staff_requested": getattr(payload, "staff_member_id", None) is not None,
             "service_title": service.title,
             "service_category": service.category,
-            "duration_minutes": service.duration_minutes
+            "appointment_items": appointment_snapshot,
+            "duration_minutes": appointment_minutes
             or int(
                 (
                     datetime.combine(payload.booking_date, end_time)
@@ -539,7 +577,7 @@ async def initiate_booking(
             "start_time": start_time,
             "end_time": end_time,
             "custom_field_responses": responses,
-            "total_amount": Decimal("0.00") if is_demo else service.price,
+            "total_amount": Decimal("0.00") if is_demo else price,
             "amount_to_pay": Decimal("0.00") if is_demo else payable,
             "payment_status": PaymentStatus.PENDING,
             "booking_status": BookingStatus.PENDING_PAYMENT,

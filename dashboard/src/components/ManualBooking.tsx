@@ -5,9 +5,11 @@ import { api, errorMessage } from '../lib/api'
 import type { CustomField, Service } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import { useSession } from '../lib/session'
+import { rupees } from '../lib/money'
 
 type Slot = { start_time: string; end_time: string; available: boolean; batch_schedule_id?: string;
-  remaining_capacity?: number; available_staff?: { id: string; name: string }[] }
+  remaining_capacity?: number; available_staff?: { id: string; name: string }[]; demo_seats_remaining?: number }
+type Quote = { total_price: string; advance: string; duration_minutes: number }
 export function ManualBooking({ onDone }: { onDone: () => void }) {
   const { merchant } = useSession()
   const slug = merchant?.slug ?? ''
@@ -15,29 +17,42 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
   const options = serviceQuery.data && merchant ? { services: serviceQuery.data.filter(item => item.is_active), slug: merchant.slug } : null
   const [serviceId, setService] = useState('')
   const [date, setDate] = useState('')
+  const [variant, setVariant] = useState('')
+  const [extras, setExtras] = useState<string[]>([])
+  const [addons, setAddons] = useState<string[]>([])
+  const [useDemo, setUseDemo] = useState(false)
   const [selected, setSelected] = useState('')
   const [fields, setFields] = useState<CustomField[]>([])
   const [custom, setCustom] = useState<Record<string, string | boolean>>({})
-  const [slots, setSlots] = useState<{ key: string; items: Slot[] }>({ key: '', items: [] })
+  const [slots, setSlots] = useState<{ key: string; items: Slot[]; quote?: Quote }>({ key: '', items: [] })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<{id:string; phone:string; consent:boolean}>()
   const [message, setMessage] = useState('')
-  const key = JSON.stringify([serviceId, date])
+  const key = JSON.stringify([serviceId, date, variant, extras, addons])
   const service = options?.services.find((item) => item.id === serviceId)
   const ready = slots.key === key
-  const chosen = ready ? slots.items.find((item) => `${item.start_time}:${item.batch_schedule_id ?? ''}` === selected) : undefined
+  const available = slots.items.filter(item => !useDemo || item.demo_seats_remaining)
+  const chosen = ready ? available.find((item) => `${item.start_time}:${item.batch_schedule_id ?? ''}` === selected) : undefined
+  const serviceOptions = service?.appointment_options
+  const toggle = (values: string[], id: string) =>
+    values.includes(id) ? values.filter(item => item !== id) : [...values, id]
+  function selectService(id: string) {
+    setService(id); setSelected(''); setCustom({}); setError('')
+    setVariant(''); setExtras([]); setAddons([]); setUseDemo(false)
+  }
 
   useEffect(() => {
     if (!serviceId || !date || !slug) return
     const controller = new AbortController()
-    Promise.all([api.get<{ available_slots: Slot[] }>(`/storefront/${encodeURIComponent(slug)}/available-slots`,
-      { params: { service_id: serviceId, date }, signal: controller.signal }),
+    Promise.all([api.get<{ available_slots: Slot[]; appointment_total: Quote }>(`/storefront/${encodeURIComponent(slug)}/available-slots`,
+      { params: { service_id: serviceId, date, variant_id: variant || null, additional_service_ids: extras, add_on_ids: addons },
+        paramsSerializer: { indexes: null }, signal: controller.signal }),
     api.get<CustomField[]>(`/services/${serviceId}/custom-fields`, { signal: controller.signal })]).then(([availability, intake]) => {
-      if (!controller.signal.aborted) { setSlots({ key, items: availability.data.available_slots.filter((item) => item.available) }); setFields(intake.data) }
+      if (!controller.signal.aborted) { setSlots({ key, items: availability.data.available_slots.filter((item) => item.available), quote: availability.data.appointment_total }); setFields(intake.data) }
     }).catch((error) => { if (!controller.signal.aborted) setError(errorMessage(error)) })
     return () => controller.abort()
-  }, [serviceId, date, key, slug])
+  }, [serviceId, date, key, slug, variant, extras, addons])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -47,7 +62,14 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
     const payload: Record<string, unknown> = { service_id: service.id, booking_date: date,
       customer_note: values.get('note') || null, customer_name: values.get('name'), customer_phone: values.get('phone'),
       whatsapp_consent: values.get('consent') === 'on', custom_field_responses: custom }
-    if (service.booking_mode === 'BATCH') payload.batch_schedule_id = chosen.batch_schedule_id
+    if (slots.quote) {
+      payload.appointment = { variant_id: variant || null, additional_service_ids: extras, add_on_ids: addons }
+      payload.expected_appointment = slots.quote
+    }
+    if (service.booking_mode === 'BATCH') {
+      payload.batch_schedule_id = chosen.batch_schedule_id
+      if (useDemo) payload.use_demo_seat = true
+    }
     else {
       payload.start_time = service.booking_mode === 'CUSTOM_ORDER' ? values.get('start') : chosen.start_time
       if (service.booking_mode === 'CUSTOM_ORDER') payload.end_time = values.get('end')
@@ -58,16 +80,39 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
       const { data } = await api.post<{ owner_booking_id: string; booking_reference: string; booking_status: string }>('/bookings/manual', payload)
       if (data.booking_status === 'PENDING_PAYMENT') setPending({id:data.owner_booking_id,phone:String(values.get('phone')),consent:values.has('consent')})
       setMessage(`${data.booking_reference}: ${data.booking_status === 'CONFIRMED' ? 'confirmed' : 'Pending payment (30 minutes) — mark received only after checking the actual payment'}.`)
-      setService(''); setDate(''); setSelected(''); setCustom({}); form.reset(); onDone()
+      selectService(''); setDate(''); form.reset(); onDone()
     } catch (error) { setError(errorMessage(error)) }
     finally { setBusy(false) }
   }
   return <section className="panel mt-6"><h2>Add a booking</h2><p className="mt-2 text-sm">Availability and demo rules still apply. Owners may override the public three-booking limit; direct advances require payment review.</p>
     <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-2">
-      <label>Service<select aria-label="Service" required value={serviceId} onChange={(event) => { setService(event.target.value); setSelected(''); setCustom({}); setError('') }}><option value="">Choose a service</option>{options?.services.map((item) => <option value={item.id} key={item.id}>{item.title}{item.is_free_demo ? ' · Free demo' : ''}</option>)}</select></label>
+      <label>Service<select aria-label="Service" required value={serviceId} onChange={(event) => selectService(event.target.value)}><option value="">Choose a service</option>{options?.services.map((item) => <option value={item.id} key={item.id}>{item.title}{item.is_free_demo ? ' · Free demo' : ''}</option>)}</select></label>
       <label>Date<input required type="date" value={date} onChange={(event) => { setDate(event.target.value); setSelected(''); setError('') }} /></label>
+      {Boolean(service?.demo_seats_per_session) && <label><input type="checkbox" checked={useDemo} onChange={event => { setUseDemo(event.target.checked); setSelected('') }} /> Use a free trial seat</label>}
+      {serviceOptions && <fieldset className="sm:col-span-2 space-y-2">
+        <legend>Appointment options</legend>
+        {!!serviceOptions.variants.length && <label>Variant<select value={variant} onChange={event => { setVariant(event.target.value); setSelected(''); setError('') }}>
+          <option value="">Standard</option>
+          {serviceOptions.variants.map(item => <option value={item.id} key={item.id}>{item.label} · {rupees(item.price)}</option>)}
+        </select></label>}
+        {serviceOptions.add_ons.map(item => {
+          const active = addons.includes(item.id)
+          const group = item.exclusive_group?.toLowerCase()
+          const incompatible = serviceOptions.add_ons.some(other => group && addons.includes(other.id) && other.id !== item.id && other.exclusive_group?.toLowerCase() === group)
+          return <label key={item.id}><input type="checkbox" checked={active} disabled={!active && (addons.length >= 3 || incompatible)} onChange={() => {
+            setAddons(toggle(addons, item.id)); setSelected(''); setError('')
+          }} />{item.label} · +{rupees(item.price)}</label>
+        })}
+        {serviceOptions.allow_combination && options?.services.filter(item => item.id !== serviceId &&
+          item.appointment_options?.allow_combination && !item.appointment_options.variants.length && !item.appointment_options.add_ons.length,
+        ).map(item => <label key={item.id}><input type="checkbox" checked={extras.includes(item.id)}
+          disabled={extras.length >= 3 && !extras.includes(item.id)} onChange={() => {
+            setExtras(toggle(extras, item.id)); setSelected(''); setError('')
+          }} />{item.title}</label>)}
+        {ready && slots.quote && <p>{rupees(slots.quote.total_price)} · {slots.quote.duration_minutes} min</p>}
+      </fieldset>}
       {serviceId && date && !ready && <p role="status">Loading available times…</p>}
-      {ready && <label>Available time<select aria-label="Available time" required value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Choose a time</option>{slots.items.map((slot) => <option key={`${slot.start_time}:${slot.batch_schedule_id ?? ''}`} value={`${slot.start_time}:${slot.batch_schedule_id ?? ''}`}>{slot.start_time.slice(0, 5)}–{slot.end_time.slice(0, 5)}{slot.remaining_capacity != null ? ` · ${slot.remaining_capacity} seats` : ''}</option>)}</select></label>}
+      {ready && <label>Available time<select aria-label="Available time" required value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Choose a time</option>{available.map((slot) => <option key={`${slot.start_time}:${slot.batch_schedule_id ?? ''}`} value={`${slot.start_time}:${slot.batch_schedule_id ?? ''}`}>{slot.start_time.slice(0, 5)}–{slot.end_time.slice(0, 5)}{slot.remaining_capacity != null ? ` · ${slot.remaining_capacity} seats` : ''}</option>)}</select></label>}
       {chosen?.available_staff && <label>Staff<select name="staff"><option value="">Any available</option>{chosen.available_staff.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {service?.booking_mode === 'CUSTOM_ORDER' && chosen && <><label>From<input required type="time" name="start" min={chosen.start_time} max={chosen.end_time} /></label><label>Until<input required type="time" name="end" min={chosen.start_time} max={chosen.end_time} /></label></>}
       <label>Customer name<input required name="name" minLength={2} maxLength={160} /></label>

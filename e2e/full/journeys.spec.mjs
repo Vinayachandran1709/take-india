@@ -21,6 +21,55 @@ test.afterEach(async ({ page }, testInfo) => {
   });
 });
 
+test('salon customer selects nail-style options and a second consecutive service', async ({ page }) => {
+  const owner = await createOwner(page.request, { vertical: 'NAIL_STUDIO', advance: '25' });
+  const variant = randomUUID(), removal = randomUUID();
+  await result(await owner.call('PATCH', `/services/${owner.service.id}`, {
+    appointment_options: {
+      allow_combination: true,
+      variants: [{ id: variant, label: 'Long extensions', price: '150', minutes: 75 }],
+      add_ons: [{ id: removal, label: 'Old gel removal', price: '40', minutes: 15 }],
+    },
+  }));
+  await result(await owner.call('POST', '/services', {
+    title: 'Finish', category: 'Nails', booking_mode: 'APPOINTMENT', duration_minutes: 15,
+    price: '30', advance_token_amount: '15', appointment_options: { allow_combination: true },
+  }), 201);
+  await page.goto(`/${owner.merchant.slug}/services/${owner.service.id}?date=${DAY}`);
+  await page.getByLabel('Service option').selectOption(variant);
+  await page.getByRole('checkbox', { name: /Old gel removal/ }).check();
+  await page.getByRole('checkbox', { name: /Finish/ }).check();
+  await expect(page.getByText(/220.*105 min/)).toBeVisible();
+  await expect(page.getByText(/40.*advance/)).toBeVisible();
+  await page.getByRole('button', { name: '10:00', exact: true }).click();
+  await page.getByLabel('Full name').fill('Synthetic Appointment');
+  await page.getByLabel('Mobile number').fill('9000000005');
+  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+  await expect(page.getByText('Complete your advance payment', { exact: true })).toBeVisible();
+  const bookings = await result(await owner.call('GET', '/merchants/me/bookings?period=all'));
+  expect(bookings.items[0].appointment_items.map(item => item.kind)).toEqual(['service', 'add_on', 'service']);
+  expect(Number(bookings.items[0].total_amount)).toBe(220);
+});
+
+test('studio trial uses shared capacity and appears on the owner class roster', async ({ page }) => {
+  const owner = await createOwner(page.request, { vertical: 'YOGA_DANCE', mode: 'BATCH', capacity: 2, advance: '25' });
+  await result(await owner.call('PATCH', `/services/${owner.service.id}`, { demo_seats_per_session: 1 }));
+  await page.goto(`/${owner.merchant.slug}/services/${owner.service.id}?date=${DAY}`);
+  await page.getByRole('checkbox', { name: /Book a free trial seat/ }).check();
+  await page.getByRole('button', { name: /10:00–11:00/ }).click();
+  await page.getByLabel('Full name').fill('Synthetic Trial');
+  await page.getByLabel('Mobile number').fill('9000000008');
+  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+  await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
+  await page.goto(`${DASH}/dashboard/schedules`);
+  await page.getByText('Attendance roster', { exact: true }).click();
+  await page.getByLabel('Class date').fill(DAY);
+  await expect(page.getByText('Synthetic Trial · Trial', { exact: true })).toBeVisible();
+  await clock(page.request, '2030-01-07T05:00:00Z');
+  await page.getByRole('button', { name: 'Attended', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Attended', exact: true })).toBeDisabled();
+});
+
 for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal studio'], ['NAIL_STUDIO', 'Nail studio'],
   ['YOGA_DANCE', 'Yoga or dance studio'], ['BEAUTY_CLINIC', 'Beauty clinic'], ['HEALTH_WELLNESS', 'Health and wellness clinic']]) {
   test(`real signup-to-link and persisted mobile booking: ${label}`, async ({ page }, testInfo) => {

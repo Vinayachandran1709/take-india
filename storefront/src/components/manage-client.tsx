@@ -31,7 +31,9 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
     if (!booking.can_reschedule) return;
     const controller = new AbortController();
     axios.get<Availability>(
-      `${apiBaseUrl}/storefront/${encodeURIComponent(booking.merchant_slug)}/available-slots`,
+      booking.booking_mode === "APPOINTMENT"
+        ? `${apiBaseUrl}/manage/${encodeURIComponent(token)}/available-slots`
+        : `${apiBaseUrl}/storefront/${encodeURIComponent(booking.merchant_slug)}/available-slots`,
       {
         params: { service_id: booking.service_id, date: bookingDate },
         signal: controller.signal,
@@ -43,7 +45,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       if (!axios.isCancel(requestFailure)) setAvailabilityState("error");
     });
     return () => controller.abort();
-  }, [booking.can_reschedule, booking.merchant_slug, booking.service_id, bookingDate]);
+  }, [booking.can_reschedule, booking.booking_mode, booking.merchant_slug, booking.service_id, bookingDate, token]);
 
   function changeDate(value: string) {
     setBookingDate(value);
@@ -107,6 +109,9 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       <h1 className="mt-3 text-3xl font-bold">Manage your booking</h1>
       <section className="mt-6 rounded-3xl border border-[var(--border)] bg-white p-6 shadow-sm">
         <h2 className="text-xl font-bold">{booking.service_title}</h2>
+        {!!booking.appointment_items?.length && <ul className="mt-3 text-sm">
+          {booking.appointment_items.map((item, index) => <li key={index}>{item.label} · {item.minutes} min</li>)}
+        </ul>}
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
           <div><dt className="text-[var(--muted)]">Date</dt><dd className="font-semibold">{booking.booking_date}</dd></div>
           <div><dt className="text-[var(--muted)]">Time</dt><dd className="font-semibold">{booking.start_time.slice(0, 5)}–{booking.end_time.slice(0, 5)}</dd></div>

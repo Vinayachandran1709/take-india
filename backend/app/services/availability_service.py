@@ -25,10 +25,7 @@ from app.services.schedule_exceptions import (
     teacher_is_free,
     teacher_reserved,
 )
-
-
-def sunday_weekday(value: date) -> int:
-    return (value.weekday() + 1) % 7
+from app.services.working_hours import business_windows, staff_works, sunday_weekday
 
 
 def occupying_booking(now_utc: datetime) -> Any:
@@ -63,24 +60,22 @@ async def appointment_availability(
     service: Service,
     booking_date: date,
     now_utc: datetime,
+    *,
+    duration_minutes: int | None = None,
+    permitted_staff: set[uuid.UUID] | None = None,
+    exclude_booking_id: uuid.UUID | None = None,
 ) -> list[dict[str, Any]]:
     exceptions = await exceptions_for(db, merchant.id, booking_date)
     classes = await daily_sessions(db, merchant.id, booking_date, exceptions)
     if any(item.kind == "BLOCK_DAY" for item in exceptions):
         return []
     hours = await operating_hour_for(db, merchant.id, booking_date)
-    if (
-        hours is None
-        or hours.is_closed
-        or hours.open_time is None
-        or hours.close_time is None
-        or service.duration_minutes is None
-    ):
+    windows = business_windows(hours)
+    minutes = duration_minutes or service.duration_minutes
+    if not windows or not minutes or minutes < 0 or permitted_staff == set():
         return []
 
     now_local = require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
-    opening = local_datetime(booking_date, hours.open_time, merchant.timezone)
-    closing = local_datetime(booking_date, hours.close_time, merchant.timezone)
     if booking_date < now_local.date():
         return []
 
@@ -112,6 +107,8 @@ async def appointment_availability(
             .order_by(StaffMember.id)
         )
     )
+    if permitted_staff is not None:
+        staff = [member for member in staff if member.id in permitted_staff]
 
     staff_bookings: list[Booking] = []
     merchant_resource_bookings: list[Booking] = []
@@ -147,17 +144,30 @@ async def appointment_availability(
             )
         )
 
+    if exclude_booking_id is not None:
+        staff_bookings = [booking for booking in staff_bookings if booking.id != exclude_booking_id]
+        merchant_resource_bookings = [
+            booking for booking in merchant_resource_bookings if booking.id != exclude_booking_id
+        ]
     slots: list[dict[str, Any]] = []
-    slot_start = opening
-    duration = timedelta(minutes=service.duration_minutes)
-    while slot_start + duration <= closing:
+    duration = timedelta(minutes=minutes)
+    starts = []
+    for opening, closing in windows:
+        start = local_datetime(booking_date, opening, merchant.timezone)
+        end = local_datetime(booking_date, closing, merchant.timezone)
+        while start + duration <= end:
+            if start >= now_local:
+                starts.append(start)
+            start += duration
+    for slot_start in starts:
         slot_end = slot_start + duration
         if slot_start >= now_local:
             if assigned_staff_ids:
                 available_staff = [
                     {"id": str(member.id), "name": member.name}
                     for member in staff
-                    if not blocked(
+                    if staff_works(member, booking_date, slot_start.time(), slot_end.time())
+                    and not blocked(
                         exceptions,
                         slot_start.time(),
                         slot_end.time(),
@@ -186,7 +196,6 @@ async def appointment_availability(
                     "available_staff": available_staff,
                 }
             )
-        slot_start = slot_end
     return slots
 
 
@@ -243,8 +252,17 @@ async def batch_availability(
                     StaffMember.is_active.is_(True),
                 )
             )
-            teacher_available = teacher_available and teacher is not None
+            teacher_available = teacher_available and teacher is not None and staff_works(
+                teacher, booking_date, schedule.start_time, schedule.end_time
+            )
             teacher_name = teacher.name if teacher is not None else None
+        demo_limit = getattr(service, "demo_seats_per_session", None)
+        demo_remaining = 0
+        if demo_limit:
+            demo_taken = await occupied_demo_seats(
+                db, merchant.id, schedule.id, booking_date, now_utc
+            )
+            demo_remaining = max(0, min(remaining, demo_limit - demo_taken))
         slots.append(
             {
                 "batch_schedule_id": str(schedule.id),
@@ -252,11 +270,22 @@ async def batch_availability(
                 "end_time": schedule.end_time.strftime("%H:%M"),
                 "max_capacity": schedule.max_capacity,
                 "remaining_capacity": remaining,
+                **({"demo_seats_remaining": demo_remaining} if demo_limit else {}),
                 "available": remaining > 0 and teacher_available,
                 "teacher_name": teacher_name,
             }
         )
     return slots
+
+
+async def occupied_demo_seats(db, merchant_id, schedule_id, day, now, *, exclude_id=None) -> int:
+    query = select(func.count(Booking.id)).where(
+        Booking.merchant_id == merchant_id, Booking.batch_schedule_id == schedule_id,
+        Booking.booking_date == day, Booking.is_demo.is_(True), occupying_booking(now),
+    )
+    if exclude_id is not None:
+        query = query.where(Booking.id != exclude_id)
+    return int(await db.scalar(query) or 0)
 
 
 async def custom_order_availability(
@@ -269,31 +298,21 @@ async def custom_order_availability(
     hours = await operating_hour_for(db, merchant.id, booking_date)
     now_local = require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
     earliest = now_local + timedelta(hours=service.prep_lead_time_hours or 0)
-    if (
-        hours is None
-        or hours.is_closed
-        or hours.open_time is None
-        or hours.close_time is None
-        or booking_date < earliest.date()
-    ):
+    if booking_date < earliest.date():
         return [], earliest
-    window_start = local_datetime(booking_date, hours.open_time, merchant.timezone)
-    window_end = local_datetime(booking_date, hours.close_time, merchant.timezone)
-    allowed_start = max(window_start, earliest)
-    if allowed_start >= window_end:
-        return [], earliest
-    return (
-        [
-            {
+    slots = []
+    for opening, closing in business_windows(hours):
+        allowed_start = max(local_datetime(booking_date, opening, merchant.timezone), earliest)
+        window_end = local_datetime(booking_date, closing, merchant.timezone)
+        if allowed_start < window_end:
+            slots.append({
                 "start_time": allowed_start.strftime("%H:%M"),
                 "end_time": window_end.strftime("%H:%M"),
-                "business_open_time": hours.open_time.strftime("%H:%M"),
-                "business_close_time": hours.close_time.strftime("%H:%M"),
+                "business_open_time": opening.strftime("%H:%M"),
+                "business_close_time": closing.strftime("%H:%M"),
                 "available": True,
-            }
-        ],
-        earliest,
-    )
+            })
+    return slots, earliest
 
 
 async def get_availability(

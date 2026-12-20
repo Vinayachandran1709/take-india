@@ -18,6 +18,7 @@ from pydantic import (
 from app.core.phone import InvalidPhoneNumber, normalize_phone_number
 from app.core.verticals import VERTICAL_TYPES
 from app.models.enums import BookingMode, BusinessType, CustomFieldType
+from app.schemas.appointments import AppointmentOptions, AppointmentSelection, AppointmentTotal
 from app.schemas.billing import BillingSummary
 from app.services.upi import validate_upi_id
 
@@ -245,6 +246,26 @@ class MerchantUpdate(ApiModel):
         return value
 
 
+class TimeWindow(ApiModel):
+    start: time
+    end: time
+
+    @model_validator(mode="after")
+    def ordered_local_time(self) -> "TimeWindow":
+        if self.start.tzinfo or self.end.tzinfo or self.start >= self.end:
+            raise ValueError("Enter local opening and closing times in order")
+        if any(value.second or value.microsecond for value in (self.start, self.end)):
+            raise ValueError("Use whole minutes")
+        return self
+
+
+def validate_windows(windows: list[TimeWindow]) -> None:
+    if len(windows) > 4:
+        raise ValueError("Use at most four windows per day")
+    if any(left.end > right.start for left, right in zip(windows, windows[1:], strict=False)):
+        raise ValueError("List operating windows in order without overlaps")
+
+
 class StaffCreate(ApiModel):
     name: str = Field(min_length=1, max_length=120)
 
@@ -252,6 +273,16 @@ class StaffCreate(ApiModel):
 class StaffUpdate(ApiModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     is_active: bool | None = None
+    weekly_hours: dict[str, list[TimeWindow]] | None = None
+
+    @field_validator("weekly_hours")
+    @classmethod
+    def valid_weekly_hours(cls, value):
+        for day, windows in (value or {}).items():
+            if day not in {"0", "1", "2", "3", "4", "5", "6"}:
+                raise ValueError("Use weekday keys 0 through 6, starting Sunday")
+            validate_windows(windows)
+        return value or None
 
 
 class StaffOut(ApiModel):
@@ -259,9 +290,12 @@ class StaffOut(ApiModel):
     name: str
     is_active: bool
     created_at: datetime
+    weekly_hours: dict[str, list[TimeWindow]] | None = None
 
 
 class ServiceValues(ApiModel):
+    demo_seats_per_session: int | None = Field(default=None, ge=1, le=20)
+    appointment_options: AppointmentOptions | None = None
     is_free_demo: bool = False
     title: str = Field(min_length=2, max_length=160)
     description: str | None = None
@@ -280,6 +314,17 @@ class ServiceValues(ApiModel):
 
     @model_validator(mode="after")
     def validate_mode_fields(self) -> "ServiceValues":
+        if self.demo_seats_per_session is not None and (
+            self.booking_mode != BookingMode.BATCH or self.is_free_demo or self.price <= 0
+        ):
+            raise ValueError("Shared demo seats require a paid class")
+        if self.appointment_options:
+            if self.booking_mode != BookingMode.APPOINTMENT or self.is_free_demo:
+                raise ValueError("Appointment options require a regular appointment service")
+            if any(
+                item.price < self.advance_token_amount for item in self.appointment_options.variants
+            ):
+                raise ValueError("Each variant price must cover the configured advance")
         if self.is_free_demo:
             self.price = Decimal("0.00")
             self.advance_token_amount = Decimal("0.00")
@@ -303,6 +348,8 @@ class ServiceCreate(ServiceValues):
 
 
 class ServiceUpdate(ApiModel):
+    demo_seats_per_session: int | None = Field(default=None, ge=1, le=20)
+    appointment_options: AppointmentOptions | None = None
     is_free_demo: bool | None = None
     title: str | None = Field(default=None, min_length=2, max_length=160)
     description: str | None = None
@@ -321,6 +368,8 @@ class ServiceUpdate(ApiModel):
 
 
 class ServiceOut(ApiModel):
+    demo_seats_per_session: int | None = None
+    appointment_options: AppointmentOptions | None = None
     is_free_demo: bool = False
     id: uuid.UUID
     title: str
@@ -385,14 +434,21 @@ class OperatingHourIn(ApiModel):
     open_time: time | None = None
     close_time: time | None = None
     is_closed: bool = False
+    additional_windows: list[TimeWindow] | None = None
 
     @model_validator(mode="after")
     def validate_interval(self) -> "OperatingHourIn":
         if self.is_closed:
             self.open_time = None
             self.close_time = None
+            self.additional_windows = None
         elif self.open_time is None or self.close_time is None or self.open_time >= self.close_time:
             raise ValueError("Open days require open_time before close_time")
+        elif self.additional_windows:
+            validate_windows([TimeWindow(start=self.open_time, end=self.close_time),
+                              *self.additional_windows])
+        else:
+            self.additional_windows = None
         return self
 
 
@@ -468,6 +524,8 @@ class PublicStaffOut(ApiModel):
 
 
 class PublicServiceOut(ApiModel):
+    demo_seats_per_session: int | None = None
+    appointment_options: AppointmentOptions | None = None
     is_free_demo: bool = False
     id: uuid.UUID
     title: str
@@ -493,6 +551,7 @@ class StorefrontResponse(ApiModel):
 
 
 class AvailabilityResponse(ApiModel):
+    appointment_total: AppointmentTotal | None = None
     service_id: uuid.UUID
     booking_mode: BookingMode
     date: date
@@ -501,6 +560,9 @@ class AvailabilityResponse(ApiModel):
 
 
 class BookingInitiateRequest(ApiModel):
+    use_demo_seat: bool = False
+    appointment: AppointmentSelection | None = None
+    expected_appointment: AppointmentTotal | None = None
     customer_note: str | None = Field(default=None, max_length=500)
     retention_acknowledged: bool = False
     turnstile_token: SecretStr | None = Field(default=None, max_length=2048)

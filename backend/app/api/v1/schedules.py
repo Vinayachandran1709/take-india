@@ -167,6 +167,8 @@ async def put_operating_hours(
         hour.open_time = value.open_time
         hour.close_time = value.close_time
         hour.is_closed = value.is_closed
+        if "additional_windows" in value.model_fields_set:
+            hour.additional_windows = value.model_dump(mode="json")["additional_windows"]
     await db.commit()
     return list(
         await db.scalars(

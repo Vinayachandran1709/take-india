@@ -12,6 +12,7 @@ from app.schemas.manage import ManageRescheduleRequest
 
 
 class OwnerBooking(BaseModel):
+    appointment_items: list[dict] | None = None
     is_demo: bool = False
     id: UUID
     booking_reference: str
