@@ -111,6 +111,15 @@ async def download_calendar(token: str, db: DatabaseSession, clock: CurrentClock
     )
 
 
+@router.post("/{token}/whatsapp/stop")
+async def stop_managed_whatsapp(token: str, db: DatabaseSession, response: Response):
+    _private_response(response)
+    booking, _, _ = await _get_booking_by_token(db, token, for_update=True)
+    booking.whatsapp_consent_at = None
+    await db.commit()
+    return {"whatsapp_updates_enabled": False}
+
+
 @router.get("/{token}", response_model=ManageBookingResponse)
 async def get_managed_booking(
     token: str, db: DatabaseSession, clock: CurrentClock, response: Response
@@ -132,6 +141,8 @@ async def get_managed_booking(
         business_name=merchant.business_name,
         timezone=merchant.timezone,
         can_cancel=can_cancel,
+        customer_cancellations_allowed=getattr(merchant, "customer_cancellations_allowed", True)
+        is not False,
         can_reschedule=can_reschedule,
         change_cutoff_hours=getattr(merchant, "change_cutoff_hours", None),
         policy_transition=getattr(merchant, "change_cutoff_hours", None) is None,
@@ -152,7 +163,11 @@ async def get_managed_booking(
 
 @router.get("/{token}/available-slots", response_model=AvailabilityResponse)
 async def available_manage_slots(
-    token: str, date: date, db: DatabaseSession, clock: CurrentClock, response: Response,
+    token: str,
+    date: date,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    response: Response,
 ):
     _private_response(response)
     booking, service, merchant = await _get_booking_by_token(db, token)
@@ -160,7 +175,12 @@ async def available_manage_slots(
     if not allowed or service.booking_mode != "APPOINTMENT" or not service.is_active:
         raise AppError("SLOT_UNAVAILABLE", "This appointment cannot be rescheduled online.", 409)
     slots = await appointment_availability(
-        db, merchant, service, date, clock(), duration_minutes=booking.duration_minutes,
+        db,
+        merchant,
+        service,
+        date,
+        clock(),
+        duration_minutes=booking.duration_minutes,
         permitted_staff=await saved_appointment_staff(db, booking),
         exclude_booking_id=booking.id,
     )
@@ -170,8 +190,15 @@ async def available_manage_slots(
             slot["available"] = any(
                 member["id"] == str(booking.staff_member_id) for member in slot["available_staff"]
             )
+    if getattr(merchant, "show_staff_to_customers", True) is False:
+        for slot in slots:
+            slot["available_staff"] = []
+            slot["teacher_name"] = None
     return AvailabilityResponse(
-        service_id=service.id, booking_mode=service.booking_mode, date=date, available_slots=slots,
+        service_id=service.id,
+        booking_mode=service.booking_mode,
+        date=date,
+        available_slots=slots,
     )
 
 

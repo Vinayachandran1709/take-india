@@ -20,35 +20,45 @@ from app.schemas.appointments import AppointmentSelection
 from app.services.appointments import resolve_appointment
 from app.services.availability_service import appointment_availability, get_availability
 from app.services.billing_service import billing_summary
+from app.services.custom_fields import generic_note
 
 router = APIRouter(prefix="/storefront", tags=["storefront"])
 
 
 @router.get("")
 async def public_page_index(
-    db: DatabaseSession, offset: int = Query(default=0, ge=0),
+    db: DatabaseSession,
+    offset: int = Query(default=0, ge=0),
     limit: int = Query(default=500, ge=1, le=500),
 ):
     # Public page identities only: never emails, owner IDs, tokens or customers.
-    slugs = await db.scalars(select(Merchant.slug).where(
-        Merchant.is_active.is_(True), Merchant.onboarding_status == "complete",
-    ).order_by(Merchant.slug).offset(offset).limit(limit))
+    slugs = await db.scalars(
+        select(Merchant.slug)
+        .where(
+            Merchant.is_active.is_(True),
+            Merchant.onboarding_status == "complete",
+        )
+        .order_by(Merchant.slug)
+        .offset(offset)
+        .limit(limit)
+    )
     return {"slugs": list(slugs)}
 
 
 async def public_merchant(slug: str, db: DatabaseSession) -> Merchant:
     merchant = await db.scalar(
-        select(Merchant).where(Merchant.slug == slug, Merchant.is_active.is_(True),
-                               Merchant.onboarding_status == "complete")
+        select(Merchant).where(
+            Merchant.slug == slug,
+            Merchant.is_active.is_(True),
+            Merchant.onboarding_status == "complete",
+        )
     )
     if merchant is None:
         raise AppError("NOT_FOUND", "Storefront not found", 404)
     return merchant
 
 
-async def public_service(
-    merchant: Merchant, service_id: uuid.UUID, db: DatabaseSession
-) -> Service:
+async def public_service(merchant: Merchant, service_id: uuid.UUID, db: DatabaseSession) -> Service:
     service = await db.scalar(
         select(Service).where(
             Service.id == service_id,
@@ -71,19 +81,27 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
             .order_by(Service.category, Service.title, Service.id)
         )
     )
-    fields = list(
-        await db.scalars(
-            select(ServiceCustomField)
-            .where(
-                ServiceCustomField.merchant_id == merchant.id,
-                ServiceCustomField.service_id.in_([service.id for service in services]),
+    fields = (
+        list(
+            await db.scalars(
+                select(ServiceCustomField)
+                .where(
+                    ServiceCustomField.merchant_id == merchant.id,
+                    ServiceCustomField.service_id.in_([service.id for service in services]),
+                )
+                .order_by(ServiceCustomField.display_order, ServiceCustomField.id)
             )
-            .order_by(ServiceCustomField.display_order, ServiceCustomField.id)
         )
-    ) if services else []
+        if services
+        else []
+    )
     by_service = {service.id: [] for service in services}
     for field in fields:
-        by_service[field.service_id].append(CustomFieldOut.model_validate(field))
+        by_service[field.service_id].append(
+            CustomFieldOut.model_validate(field).model_copy(
+                update={"is_required": False} if generic_note(field) else {},
+            )
+        )
     public_services = [
         PublicServiceOut(
             is_free_demo=getattr(service, "is_free_demo", False),
@@ -112,9 +130,14 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
         ),
         categories=sorted({service.category for service in services}),
         services=public_services,
-        hours=[OperatingHourIn.model_validate(item) for item in await db.scalars(
-            select(OperatingHour).where(OperatingHour.merchant_id == merchant.id)
-            .order_by(OperatingHour.day_of_week))],
+        hours=[
+            OperatingHourIn.model_validate(item)
+            for item in await db.scalars(
+                select(OperatingHour)
+                .where(OperatingHour.merchant_id == merchant.id)
+                .order_by(OperatingHour.day_of_week)
+            )
+        ],
     )
 
 
@@ -131,18 +154,51 @@ async def available_slots(
 ) -> AvailabilityResponse:
     merchant = await public_merchant(slug, db)
     service = await public_service(merchant, service_id, db)
+    response = await service_availability(
+        merchant,
+        service,
+        db,
+        clock,
+        booking_date,
+        variant_id,
+        add_on_ids,
+        additional_service_ids,
+    )
+    if getattr(merchant, "show_staff_to_customers", True) is False:
+        for slot in response.available_slots:
+            slot["available_staff"] = []
+            slot["teacher_name"] = None
+    return response
+
+
+async def service_availability(
+    merchant,
+    service,
+    db,
+    clock,
+    booking_date,
+    variant_id=None,
+    add_on_ids=None,
+    additional_service_ids=None,
+) -> AvailabilityResponse:
+    """Unredacted calculation; callers enforce public redaction or authenticated ownership."""
     appointment_total = None
     if variant_id or add_on_ids or additional_service_ids:
         for ids in (add_on_ids or [], additional_service_ids or []):
             if len(set(ids)) != len(ids):
                 raise AppError("INVALID_OPTIONS", "Select each option or service only once.", 400)
         selection = AppointmentSelection(
-            variant_id=variant_id, add_on_ids=add_on_ids or [],
+            variant_id=variant_id,
+            add_on_ids=add_on_ids or [],
             additional_service_ids=additional_service_ids or [],
         )
         appointment = await resolve_appointment(db, merchant.id, service, selection)
         slots = await appointment_availability(
-            db, merchant, service, booking_date, clock(),
+            db,
+            merchant,
+            service,
+            booking_date,
+            clock(),
             duration_minutes=appointment.total.duration_minutes,
             permitted_staff=appointment.permitted_staff,
         )

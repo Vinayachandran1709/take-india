@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -19,6 +21,25 @@ from app.services.billing_service import billing_summary
 router = APIRouter(prefix="/merchant", tags=["merchant"])
 
 
+@router.post("/bookings/{booking_id}/whatsapp/stop")
+async def stop_booking_whatsapp(booking_id: UUID, merchant: CurrentMerchant, db: DatabaseSession):
+    # Consent withdrawal remains available without a paid subscription.
+    await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
+    booking = await db.scalar(
+        select(Booking)
+        .where(
+            Booking.id == booking_id,
+            Booking.merchant_id == merchant.id,
+        )
+        .with_for_update()
+    )
+    if booking is None:
+        raise AppError("NOT_FOUND", "Booking not found", 404)
+    booking.whatsapp_consent_at = None
+    await db.commit()
+    return {"whatsapp_updates_enabled": False}
+
+
 @router.get("/me", response_model=MerchantOut)
 async def get_merchant(merchant: CurrentMerchant, clock: CurrentClock) -> MerchantOut:
     return MerchantOut.model_validate(merchant).model_copy(
@@ -30,6 +51,14 @@ async def get_merchant(merchant: CurrentMerchant, clock: CurrentClock) -> Mercha
 async def update_merchant(
     payload: MerchantUpdate, merchant: CurrentMerchant, db: DatabaseSession
 ) -> Merchant:
+    if {
+        "change_cutoff_hours",
+        "customer_cancellations_allowed",
+        "show_staff_to_customers",
+    } & payload.model_fields_set:
+        from app.api.v1.services import lock_merchant_policy
+
+        merchant = await lock_merchant_policy(merchant, db)
     if {"upi_id", "upi_payee_name", "slug", "retain_advance"} & payload.model_fields_set:
         from app.api.v1.services import lock_merchant_policy
 
@@ -106,6 +135,8 @@ async def change_policy(merchant: CurrentMerchant, db: DatabaseSession, response
     ]
     return {
         "change_cutoff_hours": merchant.change_cutoff_hours,
+        "customer_cancellations_allowed": merchant.customer_cancellations_allowed,
+        "show_staff_to_customers": merchant.show_staff_to_customers,
         "requires_owner_choice": merchant.change_cutoff_hours is None,
         "legacy_service_policies": legacy,
     }

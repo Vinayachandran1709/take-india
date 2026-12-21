@@ -19,6 +19,17 @@ from app.models import Merchant
 RAZORPAY_API = "https://api.razorpay.com/v1"
 
 
+def bound_subscription_price(merchant, settings):
+    """Unknown plans fail closed; only migration-marked subscriptions may use legacy config."""
+    plan = getattr(merchant, "subscription_plan_id", None)
+    amount = getattr(merchant, "subscription_amount_paise", None)
+    if plan and amount:
+        return plan, amount
+    if getattr(merchant, "subscription_legacy_eligible", False):
+        return settings.razorpay_legacy_plan_id, 149900
+    return None, None
+
+
 def billing_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
     now = require_aware_utc(now)
     if merchant.trial_ends_at is None:
@@ -65,6 +76,8 @@ def billing_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
     else:
         locked = True
     return {
+        "subscription_amount_paise": bound_subscription_price(merchant, get_settings())[1],
+        "new_plan_amount_paise": 199900,
         "effective_status": status,
         "trial_ends_at": trial_end,
         "days_left": max(0, math.ceil((trial_end - now).total_seconds() / 86400))
@@ -132,7 +145,7 @@ def validate_plan(plan: dict[str, Any], settings: Settings) -> bool:
         and plan.get("period") == "monthly"
         and plan.get("interval") == 1
         and isinstance(item, dict)
-        and item.get("amount") == settings.billing_plan_amount_paise
+        and item.get("amount") == settings.billing_plan_amount_paise == 199900
         and item.get("currency") == "INR"
     )
 

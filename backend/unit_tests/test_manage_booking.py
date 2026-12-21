@@ -142,6 +142,7 @@ async def test_manage_get_exposes_only_booking_details_and_policy_flags():
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["referrer-policy"] == "no-referrer"
     assert response.json() == {
+        "customer_cancellations_allowed": True,
         "refund_resolution": None,
         "total_amount": "0",
         "booking_reference": booking.booking_reference,

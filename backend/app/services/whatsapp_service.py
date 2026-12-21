@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
-from app.models import Merchant, MessageLog
+from app.models import Booking, Merchant, MessageLog
 from app.services.email_service import send_email
 
 logger = logging.getLogger(__name__)
@@ -211,6 +211,28 @@ async def dispatch_booking_message(
             )
             await db.commit()
         for attempt in range(1, max_attempts + 1):
+            settings = get_settings()
+            owner_templates = {
+                settings.whatsapp_owner_new_booking_template,
+                settings.whatsapp_owner_booking_changed_template,
+            }
+            if template_name not in owner_templates:
+                # Recheck persisted permission before every queued customer attempt/retry.
+                # In-flight requests cannot be recalled; never hold booking locks over HTTP.
+                async with SessionLocal() as db:
+                    permission = await db.scalar(
+                        select(Booking.whatsapp_consent_at).where(
+                            Booking.id == booking_id,
+                            Booking.merchant_id == merchant_id,
+                        )
+                    )
+                    if permission is None:
+                        record = await db.get(MessageLog, record_id)
+                        if record is not None:
+                            record.status = "failed"
+                            record.error_code = "consent_withdrawn"
+                            await db.commit()
+                        return
             result = await _send_template(template_name, recipient, *parameters)
             async with SessionLocal() as db:
                 record = await db.get(MessageLog, record_id)

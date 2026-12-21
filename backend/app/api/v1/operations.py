@@ -4,7 +4,7 @@ import csv
 import io
 import logging
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -21,6 +21,7 @@ from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
 from app.models import Booking, BookingManagementLink, Customer, Merchant, Service, StaffMember
 from app.models.enums import BookingStatus, PaymentStatus
+from app.schemas.api import AvailabilityResponse
 from app.schemas.operations import (
     AttendanceRequest,
     BookingPage,
@@ -40,6 +41,34 @@ from app.services.whatsapp_service import dispatch_booking_message
 
 router = APIRouter(prefix="/merchants/me", tags=["owner operations"])
 logger = logging.getLogger(__name__)
+
+
+@router.get("/available-slots", response_model=AvailabilityResponse)
+async def owner_available_slots(
+    response: Response,
+    service_id: UUID,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    merchant: CurrentMerchant,
+    booking_date: Annotated[date, Query(alias="date")],
+    variant_id: UUID | None = None,
+    add_on_ids: Annotated[list[UUID] | None, Query(max_length=3)] = None,
+    additional_service_ids: Annotated[list[UUID] | None, Query(max_length=3)] = None,
+):
+    from app.api.v1.storefront import public_service, service_availability
+
+    response.headers["Cache-Control"] = "no-store"
+    service = await public_service(merchant, service_id, db)
+    return await service_availability(
+        merchant,
+        service,
+        db,
+        clock,
+        booking_date,
+        variant_id,
+        add_on_ids,
+        additional_service_ids,
+    )
 
 
 def literal_search(value: str) -> str:

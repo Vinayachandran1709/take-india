@@ -116,6 +116,17 @@ class Merchant(TimestampMixin, Base):
         String(20), nullable=False, default="trialing", server_default=text("'trialing'")
     )
     razorpay_subscription_id: Mapped[str | None] = mapped_column(String(80), unique=True)
+    subscription_plan_id: Mapped[str | None] = mapped_column(String(80))
+    subscription_amount_paise: Mapped[int | None] = mapped_column(Integer)
+    subscription_legacy_eligible: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    customer_cancellations_allowed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    show_staff_to_customers: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancel_at_period_end: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
@@ -318,7 +329,7 @@ class BatchSchedule(Base):
             "day_of_week",
             "start_time",
             unique=True,
-            postgresql_where=text("one_off_date IS NULL"),
+            postgresql_where=text("one_off_date IS NULL AND is_active"),
         ),
         Index(
             "uq_batch_one_off_identity",

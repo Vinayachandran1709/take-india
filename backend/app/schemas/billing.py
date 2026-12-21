@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class BillingSummary(BaseModel):
+    subscription_amount_paise: int | None = None
+    new_plan_amount_paise: int = 199900
     effective_status: str
     trial_ends_at: datetime | None
     days_left: int
@@ -34,6 +36,7 @@ class BillingDetail(BaseModel):
 
 
 class SubscribeResponse(BaseModel):
+    amount_paise: int = 199900
     subscription_id: str
     key_id: str
 

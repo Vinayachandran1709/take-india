@@ -16,7 +16,7 @@ from app.api.dependencies import DatabaseSession
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.models import BillingPayment, BillingWebhookEvent, Merchant
-from app.services.billing_service import verify_webhook_signature
+from app.services.billing_service import bound_subscription_price, verify_webhook_signature
 
 router = APIRouter(prefix="/webhooks", tags=["billing webhooks"])
 logger = logging.getLogger(__name__)
@@ -140,8 +140,9 @@ async def process_verified_event(db: DatabaseSession, event_id: str, body: bytes
         logger.warning("Razorpay billing webhook for an unknown subscription")
         return finish("ignored", "unknown_subscription")
     settings = get_settings()
+    bound_plan, bound_amount = bound_subscription_price(merchant, settings)
     if (
-        subscription.get("plan_id") != settings.razorpay_plan_id
+        not bound_plan or not bound_amount or subscription.get("plan_id") != bound_plan
         or subscription.get("quantity") != 1
     ):
         logger.warning("Razorpay billing webhook plan anomaly")
@@ -150,7 +151,7 @@ async def process_verified_event(db: DatabaseSession, event_id: str, body: bytes
     if event_type == "subscription.charged":
         payment = _entity(data, "payment")
         if not payment or not await _record_charge(
-            db, merchant, subscription_id, payment, settings.billing_plan_amount_paise
+            db, merchant, subscription_id, payment, bound_amount
         ):
             logger.warning("Razorpay billing webhook amount or payment anomaly")
             return finish("ignored", "amount_mismatch")
@@ -171,6 +172,9 @@ async def process_verified_event(db: DatabaseSession, event_id: str, body: bytes
     )).first()
     if is_stale_event(event_time, event_type, previous):
         return finish("ignored", "stale_event")
+
+    merchant.subscription_plan_id = bound_plan
+    merchant.subscription_amount_paise = bound_amount
 
     if event_type == "subscription.authenticated":
         merchant.subscription_authenticated_at = event_time

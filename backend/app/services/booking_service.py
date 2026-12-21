@@ -211,10 +211,10 @@ async def appointment_resource(
         )
         if staff is None:
             raise AppError("NOT_FOUND", "Staff member not found", 404)
-        if not staff_works(staff, booking_date, start_time, end_time) or blocked(
-            exceptions, start_time, end_time, staff_id=staff.id
-        ) or teacher_reserved(
-            classes, staff.id, start_time, end_time
+        if (
+            not staff_works(staff, booking_date, start_time, end_time)
+            or blocked(exceptions, start_time, end_time, staff_id=staff.id)
+            or teacher_reserved(classes, staff.id, start_time, end_time)
         ):
             raise AppError("SLOT_UNAVAILABLE", "That staff member is unavailable", 409)
         if await has_overlap(
@@ -273,10 +273,10 @@ async def appointment_resource(
         )
         if staff is None:
             continue
-        if not staff_works(staff, booking_date, start_time, end_time) or blocked(
-            exceptions, start_time, end_time, staff_id=staff.id
-        ) or teacher_reserved(
-            classes, staff.id, start_time, end_time
+        if (
+            not staff_works(staff, booking_date, start_time, end_time)
+            or blocked(exceptions, start_time, end_time, staff_id=staff.id)
+            or teacher_reserved(classes, staff.id, start_time, end_time)
         ):
             continue
         if not await has_overlap(
@@ -384,14 +384,16 @@ async def batch_values(
             )
             .with_for_update()
         )
-        if teacher is None or not staff_works(
-            teacher, payload.booking_date, session.start_time, session.end_time
-        ) or not await teacher_is_free(
-            db,
-            merchant.id,
-            payload.booking_date,
-            session,
-            now_utc,
+        if (
+            teacher is None
+            or not staff_works(teacher, payload.booking_date, session.start_time, session.end_time)
+            or not await teacher_is_free(
+                db,
+                merchant.id,
+                payload.booking_date,
+                session,
+                now_utc,
+            )
         ):
             raise AppError("BATCH_UNAVAILABLE", "The teacher is unavailable at this time", 409)
     count = await db.scalar(
@@ -477,26 +479,38 @@ async def initiate_booking(
 ) -> Booking:
     now_utc = require_aware_utc(clock())
     merchant, service = await load_public_service(db, payload.service_id)
+    if (
+        not manual
+        and getattr(merchant, "show_staff_to_customers", True) is False
+        and payload.staff_member_id is not None
+    ):
+        raise AppError("INVALID_STAFF", "This business assigns the professional for you", 400)
     await require_open_day(db, merchant.id, payload.booking_date)
     appointment = None
     price = service.price
     advance_amount = service.advance_token_amount
     use_demo_seat = getattr(payload, "use_demo_seat", False)
     if use_demo_seat:
-        if not v1_offline or service.booking_mode != BookingMode.BATCH or not getattr(
-            service, "demo_seats_per_session", None
+        if (
+            not v1_offline
+            or service.booking_mode != BookingMode.BATCH
+            or not getattr(service, "demo_seats_per_session", None)
         ):
             raise AppError("INVALID_DEMO", "This class does not offer a shared demo seat.", 400)
         price = advance_amount = Decimal("0.00")
     if getattr(payload, "appointment", None) is not None:
         if not v1_offline:
             raise AppError(
-                "INVALID_OPTIONS", "Appointment options use the offline advance workflow.", 400,
+                "INVALID_OPTIONS",
+                "Appointment options use the offline advance workflow.",
+                400,
             )
         appointment = await resolve_appointment(db, merchant.id, service, payload.appointment)
         if appointment.total != payload.expected_appointment:
             raise AppError(
-                "PRICE_CHANGED", "Refresh to review the current price and duration.", 409,
+                "PRICE_CHANGED",
+                "Refresh to review the current price and duration.",
+                409,
             )
         price = appointment.total.total_price
         advance_amount = appointment.total.advance

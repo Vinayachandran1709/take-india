@@ -26,6 +26,7 @@ class AuthDatabase:
         self.now = datetime.now(UTC)
         self.password = secrets.token_urlsafe(18)
         self.merchant = Merchant(
+            customer_cancellations_allowed=True, show_staff_to_customers=True,
             id=uuid4(), business_name="Synthetic Studio", slug="synthetic-studio",
             business_type="SALON", owner_name="Synthetic Owner", phone_number="+919000000001",
             email="owner@example.com", password_hash=security.hash_password(self.password),

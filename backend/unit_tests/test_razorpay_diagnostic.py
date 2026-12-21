@@ -8,15 +8,15 @@ from pydantic import SecretStr
 from scripts import check_razorpay
 
 
-@pytest.mark.parametrize("http_status,amount,expected", [(200, 149900, 0), (200, 100, 1),
-                                                       (401, 149900, 1)])
+@pytest.mark.parametrize("http_status,amount,expected", [(200, 199900, 0), (200, 100, 1),
+                                                       (401, 199900, 1)])
 async def test_plan_check_exit_code_and_safe_output(monkeypatch, capsys, http_status,
                                                    amount, expected):
     def settings(**kwargs):
         assert kwargs == {"_env_file": None}
         return SimpleNamespace(
             razorpay_key_id="rzp_test_dummy", razorpay_key_secret=SecretStr("dummy-secret"),
-            razorpay_plan_id="plan_dummy", billing_plan_amount_paise=149900,
+            razorpay_plan_id="plan_dummy", billing_plan_amount_paise=199900,
             environment="staging",
         )
 

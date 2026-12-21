@@ -46,6 +46,9 @@ def merchant(**changes):
         "checkout_confirmed_at": None,
         "subscription_authenticated_at": None,
         "razorpay_subscription_id": None,
+        "subscription_plan_id": "plan_example",
+        "subscription_amount_paise": 199900,
+        "subscription_legacy_eligible": False,
         "billing_delinquent_at": None,
     }
     values.update(changes)
@@ -133,20 +136,20 @@ def test_out_of_order_events_and_amount_mismatch():
     assert billing_webhooks.is_stale_event(
         NOW, "subscription.pending", (NOW, "subscription.charged")
     )
-    payment = {"id": "pay_example", "amount": 149900, "currency": "INR", "status": "captured"}
-    assert billing_webhooks.valid_charge(payment, 149900)
-    assert not billing_webhooks.valid_charge({**payment, "amount": 149899}, 149900)
-    assert not billing_webhooks.valid_charge({**payment, "currency": "USD"}, 149900)
-    settings = SimpleNamespace(razorpay_plan_id="plan_example", billing_plan_amount_paise=149900)
+    payment = {"id": "pay_example", "amount": 199900, "currency": "INR", "status": "captured"}
+    assert billing_webhooks.valid_charge(payment, 199900)
+    assert not billing_webhooks.valid_charge({**payment, "amount": 199899}, 199900)
+    assert not billing_webhooks.valid_charge({**payment, "currency": "USD"}, 199900)
+    settings = SimpleNamespace(razorpay_plan_id="plan_example", billing_plan_amount_paise=199900)
     plan = {
         "id": "plan_example",
         "period": "monthly",
         "interval": 1,
-        "item": {"amount": 149900, "currency": "INR"},
+        "item": {"amount": 199900, "currency": "INR"},
     }
     assert validate_plan(plan, settings)
     assert not validate_plan({**plan, "id": "plan_other"}, settings)
-    assert not validate_plan({**plan, "item": {"amount": 149899, "currency": "INR"}}, settings)
+    assert not validate_plan({**plan, "item": {"amount": 199899, "currency": "INR"}}, settings)
 
 
 class WebhookResult:
@@ -183,7 +186,7 @@ class WebhookDatabase:
         return self.owner
 
 
-def webhook_data(event, *, plan_id="plan_example", amount=149900):
+def webhook_data(event, *, plan_id="plan_example", amount=199900):
     payload = {
         "subscription": {
             "entity": {
@@ -216,7 +219,7 @@ async def test_verified_webhook_applies_documented_status(monkeypatch, event, st
         "get_settings",
         lambda: SimpleNamespace(
             razorpay_plan_id="plan_example",
-            billing_plan_amount_paise=149900,
+            billing_plan_amount_paise=199900,
         ),
     )
     data = webhook_data(event)
@@ -232,8 +235,8 @@ async def test_verified_webhook_applies_documented_status(monkeypatch, event, st
 @pytest.mark.parametrize(
     "event,plan_id,amount,code",
     [
-        ("subscription.activated", "plan_other", 149900, "plan_mismatch"),
-        ("subscription.charged", "plan_example", 149899, "amount_mismatch"),
+        ("subscription.activated", "plan_other", 199900, "plan_mismatch"),
+        ("subscription.charged", "plan_example", 199899, "amount_mismatch"),
     ],
 )
 async def test_webhook_anomaly_never_activates(monkeypatch, event, plan_id, amount, code):
@@ -244,7 +247,7 @@ async def test_webhook_anomaly_never_activates(monkeypatch, event, plan_id, amou
         "get_settings",
         lambda: SimpleNamespace(
             razorpay_plan_id="plan_example",
-            billing_plan_amount_paise=149900,
+            billing_plan_amount_paise=199900,
         ),
     )
     data = webhook_data(event, plan_id=plan_id, amount=amount)
@@ -264,7 +267,7 @@ async def test_late_webhook_cannot_undo_newer_state(monkeypatch):
         "get_settings",
         lambda: SimpleNamespace(
             razorpay_plan_id="plan_example",
-            billing_plan_amount_paise=149900,
+            billing_plan_amount_paise=199900,
         ),
     )
     data = webhook_data("subscription.pending")
@@ -284,7 +287,7 @@ async def test_failure_grace_does_not_restart_and_recovery_clears_it(monkeypatch
         "get_settings",
         lambda: SimpleNamespace(
             razorpay_plan_id="plan_example",
-            billing_plan_amount_paise=149900,
+            billing_plan_amount_paise=199900,
         ),
     )
     for event in ("subscription.pending", "subscription.halted"):
@@ -410,7 +413,7 @@ async def test_cancelled_subscription_can_resubscribe_without_extending_trial(
     settings = SimpleNamespace(
         razorpay_key_id="public",
         razorpay_plan_id="plan_example",
-        billing_plan_amount_paise=149900,
+        billing_plan_amount_paise=199900,
         billing_total_count=120,
     )
 
@@ -430,7 +433,7 @@ async def test_cancelled_subscription_can_resubscribe_without_extending_trial(
                 "id": "plan_example",
                 "period": "monthly",
                 "interval": 1,
-                "item": {"amount": 149900, "currency": "INR"},
+                "item": {"amount": 199900, "currency": "INR"},
             }
         assert path == "/subscriptions"
         assert payload["plan_id"] == "plan_example" and payload["quantity"] == 1
@@ -485,7 +488,7 @@ async def test_paid_cycle_cancellation_preserves_only_current_period(monkeypatch
         "get_settings",
         lambda: SimpleNamespace(
             razorpay_plan_id="plan_example",
-            billing_plan_amount_paise=149900,
+            billing_plan_amount_paise=199900,
         ),
     )
     data = webhook_data("subscription.cancelled")
@@ -550,7 +553,7 @@ async def test_repeated_failures_days_apart_keep_original_grace_deadline(monkeyp
         "get_settings",
         lambda: SimpleNamespace(
             razorpay_plan_id="plan_example",
-            billing_plan_amount_paise=149900,
+            billing_plan_amount_paise=199900,
         ),
     )
     for day, event in [(0, "subscription.pending"), (2, "subscription.halted")]:
@@ -583,7 +586,7 @@ async def test_wrong_charge_or_subscription_does_not_grant_access(monkeypatch, m
         "get_settings",
         lambda: SimpleNamespace(
             razorpay_plan_id="plan_example",
-            billing_plan_amount_paise=149900,
+            billing_plan_amount_paise=199900,
         ),
     )
     db = WebhookDatabase(None if mutation == "unknown_subscription" else owner)
@@ -610,7 +613,7 @@ async def test_charge_replay_uses_payment_uniqueness_even_when_event_ids_differ(
         "get_settings",
         lambda: SimpleNamespace(
             razorpay_plan_id="plan_example",
-            billing_plan_amount_paise=149900,
+            billing_plan_amount_paise=199900,
         ),
     )
     data = webhook_data("subscription.charged")
@@ -758,7 +761,7 @@ def test_billing_migration_is_additive_and_reversible_offline(monkeypatch):
     assert migration.down_revision == "c6b2e4d9108a"
     config = Config()
     config.set_main_option("script_location", str(path.parents[1]))
-    assert ScriptDirectory.from_config(config).get_heads() == ["10ac00000005"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["10ac00000006"]
     monkeypatch.setenv("BILLING_TRIAL_DAYS", "30")
 
     def render(operation):

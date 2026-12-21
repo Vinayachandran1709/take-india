@@ -6,7 +6,7 @@ from app.schemas.api import (
     ApiModel,
     BatchScheduleCreate,
     OperatingHoursPut,
-    ServiceValues,
+    ServiceCreate,
     normalized_phone,
 )
 from app.services.upi import validate_upi_id
@@ -31,7 +31,7 @@ class FirstService(ApiModel):
     upi_id: str | None = None
     upi_payee_name: str | None = Field(default=None, min_length=2, max_length=120)
     _validate_upi = field_validator("upi_id")(validate_upi_id)
-    service: ServiceValues
+    service: ServiceCreate
     classes: list[BatchScheduleCreate] = Field(default_factory=list, max_length=7)
     teacher_name: str | None = Field(default=None, min_length=2, max_length=120)
     hours: OperatingHoursPut | None = None
@@ -51,4 +51,6 @@ class FirstService(ApiModel):
 
 
 class FinishPolicy(ApiModel):
+    customer_cancellations_allowed: bool = True
+    show_staff_to_customers: bool = True
     change_cutoff_hours: int = Field(ge=0, le=2_147_483_647)

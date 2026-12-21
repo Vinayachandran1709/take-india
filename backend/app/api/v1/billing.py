@@ -17,6 +17,7 @@ from app.schemas.billing import (
 )
 from app.services.billing_service import (
     billing_summary,
+    bound_subscription_price,
     razorpay_request,
     require_billing_config,
     subscription_payload,
@@ -83,7 +84,8 @@ async def subscribe(
         )
         if (
             current.get("id") != locked_merchant.razorpay_subscription_id
-            or current.get("plan_id") != settings.razorpay_plan_id
+            or not bound_subscription_price(locked_merchant, settings)[0]
+            or current.get("plan_id") != bound_subscription_price(locked_merchant, settings)[0]
         ):
             raise AppError("BILLING_UNAVAILABLE", "Subscription status could not be verified", 503)
         if current.get("status") in (
@@ -98,6 +100,7 @@ async def subscribe(
             return SubscribeResponse(
                 subscription_id=locked_merchant.razorpay_subscription_id,
                 key_id=settings.razorpay_key_id,
+                amount_paise=bound_subscription_price(locked_merchant, settings)[1],
             )
         if current.get("status") not in ("cancelled", "completed", "expired"):
             raise AppError("BILLING_UNAVAILABLE", "Subscription status could not be verified", 503)
@@ -115,6 +118,9 @@ async def subscribe(
     ):
         raise AppError("BILLING_UNAVAILABLE", "Billing provider returned an invalid response", 503)
     locked_merchant.razorpay_subscription_id = subscription_id
+    locked_merchant.subscription_plan_id = settings.razorpay_plan_id
+    locked_merchant.subscription_amount_paise = 199900
+    locked_merchant.subscription_legacy_eligible = False
     locked_merchant.cancel_at_period_end = False
     locked_merchant.checkout_confirmed_at = None
     locked_merchant.subscription_authenticated_at = None
@@ -180,7 +186,11 @@ async def cancel(
         return BillingActionResponse(status="cancel_scheduled")
     subscription_id = locked_merchant.razorpay_subscription_id
     current = await razorpay_request(settings, "GET", f"/subscriptions/{subscription_id}")
-    if current.get("id") != subscription_id or current.get("plan_id") != settings.razorpay_plan_id:
+    if (
+        not bound_subscription_price(locked_merchant, settings)[0]
+        or current.get("id") != subscription_id
+        or current.get("plan_id") != bound_subscription_price(locked_merchant, settings)[0]
+    ):
         raise AppError("BILLING_UNAVAILABLE", "Subscription status could not be verified", 503)
     provider_status = current.get("status")
     paid_count = current.get("paid_count")

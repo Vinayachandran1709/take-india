@@ -95,6 +95,8 @@ class TokenResponse(ApiModel):
 
 
 class MerchantOut(ApiModel):
+    customer_cancellations_allowed: bool = True
+    show_staff_to_customers: bool = True
     owner_alert_phone: str | None = None
     area: str | None = None
     maps_url: str | None = None
@@ -144,6 +146,8 @@ class ResetPasswordRequest(ApiModel):
 
 
 class MerchantUpdate(ApiModel):
+    customer_cancellations_allowed: bool = True
+    show_staff_to_customers: bool = True
     area: str | None = Field(default=None, max_length=120)
     owner_alert_phone: str | None = None
     slug: str | None = Field(
@@ -344,7 +348,10 @@ class ServiceValues(ApiModel):
 
 
 class ServiceCreate(ServiceValues):
-    pass
+    @model_validator(mode="after")
+    def whole_rupee_inputs(self):
+        validate_service_money(self)
+        return self
 
 
 class ServiceUpdate(ApiModel):
@@ -365,6 +372,21 @@ class ServiceUpdate(ApiModel):
     cancel_cutoff_hours: int | None = Field(default=None, ge=0)
     is_active: bool | None = None
     staff_member_ids: list[uuid.UUID] | None = None
+
+    @model_validator(mode="after")
+    def whole_rupee_inputs(self):
+        validate_service_money(self)
+        return self
+
+
+def validate_service_money(value):
+    """Validate newly supplied prices, never round stored or booked legacy money."""
+    amounts = [getattr(value, name, None) for name in ("price", "advance_token_amount")]
+    options = getattr(value, "appointment_options", None)
+    if options:
+        amounts.extend(item.price for item in [*options.variants, *options.add_ons])
+    if any(amount is not None and amount != amount.to_integral_value() for amount in amounts):
+        raise ValueError("Enter prices and advances in whole rupees")
 
 
 class ServiceOut(ApiModel):
@@ -399,6 +421,10 @@ class CustomFieldCreate(ApiModel):
 
     @model_validator(mode="after")
     def validate_field(self) -> "CustomFieldCreate":
+        from app.services.custom_fields import generic_note
+
+        if generic_note(self):
+            self.is_required = False
         if self.field_type == CustomFieldType.DROPDOWN:
             if not self.options or any(not option.strip() for option in self.options):
                 raise ValueError("Dropdown fields require non-empty options")
@@ -427,6 +453,14 @@ class CustomFieldOut(ApiModel):
     options: list[str] | None
     is_required: bool
     display_order: int
+
+    @model_validator(mode="after")
+    def optional_generic_note(self):
+        from app.services.custom_fields import generic_note
+
+        if generic_note(self):
+            self.is_required = False
+        return self
 
 
 class OperatingHourIn(ApiModel):
@@ -500,6 +534,8 @@ class BatchScheduleOut(BatchScheduleCreate):
 
 
 class PublicMerchantOut(ApiModel):
+    customer_cancellations_allowed: bool = True
+    show_staff_to_customers: bool = True
     area: str | None = None
     maps_url: str | None = None
     retain_advance: bool | None = False

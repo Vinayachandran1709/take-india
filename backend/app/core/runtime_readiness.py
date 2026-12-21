@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from app.core.config import DEFAULT_BILLING_TRIAL_DAYS
 
-EXPECTED_SCHEMA_REVISION = "10ac00000005"
+EXPECTED_SCHEMA_REVISION = "10ac00000006"
 REQUIRED_SETTINGS = (
     "database_url",
     "direct_database_url",
@@ -45,7 +45,7 @@ def production_issues(settings):
         issues.add("RAZORPAY_KEY_ID")
     if settings.billing_trial_days != DEFAULT_BILLING_TRIAL_DAYS:
         issues.add("BILLING_TRIAL_DAYS")
-    if settings.billing_plan_amount_paise != 149900:
+    if settings.billing_plan_amount_paise != 199900:
         issues.add("BILLING_PLAN_AMOUNT_PAISE")
     if settings.billing_grace_days != 3:
         issues.add("BILLING_GRACE_DAYS")

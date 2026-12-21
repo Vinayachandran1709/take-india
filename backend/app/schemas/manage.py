@@ -26,6 +26,7 @@ class ManageBookingResponse(BaseModel):
     business_name: str
     timezone: str
     can_cancel: bool
+    customer_cancellations_allowed: bool = True
     can_reschedule: bool
     change_cutoff_hours: int | None = None
     policy_transition: bool = False

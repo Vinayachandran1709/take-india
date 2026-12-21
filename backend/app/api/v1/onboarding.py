@@ -237,6 +237,8 @@ async def finish_onboarding(
     if merchant.onboarding_status != "policy" or merchant.onboarding_first_service_id is None:
         raise AppError("INVALID_STEP", "Save the first service before finishing", 409)
     merchant.change_cutoff_hours = payload.change_cutoff_hours
+    merchant.customer_cancellations_allowed = payload.customer_cancellations_allowed
+    merchant.show_staff_to_customers = payload.show_staff_to_customers
     await db.execute(
         update(Service)
         .where(Service.merchant_id == merchant.id)
