@@ -4,6 +4,12 @@ import fs from 'node:fs';
 import { canonicalTime, displayTime } from '../dashboard/src/lib/time.ts';
 import { canonicalTime as storeCanonical, displayTime as storeDisplay } from '../storefront/src/lib/time.ts';
 import { wholeRupeeDraft } from '../dashboard/src/lib/money.ts';
+import { rupees } from '../storefront/src/lib/api.ts';
+
+test('whole customer money display remains exact for legacy fractional values', () => {
+  assert.equal(rupees('300.00'), '₹300');
+  assert.equal(rupees('299.68'), '₹299.68');
+});
 
 test('money input drafts remove only zero decimals; legacy fractional money stays exact', () => {
   for (const [input, expected] of [['500.00','500'],['0.00','0'],['100.00','100'],['299.68','299.68'],['300','300']]) assert.equal(wholeRupeeDraft(input),expected);

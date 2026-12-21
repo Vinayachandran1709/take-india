@@ -92,7 +92,7 @@ def test_legacy_plan_binding_does_not_trust_current_plan_or_unknown_subscription
         Row(subscription_plan_id="plan_old", subscription_amount_paise=149900), settings
     ) == ("plan_old", 149900)
     settings.razorpay_legacy_plan_id = None
-    assert bound_subscription_price(legacy, settings)[0] is None
+    assert bound_subscription_price(legacy, settings) == (None, None)
     plan = {
         "id": "plan_new",
         "period": "monthly",

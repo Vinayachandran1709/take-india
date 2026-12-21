@@ -4,7 +4,7 @@ import axios from "axios";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 
-import { apiBaseUrl } from "@/lib/api";
+import { apiBaseUrl, rupees } from "@/lib/api";
 import type { PaymentInstructions } from "@/lib/types";
 
 export function PaymentPanel({ payment, expiresAt, serverNow, token, onClaimed }: {
@@ -43,10 +43,10 @@ export function PaymentPanel({ payment, expiresAt, serverNow, token, onClaimed }
     } finally { setBusy(false); }
   }
   return <section className="mt-5 rounded-2xl border border-[var(--border)] bg-white p-5">
-    <h2 className="text-xl font-bold">{expired ? "This hold has expired" : `Advance ₹${payment.amount}`}</h2>
+    <h2 className="text-xl font-bold">{expired ? "This hold has expired" : `Advance ${rupees(payment.amount)}`}</h2>
     {expired ? <p className="mt-3">Do not pay using these instructions. Contact the business if you already paid; this booking is not confirmed.</p> : <>
       <p className="mt-3">Pay directly to {payment.payee_name}. The space is held for {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}.</p>
-      <Image src={payment.qr_image} alt={`UPI QR for ${payment.payee_name}, ₹${payment.amount}`} width={240} height={240} unoptimized className="mt-4 max-w-full" />
+      <Image src={payment.qr_image} alt={`UPI QR for ${payment.payee_name}, ${rupees(payment.amount)}`} width={240} height={240} unoptimized className="mt-4 max-w-full" />
       <a className="mt-3 mr-3 inline-block rounded-xl border p-3" href={payment.qr_image} download="upi-advance.png">Download QR</a>
       <a className="mt-3 inline-block rounded-xl bg-[var(--brand)] px-4 py-3 font-bold text-white" href={payment.upi_uri}>Pay with UPI app</a>
       <label className="mt-4 block text-sm">UPI ID<input readOnly value={payment.upi_id} onFocus={(event) => event.target.select()} className="mt-2 w-full rounded-xl border p-3" /></label>

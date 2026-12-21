@@ -94,8 +94,8 @@ test('owner manually adds with consent attestation and verifies claimed receipt'
   await page.getByRole('button', { name: 'Add booking', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'TI-SYNTHETIC-MANUAL' })).toContainText('Pending payment');
   page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', { name: 'Mark ₹25.00 received offline', exact: true }).click();
-  await expect(page.getByText('Advance: RECEIVED · Requested ₹25.00')).toBeVisible();
+  await page.getByRole('button', { name: 'Mark ₹25 received offline', exact: true }).click();
+  await expect(page.getByText('Advance: received · Requested ₹25')).toBeVisible();
 });
 
 test('exception changes require visible preview and explicit cancellation review', async ({ page, request }) => {
@@ -213,9 +213,11 @@ test('timetable filters preserve date/session and remembered details never retai
   await expect(page.getByRole('link',{name:'Add to calendar (.ics)'})).toHaveCount(0);
   expect((await page.request.post('http://127.0.0.1:3999/__verify')).ok()).toBe(true);
   await page.getByRole('link',{name:'View or manage this booking'}).click();
-  const downloaded = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Add to calendar (.ics)' }).click();
-  expect((await downloaded).suggestedFilename()).toBe('typein-booking.ics');
+  await test.step('confirmed booking calendar export', async () => {
+    const downloaded = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Add to calendar (.ics)' }).click();
+    expect((await downloaded).suggestedFilename()).toBe('typein-booking.ics');
+  });
   await page.goBack();
   await page.reload();
   await expect(page.getByLabel('Full name')).toHaveValue('Remembered Synthetic');

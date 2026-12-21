@@ -26,7 +26,8 @@ def bound_subscription_price(merchant, settings):
     if plan and amount:
         return plan, amount
     if getattr(merchant, "subscription_legacy_eligible", False):
-        return settings.razorpay_legacy_plan_id, 149900
+        legacy_plan = getattr(settings, "razorpay_legacy_plan_id", None)
+        return (legacy_plan, 149900) if legacy_plan else (None, None)
     return None, None
 
 

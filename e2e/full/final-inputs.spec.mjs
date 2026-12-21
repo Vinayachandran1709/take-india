@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, expect, signIn } from '../acceptance/fixtures.mjs';
 import { API, DASH, STORE, DAY, createOwner, result, book, publicBooking, control, snapshot, clock, bookingId } from './helpers.mjs';
 import { fillTime } from '../time-input.mjs';
@@ -131,7 +133,10 @@ test('inactive schedule identity is reusable while historical bookings and futur
   expect(history.start_time).toBe('10:00:00'); expect(history.booking_status).toBe('CONFIRMED');
 });
 
-test('owner edits persisted whole money and add-on minutes and resets accessible twelve-hour schedule fields', async ({ page }) => {
+test('owner edits persisted whole money and add-on minutes and resets accessible twelve-hour schedule fields', async ({ page }, info) => {
+  if (info.project.name === 'mobile-chrome') await page.setViewportSize({ width: 390, height: 844 });
+  const shots = path.resolve('..', 'work/final-input-screens');
+  fs.mkdirSync(shots, { recursive: true });
   const owner = await createOwner(page.request);
   await result(await owner.call('PATCH', `/services/${owner.service.id}`, { appointment_options: {
     variants: [], add_ons: [{ id: randomUUID(), label: 'Extra care', price: '100', minutes: 10 }], allow_combination: false,
@@ -152,6 +157,7 @@ test('owner edits persisted whole money and add-on minutes and resets accessible
   await page.reload();
   await card.getByText('Variants, add-ons and combinations', { exact: true }).click();
   await expect(card.getByLabel('Extra minutes', { exact: true })).toHaveValue('30');
+  await page.screenshot({ path: path.join(shots, `services-${info.project.name}.png`), fullPage: true });
   await result(await owner.call('POST', '/services', { title: 'Input test class', category: 'Classes', booking_mode: 'BATCH', price: '100', max_capacity: 3 }), 201);
   await page.goto(`${DASH}/dashboard/schedules`);
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add schedule', exact: true }) });
@@ -164,5 +170,7 @@ test('owner edits persisted whole money and add-on minutes and resets accessible
   await expect(form.locator('input[name="start"]')).toHaveValue('');
   await page.goto(`${DASH}/dashboard/settings`);
   await expect(page.getByRole('textbox', { name: 'Monday opens hour', exact: true })).toHaveValue('10');
+  await expect(page.getByRole('combobox', { name: 'Monday opens AM or PM', exact: true })).toHaveValue('AM');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: path.join(shots, `settings-${info.project.name}.png`), fullPage: true });
 });
