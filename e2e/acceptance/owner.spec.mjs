@@ -1,3 +1,4 @@
+import { fillTime } from '../time-input.mjs';
 import { test, expect } from './fixtures.mjs';
 import { API, DASH, STORE, DAY, createOwner, result, snapshot, clock } from '../full/helpers.mjs';
 
@@ -46,8 +47,8 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
       await page.getByRole('link', { name: 'Schedules', exact: true }).click();
       await page.getByRole('combobox', { name: 'Class service', exact: true }).selectOption(service.id);
       await page.getByRole('combobox', { name: 'Day', exact: true }).selectOption('1');
-      await page.getByLabel('Starts', { exact: true }).fill('12:00');
-      await page.getByLabel('Ends', { exact: true }).fill('13:00');
+      await fillTime(page, 'start', '12:00');
+      await fillTime(page, 'end', '13:00');
       await page.getByLabel('Capacity', { exact: true }).fill('3');
       await page.getByLabel('Schedule teacher', { exact: true }).selectOption({ label: 'Synthetic Browser Teacher' });
       const schedule = page.waitForResponse(response => response.url().endsWith(`/services/${service.id}/batch-schedules`) && response.request().method() === 'POST');
@@ -67,15 +68,16 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await expect(page.getByText('Synthetic test street', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /Synthetic browser service/ }).first()).toBeVisible();
     await page.goto(`${STORE}/${owner.merchant.slug}/services/${service.id}?date=${DAY}`);
-    await page.getByRole('button', { name: mode === 'BATCH' ? /12:00–13:00/ : '12:00', exact: mode !== 'BATCH' }).click();
+    await page.getByRole('button', { name: mode === 'BATCH' ? /12:00 PM–1:00 PM/ : '12:00 PM', exact: mode !== 'BATCH' }).click();
     await page.getByLabel('Full name').fill('Synthetic Browser Customer');
     await page.getByLabel('Mobile number').fill('9000000002');
-    expect(await page.getByRole('checkbox', { name: /WhatsApp/ }).isChecked()).toBe(false);
+    await expect(page.getByRole('checkbox', { name: /WhatsApp/ })).toHaveCount(0);
+    await expect(page.getByText(/you agree to receive booking updates for/)).toBeVisible();
     const confirmed = page.waitForResponse(response => response.url() === `${API}/bookings/initiate` && response.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
     const customerBooking = await result(await confirmed, 201);
     if (mode === 'BATCH') {
-      await expect(page.getByRole('heading', { name: 'Advance ₹25.00', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Advance ₹25', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
       await expect(page.getByText('Your slot is held until the business verifies your advance.', { exact: false })).toBeVisible();
     } else await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();

@@ -15,11 +15,12 @@ test('separate early-access transport preserves V1 booking transport', async ({ 
   const count = await verifySeparateWaitlist(page);
   await page.goto(`${STORE}/synthetic-studio`);
   await page.getByRole('link', { name: /Synthetic appointment/ }).click();
-  await page.getByRole('button', { name: '10:00', exact: true }).click();
+  await page.getByLabel('Booking date', { exact: true }).fill('2030-01-07');
+  await page.getByRole('button', { name: '10:00 AM', exact: true }).click();
   await page.getByLabel('Full name').fill('Synthetic Booking');
   await page.getByLabel('Mobile number').fill('9000000002');
   const response = page.waitForResponse(row => row.url() === `${API}/bookings/initiate` && row.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
   expect((await response).status()).toBe(201);
   expect(count()).toBe(4);
 });
@@ -45,11 +46,12 @@ test('advance claim shows unverified receipt and copy fallback remains available
   await page.goto('/synthetic-studio');
   await expect(page.getByText('Free demo class · one per person')).toBeVisible();
   await page.getByRole('link', { name: /Synthetic appointment/ }).click();
-  await page.getByRole('button', { name: '10:00', exact: true }).click();
+  await page.getByLabel('Booking date', { exact: true }).fill('2030-01-07');
+  await page.getByRole('button', { name: '10:00 AM', exact: true }).click();
   await page.getByLabel('Full name').fill('Synthetic Customer');
   await page.getByLabel('Mobile number').fill('9000000002');
-  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Advance ₹25.00', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Advance ₹25', exact: true })).toBeVisible();
   await expect(page.getByLabel('UPI ID', { exact: true })).toHaveValue('synthetic@upi');
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('Synthetic denied clipboard')) } }));
   await page.getByRole('button', { name: 'Copy UPI ID' }).click();
@@ -66,7 +68,7 @@ test('homepage, pricing, terms and signup agree on the 14-day trial', async ({ p
   ]) {
     await page.goto(route);
     await expect(page.locator('main')).toContainText(offer);
-    await expect(page.locator('main')).toContainText('₹1,499');
+    await expect(page.locator('main')).toContainText('₹1,999');
     await expect(page.locator('main')).not.toContainText(/30[- ]days?|one month free/i);
   }
   await page.goto('http://127.0.0.1:3517/signup');
@@ -85,7 +87,7 @@ test('owner manually adds with consent attestation and verifies claimed receipt'
   await expect(page.getByRole('heading', { name: 'Add a booking', exact: true })).toBeVisible();
   await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Synthetic appointment' });
   await page.getByLabel('Date', { exact: true }).fill('2030-01-07');
-  await page.getByLabel('Available time', { exact: true }).selectOption({ label: '10:00–11:00 · 5 seats' });
+  await page.getByLabel('Available time', { exact: true }).selectOption({ label: '10:00 AM–11:00 AM · 5 seats' });
   await page.getByLabel('Customer name', { exact: true }).fill('Synthetic Manual');
   await page.getByLabel('Customer phone', { exact: true }).fill('9000000003');
   await expect(page.getByRole('checkbox', { name: /The customer agreed to WhatsApp/ })).not.toBeChecked();
@@ -198,13 +200,14 @@ test('timetable filters preserve date/session and remembered details never retai
   await page.getByLabel('Teacher filter').selectOption('Synthetic Teacher');
   await page.getByRole('link', { name: 'Book class', exact: true }).click();
   await expect(page.getByLabel('Booking date', { exact: true })).toHaveValue('2030-01-07');
-  await expect(page.getByRole('button', { name: 'Confirm booking', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true })).toBeDisabled();
   await page.goto('/synthetic-studio/services/00000000-0000-4000-8000-000000000002');
-  await page.getByRole('button', { name: '10:00', exact: true }).click();
+  await page.getByLabel('Booking date', { exact: true }).fill('2030-01-07');
+  await page.getByRole('button', { name: '10:00 AM', exact: true }).click();
   await page.getByLabel('Full name').fill('Remembered Synthetic');
   await page.getByLabel('Mobile number').fill('9000000002');
   await page.getByRole('checkbox', { name: 'Remember my name and phone on this device' }).check();
-  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
   await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
   await expect(page.getByText('Payment under review',{exact:true})).toBeVisible();
   await expect(page.getByRole('link',{name:'Add to calendar (.ics)'})).toHaveCount(0);
@@ -217,7 +220,9 @@ test('timetable filters preserve date/session and remembered details never retai
   await page.reload();
   await expect(page.getByLabel('Full name')).toHaveValue('Remembered Synthetic');
   await expect(page.getByLabel('Mobile number')).toHaveValue('9000000002');
-  await expect(page.getByRole('checkbox', { name: /Send me WhatsApp booking updates/ })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /Send me WhatsApp booking updates/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true })).toBeDisabled();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('consent');
   await page.getByRole('checkbox', { name: 'Remember my name and phone on this device' }).uncheck();
   await page.goBack();
   await page.reload();
@@ -234,10 +239,11 @@ test('expired verification disables submission and a failed attempt gets a fresh
     return route.continue();
   });
   await page.goto('/synthetic-studio/services/00000000-0000-4000-8000-000000000002');
-  await page.getByRole('button', { name: '10:00', exact: true }).click();
+  await page.getByLabel('Booking date', { exact: true }).fill('2030-01-07');
+  await page.getByRole('button', { name: '10:00 AM', exact: true }).click();
   await page.getByLabel('Full name').fill('Synthetic Verification');
   await page.getByLabel('Mobile number').fill('9000000002');
-  const submit = page.getByRole('button', { name: 'Confirm booking', exact: true });
+  const submit = page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true });
   await expect(submit).toBeEnabled();
   await page.evaluate(() => window.mockVerification['expired-callback']());
   await expect(submit).toBeDisabled();
@@ -246,6 +252,6 @@ test('expired verification disables submission and a failed attempt gets a fresh
   await expect(page.getByRole('alert').filter({ hasText: 'Refresh verification' })).toHaveText('Refresh verification');
   await expect(submit).toBeEnabled();
   await submit.click();
-  await expect(page.getByRole('heading', { name: 'Advance ₹25.00', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Advance ₹25', exact: true })).toBeVisible();
   expect(tokens.length === 2 && tokens[0] !== tokens[1]).toBe(true);
 });

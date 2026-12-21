@@ -14,6 +14,26 @@ BACK = ROOT / "backend"
 APP = BACK / "app"
 
 
+def guarded_sql(sql, base, head):
+    """Executable offline review SQL: reject wrong heads atomically before any DDL."""
+    sql = sql.replace("\r\n", "\n").strip()
+    if not sql.startswith("BEGIN;") or not sql.endswith("COMMIT;"):
+        raise ValueError("Expected one Alembic transaction")
+    if any(value is not None and not re.fullmatch(r"[a-f0-9]{12}", value) for value in (base, head)):
+        raise ValueError("Expected fixed revision identifiers")
+    def assertion(revision):
+        return f"""DO $$ BEGIN
+    IF (SELECT count(*) FROM alembic_version) <> 1
+       OR NOT EXISTS (SELECT FROM alembic_version WHERE version_num = '{revision}') THEN
+        RAISE EXCEPTION 'Unexpected migration version; stop and reconcile';
+    END IF;
+END $$;
+"""
+    if base is not None:
+        sql = sql.replace("BEGIN;", "BEGIN;\n\n" + assertion(base), 1)
+    return sql[:-len("COMMIT;")] + assertion(head) + "\nCOMMIT;\n"
+
+
 def check(ok, label):
     if not ok:
         raise SystemExit("FAIL " + label)
@@ -87,7 +107,7 @@ def sources(settings):
     check(actual == approved, "six approved template defaults")
     check(
         "DEFAULT_BILLING_TRIAL_DAYS = 14" in config
-        and "billing_plan_amount_paise: int = Field(default=149900," in config
+        and "billing_plan_amount_paise: int = Field(default=199900," in config
         and "billing_grace_days: int = Field(default=3," in config,
         "trial, INR price and grace",
     )
@@ -172,6 +192,10 @@ def offline(head):
             "disposable_full_schema": ("upgrade", "head"),
         }.items():
             sql = run("alembic", *args, "--sql").rstrip()
+            baseline = {"upgrade": "9e72b1a430c6", "downgrade": head,
+                        "disposable_full_schema": None}[file]
+            destination = "9e72b1a430c6" if file == "downgrade" else head
+            sql = guarded_sql(sql, baseline, destination).rstrip()
             expected = ROOT / "docs/migrations" / f"pilot_{file}.sql"
             check(sql == expected.read_text("utf8").rstrip(), file + " SQL matches")
         tests = (

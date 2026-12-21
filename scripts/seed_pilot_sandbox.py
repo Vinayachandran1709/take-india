@@ -113,7 +113,7 @@ async def launch():
             (
                 await conn.execute(text("SELECT version_num FROM alembic_version"))
             ).scalar_one()
-            == "10ac00000005"
+            == "10ac00000006"
         )
     for yoga in (True, False):
         slug = "sunrise-pilot-yoga" if yoga else "mango-pilot-salon"

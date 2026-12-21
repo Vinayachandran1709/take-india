@@ -1,5 +1,67 @@
 # typein MVP owner release handoff
 
+## 21 December 2026 — final input/policy candidate
+
+Current candidate is `codex/v1-final-input-fixes`, based on staging `86e8051`, in
+`C:\Users\vinayachandran\Documents\Codex\typein-v1-final-input-fixes`. This section supersedes
+older price/schema instructions below for this candidate; historical evidence is retained.
+No publication, shared-schema application, provider change or deployment is authorized by local checks.
+Canonical current results and exact commit remain in `C:\Github_folder\take-india\docs\MVP_PROGRESS.md`.
+
+- New subscriptions/resubscriptions: INR 1,999/month (`199900` paise), server selected and provider-plan checked.
+  Existing subscriptions retain a bound plan/amount and payment history retains actual captured amounts.
+  Razorpay plans cannot be edited/deleted: owner must create separate monthly INR 1,999 Test and Live plans,
+  privately configure the corresponding `RAZORPAY_PLAN_ID` and `BILLING_PLAN_AMOUNT_PAISE`, and validate each mode.
+  No existing provider subscription is changed. Before rollout, owner verifies the previous INR 1,499 plan
+  and privately sets `RAZORPAY_LEGACY_PLAN_ID` for the same mode. Only subscriptions marked pre-existing by
+  this migration may bind that legacy plan; missing/unknown mappings fail closed and produce a safe ignored-event
+  record. Review unresolved mappings before rollout. Never guess or replace the legacy ID with the new ID.
+  Existing `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` and other `BILLING_*` settings
+  retain their existing mode/meaning. Do not paste values into chat. Owner-only environment-configured new-plan check:
+
+  ```bat
+  cd /d "C:\Users\vinayachandran\Documents\Codex\typein-v1-final-input-fixes\backend"
+  "C:\Github_folder\take-india\backend\.venv\Scripts\python.exe" -m scripts.check_razorpay
+  ```
+
+- The **STAGING ONLY** review range is `10ac00000005 -> 10ac00000006`. Review
+  `docs/migrations/final_inputs_upgrade.sql` (SHA-256 `7528788C8B187806F09AAFDD9B6DC26DD499DCA509212B36D5749F6C914947A6`)
+  and `final_inputs_downgrade.sql` (`FFA4E55585D79F47CD4AEABD480B911E9888C1DDA676AD0351350A6F03B1F851`).
+  Both assert exactly one expected starting version before DDL and one expected ending head before COMMIT.
+  Production was last verified at `9e72b1a430c6`, not at the staging baseline. A fresh owner-authorized read-only
+  production head check and review of the whole correct range are required; never apply the staging-only preview there.
+  It adds merchant controls/defaults preserving existing behavior, nullable subscription binding and pre-existing-ID
+  eligibility; recurring schedule uniqueness applies only to active rows. It does not delete bookings, change stored
+  prices/payments or auto-opt anyone into WhatsApp. Downgrade refuses when duplicate inactive history or chosen
+  policies/bound subscriptions would be lost. Use a forward fix for live history. Old c82-to9e helpers do not apply here.
+  Owner must confirm exact target/current sole head, recovery point and SQL acceptance before any shared application.
+  Disposable full-schema SQL is for guarded fresh local tests only; it is not production initialization approval.
+  A code-only rollback to `86e8051` is unsafe after enabling the new privacy/cancellation policies: that binary ignores
+  those controls. Inactive duplicate history also prevents the old index from being recreated. Prefer a reviewed forward
+  fix; do not weaken readiness, clear policies or delete history to force a downgrade.
+
+- Customer cancellation can be disabled independently of the strict reschedule cutoff. Hidden staff are assigned
+  internally with existing availability constraints; owner manual bookings retain private eligible staff choices.
+  Generic text intake “Anything we should know?” is optional at validation/projection time, preserving past answers and
+  other required questions. New money inputs are whole INR; genuine historical fractional money is never rounded.
+  Time controls/display use AM/PM; API/DB/JSON-LD/ICS values stay canonical and timezone semantics unchanged.
+
+- Customer WhatsApp permission is obtained through the visible disclosure and affirmative “Confirm booking & WhatsApp
+  updates” submission, never from a phone number alone. Manual no-consent bookings and existing opt-outs remain gated.
+  Customer private management pages offer “Stop WhatsApp updates for this booking”; owners use “Stop WhatsApp updates”
+  on that booking to honor off-platform requests. Both are idempotent and only clear consent. Queue/retry attempts recheck
+  persisted permission before sending; a provider request already in flight or a delivered message cannot be recalled.
+  Owner operational alerts remain separate. Confirmation/manage links remain, with no confirmation on unverified claims.
+  No delivery guarantee or real-message acceptance is inferred from mocks. Only the six existing approved templates are used.
+
+Official contracts checked 21 December 2026: [Razorpay plans](https://razorpay.com/docs/payments/subscriptions/create-plans/),
+[Razorpay FAQs](https://razorpay.com/docs/payments/subscriptions/faqs/),
+[WhatsApp permission and withdrawal policy](https://whatsappbusiness.com/policy/).
+
+Final acceptance requires exact-SHA browser/PostgreSQL reports, local rehearsal and actual passing checks. Consult the
+canonical tracker for the latest evidence; no old release check is relabeled as this candidate's acceptance.
+Staging/production/private provider/real-phone/pilot release gates remain separate.
+
 18 December 2026, Asia/Calcutta. Repository: Vinayachandran1709/take-india.
 Feature worktree: C:\Users\vinayachandran\Documents\Codex\typein-v1-mvp, branch codex/v1-mvp.
 Canonical current source SHA, acceptance matrix and immutable evidence paths are in

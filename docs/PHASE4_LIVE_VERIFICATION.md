@@ -2,9 +2,11 @@
 
 **Owner only. None of these release actions has run for this candidate.** Use Windows CMD, one block and one environment at a time. Stop on any nonzero exit, unexpected target, missing backup, stale source, unreviewed provider diff or lost evidence. Record PASS or FAIL, IST time, operator and a redacted evidence reference for each checkbox. Never paste credentials, raw URLs containing private tokens, request bodies, or customer details in this sheet.
 
+Current final-input staging range is 10ac00000005 to 10ac00000006; use the guarded staging preview in mvp-owner-release.md only after fresh staging verification. Production remains last-verified9e72b1a430c6 and needs a fresh exact target/head check plus whole-range SQL review. No code-only rollback to an older binary after choosing new privacy/cancellation policies; forward fix preserves history. Existing INR1,499 subscription/ticket records remain historical; new subscriptions/resubscriptions are INR1,999, with explicit legacy-plan mapping before rollout.
+
 ## A • Before any release
 
-- [ ] Owner approves the exact final SHA and the intended environment separately. Check GitHub, Railway and Vercel automatic triggers first. Keep public acquisition paused and arrange a short maintenance window. Drain writes before backup and keep the old API out of traffic during schema changes. Old readiness expects `9e72b1a430c6`. The new API expects `10ac00000002`.
+- [ ] Owner approves the exact final SHA and the intended environment separately. Check GitHub, Railway and Vercel automatic triggers first. Keep public acquisition paused and arrange a short maintenance window. Drain writes before backup and keep the old API out of traffic during schema changes. Old readiness expects `9e72b1a430c6`. The new API expects `10ac00000006`.
 - [ ] Run the local gate in a clean shell with dependencies installed. Review `docs/migrations/pilot_upgrade.sql` and the guarded reverse script. Never use the full disposable schema on a shared environment.
 - [ ] Establish the approved source on GitHub through the owner's normal reviewed publication process. Do not point Vercel at an unpublished SHA. No merge to main is needed. Check the following outputs against the approved full SHA. Stop if status is dirty, the branch differs, or the remote ref is missing or different.
 
@@ -63,17 +65,17 @@ if defined DIRECT_DATABASE_URL "%PILOT_PY%" -m alembic current 2>nul
 "%PILOT_PY%" -m alembic heads
 ```
 
-- [ ] Only the owner applies this exact reviewed upgrade. Expect `10ac00000002 (head)` from current and the single matching row in Neon. A missing success line means stop and inspect privately before any retry.
+- [ ] Only the owner applies this exact reviewed upgrade. Expect `10ac00000006 (head)` from current and the single matching row in Neon. A missing success line means stop and inspect privately before any retry.
 
 ```bat
-if defined DIRECT_DATABASE_URL "%PILOT_PY%" -m alembic upgrade 10ac00000002 >nul 2>&1 && echo UPGRADE_OK
+if defined DIRECT_DATABASE_URL "%PILOT_PY%" -m alembic upgrade 10ac00000006 >nul 2>&1 && echo UPGRADE_OK
 "%PILOT_PY%" -m alembic current 2>nul
 cd ..
 ```
 
 ### API
 
-- [ ] Verify Railway root `/backend`, Dockerfile, one worker/replica, V1 ASGI app, access logging disabled, no predeploy SQL, readiness `/ready`. Check the pinned revision and `APP_REVISION` match. Reject unrelated pending changes and prevent a stale auto-deploy. Set `BILLING_TRIAL_DAYS` to 14, `BILLING_PLAN_AMOUNT_PAISE` to 149900 and `BILLING_GRACE_DAYS` to 3. Check public origins, explicit CORS, secure cookies, Turnstile hosts, Sentry and credentials. Keep Test and Live integrations separate. Owner can use the following [Railway CLI](https://docs.railway.com/cli/up) with an isolated Git archive. Do not upload the working directory. Confirm the service still uses the verified repository root layout. If the source has already deployed automatically, inspect it before deciding whether a second build is needed.
+- [ ] Verify Railway root `/backend`, Dockerfile, one worker/replica, V1 ASGI app, access logging disabled, no predeploy SQL, readiness `/ready`. Check the pinned revision and `APP_REVISION` match. Reject unrelated pending changes and prevent a stale auto-deploy. Set `BILLING_TRIAL_DAYS` to 14, `BILLING_PLAN_AMOUNT_PAISE` to 199900 and `BILLING_GRACE_DAYS` to 3. Check public origins, explicit CORS, secure cookies, Turnstile hosts, Sentry and credentials. Keep Test and Live integrations separate. Owner can use the following [Railway CLI](https://docs.railway.com/cli/up) with an isolated Git archive. Do not upload the working directory. Confirm the service still uses the verified repository root layout. If the source has already deployed automatically, inspect it before deciding whether a second build is needed.
 
 ```bat
 set "SRC=%TEMP%\typein-%ENVIRONMENT%-%RELEASE_SHA:~0,10%-%RANDOM%"
@@ -99,7 +101,7 @@ vercel api "/v13/deployments?teamId=team_KCO9UvxyCbR2VDNZycXrZPjk" --method POST
 vercel api "/v13/deployments?teamId=team_KCO9UvxyCbR2VDNZycXrZPjk" --method POST --input "%SRC%-dashboard.json" >nul 2>&1 && echo DASHBOARD_REQUEST_OK
 ```
 
-- [ ] Verify staging preview pair or `typein.co` and `app.typein.co`, correct SSL, 14 days and ₹1,499, video uncropped and one GTM on each of the seven marketing/legal pages only. Check no private paths in analytics, application logs or error reports. Verify login, refresh, logout, another account and customer isolation.
+- [ ] Verify staging preview pair or `typein.co` and `app.typein.co`, correct SSL, 14 days and ₹1,999, video uncropped and one GTM on each of the seven marketing/legal pages only. Check no private paths in analytics, application logs or error reports. Verify login, refresh, logout, another account and customer isolation.
 
 Environment ______ SHA ______ Backup ID ______ Schema ______ API ______ Storefront ______ Dashboard ______ Operator/time/evidence ______
 
@@ -109,10 +111,10 @@ For each row record PASS / FAIL, environment, time, masked reference and observa
 
 ### Subscription billing
 
-- [ ] **Test first.** Confirm Test keys, Test plan ₹1,499 monthly INR, one enabled Test webhook at the staging API under `/api/v1/webhooks/razorpay` with matching secret. Compare enabled `subscription.*` events with `billing_webhooks.EVENT_STATUS` (authenticated, activated, charged, pending, halted, paused, resumed, cancelled, completed). Use the official [Razorpay Subscriptions test flow](https://razorpay.com/docs/payments/subscriptions/test/).
-- [ ] From the matching test dashboard choose Billing → Subscribe. Authenticate with the subscription test card from that guide. Find the resulting subscription by its subscription ID. Record authenticated separately. In Test Mode choose Charge this now → Success. Require a captured ₹1,499 payment, delivered and processed webhook, active cycle, and the same single payment in typein. A refunded authorization is insufficient.
+- [ ] **Test first.** Confirm Test keys, Test plan ₹1,999 monthly INR, one enabled Test webhook at the staging API under `/api/v1/webhooks/razorpay` with matching secret. Compare enabled `subscription.*` events with `billing_webhooks.EVENT_STATUS` (authenticated, activated, charged, pending, halted, paused, resumed, cancelled, completed). Use the official [Razorpay Subscriptions test flow](https://razorpay.com/docs/payments/subscriptions/test/).
+- [ ] From the matching test dashboard choose Billing → Subscribe. Authenticate with the subscription test card from that guide. Find the resulting subscription by its subscription ID. Record authenticated separately. In Test Mode choose Charge this now → Success. Require a captured ₹1,999 payment, delivered and processed webhook, active cycle, and the same single payment in typein. A refunded authorization is insufficient.
 - [ ] In a separate controlled Test subscription, simulate Failure. Confirm Pending, payment attention, three-day grace from first delinquency and recovery on a successful charge. Check retries do not extend grace. Verify expired grace blocks paid operations on a naturally elapsed case or use the isolated clock regression. Never change shared dates. Check end-of-cycle cancellation, access until period end and resubscribe once eligible. Save each result separately.
-- [ ] **Live only after explicit spend approval.** Check Live plan and enabled webhook at `https://api.typein.co/api/v1/webhooks/razorpay`. From production Billing complete **one** authorized ₹1,499 cycle. If a trial only authorizes the mandate, record the future date and wait. Verify capture, active status and matching payment history. Cancel in typein, verify renewal is disabled in Razorpay and paid access remains through period end.
+- [ ] **Live only after explicit spend approval.** Check Live plan and enabled webhook at `https://api.typein.co/api/v1/webhooks/razorpay`. From production Billing complete **one** authorized ₹1,999 cycle. If a trial only authorizes the mandate, record the future date and wait. Verify capture, active status and matching payment history. Cancel in typein, verify renewal is disabled in Razorpay and paid access remains through period end.
 
 **Investigation • ticket 22448753.** The supplied Test screenshots show a ₹5 authorization refunded, then a failed ₹1,499 attempt at `card_mandate_notification_creation` with `card_mandate_current_cycle_allowed_debit_exceeds`. The January 17 scheduled start was later than the December 19 manual Test charge. Ask support about this precise sequence using the subscription ID privately, not the plan ID. The [subscription creation path](https://razorpay.com/docs/api/payments/subscriptions/create-subscription/) uses one monthly unit, validates the plan, and passes a future `start_at` when more than five minutes of trial remain. The app creates or reuses a subscription and verifies webhooks. The inspected code does not issue the Dashboard test debit. Timing is a lead for support. No root cause or successful capture is established. Keep existing expiries and hold the live test until Test success.
 

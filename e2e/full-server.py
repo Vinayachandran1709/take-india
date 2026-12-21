@@ -175,7 +175,7 @@ def external(request):
     if host == "api.razorpay.com":
         if path == "/v1/plans/plan_synthetic" and request.method == "GET":
             return httpx.Response(200, json={"id": "plan_synthetic", "period": "monthly",
-                "interval": 1, "item": {"amount": 149900, "currency": "INR"}})
+                "interval": 1, "item": {"amount": 199900, "currency": "INR"}})
         if path == "/v1/subscriptions" and request.method == "POST":
             identifier = f"sub_{uuid4().hex[:16]}"
             state.subscriptions[identifier] = {**payload, "id": identifier, "status": "created",
@@ -393,7 +393,7 @@ async def billing_event(request: Request):
     payload = {"subscription": {"entity": entity}}
     if event == "subscription.charged":
         payload["payment"] = {"entity": {"id": data.get("payment_id", "pay_synthetic"),
-            "amount": data.get("amount", 149900), "currency": data.get("currency", "INR"),
+            "amount": data.get("amount", 199900), "currency": data.get("currency", "INR"),
             "status": "captured", "created_at": int(state.now.timestamp())}}
     if not data.get("bad_signature"):
         record["status"] = event.split(".")[-1]

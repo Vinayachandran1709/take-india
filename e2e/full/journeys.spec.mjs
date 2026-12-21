@@ -1,3 +1,4 @@
+import { fillTime } from '../time-input.mjs';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -41,10 +42,10 @@ test('salon customer selects nail-style options and a second consecutive service
   await page.getByRole('checkbox', { name: /Finish/ }).check();
   await expect(page.getByText(/220.*105 min/)).toBeVisible();
   await expect(page.getByText(/40.*advance/)).toBeVisible();
-  await page.getByRole('button', { name: '10:00', exact: true }).click();
+  await page.getByRole('button', { name: '10:00 AM', exact: true }).click();
   await page.getByLabel('Full name').fill('Synthetic Appointment');
   await page.getByLabel('Mobile number').fill('9000000005');
-  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
   await expect(page.getByText('Complete your advance payment', { exact: true })).toBeVisible();
   const bookings = await result(await owner.call('GET', '/merchants/me/bookings?period=all'));
   expect(bookings.items[0].appointment_items.map(item => item.kind)).toEqual(['service', 'add_on', 'service']);
@@ -59,7 +60,7 @@ test('studio trial uses shared capacity and appears on the owner class roster', 
   await page.getByRole('button', { name: /10:00–11:00/ }).click();
   await page.getByLabel('Full name').fill('Synthetic Trial');
   await page.getByLabel('Mobile number').fill('9000000008');
-  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
   await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
   const rosterPath = `/merchants/me/bookings?period=all&class_date=${DAY}&class_schedule_id=${owner.batches[0].id}`;
   const roster = await result(await owner.call('GET', rosterPath));
@@ -100,7 +101,7 @@ for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal s
     if (vertical === 'YOGA_DANCE') {
       await page.getByLabel('Seats per class').fill('2');
       await page.getByLabel('Teacher (optional)').fill('Synthetic Teacher');
-      await page.getByLabel('Class starts').fill('10:00'); await page.getByLabel('Class ends').fill('11:00');
+      await fillTime(page, 'start', '10:00'); await fillTime(page, 'end', '11:00');
       await page.getByRole('checkbox', { name: 'Monday', exact: true }).check();
     }
     await page.getByRole('button', { name: 'Save first service' }).click();
@@ -119,16 +120,17 @@ for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal s
     }
     await expect(page.getByRole('navigation', { name: 'Contact and booking' }).getByRole('link', { name: 'Call', exact: true })).toBeVisible();
     await page.goto(`/${merchant.slug}/services/${owner.service.id}?date=${DAY}`);
-    await page.getByRole('button', { name: vertical === 'YOGA_DANCE' ? /10:00–11:00/ : '10:00', exact: vertical !== 'YOGA_DANCE' }).click();
+    await page.getByRole('button', { name: vertical === 'YOGA_DANCE' ? /10:00 AM–11:00 AM/ : '10:00 AM', exact: vertical !== 'YOGA_DANCE' }).click();
     await page.getByLabel('Full name').fill('Synthetic Customer');
     await page.getByLabel('Mobile number').fill('9000000002');
-    await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
     await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
     const saved = await snapshot(owner);
     expect(saved.bookings.length === 1 && saved.bookings[0].status === 'CONFIRMED').toBe(true);
     await control(owner.request, 'idle', {});
-    expect((await snapshot(owner)).logs.length).toBe(1);
-    expect((await snapshot(owner)).logs[0].template).toBe('owner_new_booking_v1');
+    const notified = (await snapshot(owner)).logs;
+    expect(notified.length).toBe(2);
+    expect(notified.map(row => row.template).sort()).toEqual(['booking_confirmation_v1', 'owner_new_booking_v1']);
     const download = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Add to calendar (.ics)' }).click();
     expect((await download).suggestedFilename()).toBe('typein-booking.ics');

@@ -1,7 +1,7 @@
 // Export only static identifiers and bounded numbers. Never serialize raw errors/requests.
 const path = require('node:path');
 const phases = new Set(['setup', 'test', 'cleanup']);
-const files = new Set(['journeys.spec.mjs', 'diagnosis.spec.mjs', 'helpers.mjs', 'flows.spec.mjs',
+const files = new Set(['journeys.spec.mjs', 'final-inputs.spec.mjs', 'diagnosis.spec.mjs', 'helpers.mjs', 'flows.spec.mjs',
   'reporter-lifecycle.spec.mjs', 'reporter.test.cjs', 'owner.spec.mjs', 'sender.spec.mjs', 'navigation.spec.mjs']);
 const routes = new Map([
   ['/api/v1/auth/signup', 'auth.signup'], ['/api/v1/auth/login', 'auth.login'],
