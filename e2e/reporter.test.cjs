@@ -129,3 +129,22 @@ test('handled poll failures do not replace a later original failure or stain a p
   assert.equal(reporter.results[0].diagnostics.firstFailure.source.line, 99);
   assert.equal(reporter.results[1].diagnostics.firstFailure, null);
 });
+
+
+test('an internal failed leaf retains its enclosing safe source after cleanup', () => {
+  const reporter = new Reporter({ mode: 'full' }), entry = testCase(), result = attempt();
+  const captured = capture(() => {
+    reporter.onTestBegin(entry, result);
+    const parent = step('test', { fail: true, line: 144 });
+    const leaf = step('test', { fail: true, parent });
+    leaf.location = undefined;
+    reporter.onStepEnd(entry, result, leaf);
+    reporter.onStepEnd(entry, result, parent);
+    reporter.onStepEnd(entry, result, step('cleanup', { fail: true, line: 999 }));
+    reporter.onTestEnd(entry, result);
+    return reporter.results[0];
+  });
+  assert.deepEqual(captured.value.diagnostics.firstFailure.source, { file: 'helpers.mjs', line: 144 });
+  assert.equal(captured.value.diagnostics.cleanupFailures[0].source.line, 999);
+  assert.equal(JSON.stringify(captured).includes(secret), false);
+});

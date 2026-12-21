@@ -57,7 +57,7 @@ test('studio trial uses shared capacity and appears on the owner class roster', 
   await result(await owner.call('PATCH', `/services/${owner.service.id}`, { demo_seats_per_session: 1 }));
   await page.goto(`/${owner.merchant.slug}/services/${owner.service.id}?date=${DAY}`);
   await page.getByRole('checkbox', { name: /Book a free trial seat/ }).check();
-  await page.getByRole('button', { name: /10:00–11:00/ }).click();
+  await page.getByRole('button', { name: /10:00 AM–11:00 AM/ }).click();
   await page.getByLabel('Full name').fill('Synthetic Trial');
   await page.getByLabel('Mobile number').fill('9000000008');
   await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();

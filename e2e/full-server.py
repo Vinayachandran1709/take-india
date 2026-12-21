@@ -84,7 +84,9 @@ from app.v1_main import app
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from server_diagnostics import ROUTES, safe_exception
+from server_diagnostics import (
+    ROUTES, database_diagnostic, handled_schedule_conflict, safe_exception,
+)
 from sqlalchemy import event, select, text
 
 real_pg_connect = asyncpg.connect
@@ -117,10 +119,12 @@ class State:
         self.whatsapp_error_code = None
         self.whatsapp_attempts = []
         self.failures = []
+        self.handled_schedule_conflicts = 0
 
 
 state = State()
 current_route = ContextVar("local_static_route", default="other")
+pending_database_errors = ContextVar("local_pending_database_errors", default=None)
 
 
 def capture_failure(exc):
@@ -132,8 +136,15 @@ def capture_failure(exc):
 # Observe errors through the existing error-reporting boundary/SQLAlchemy event.
 # No production handler or real DB operation is replaced.
 observability._capture = capture_failure
-event.listen(engine.sync_engine, "handle_error", lambda context: capture_failure(
-    context.original_exception))
+def observe_database_error(context):
+    pending = pending_database_errors.get()
+    if pending is None:
+        capture_failure(context.original_exception)
+    else:
+        pending.append(database_diagnostic(context.original_exception, current_route.get()))
+
+
+event.listen(engine.sync_engine, "handle_error", observe_database_error)
 logger = logging.getLogger(__name__)
 app.dependency_overrides[get_clock] = lambda: lambda: state.now
 RealClient = httpx.AsyncClient
@@ -229,6 +240,7 @@ async def scenario():
     state.whatsapp_attempts = []
     state.redirects = 0
     state.failures = []
+    state.handled_schedule_conflicts = 0
     auth_limits.limiter = AuthRateLimiter()
     booking_limits.creation_limiter = AuthRateLimiter()
     return {"now": state.now.isoformat()}
@@ -294,7 +306,7 @@ async def snapshot(request: Request):
         inbox_counts = (await db.execute(text("""SELECT
             (SELECT count(*) FROM whatsapp_webhook_events),
             (SELECT count(*) FROM meta_webhook_events)"""))).one()
-        return {"bookings": [{"id": str(b.id), "reference": b.booking_reference,
+        return {"handled_schedule_conflicts": state.handled_schedule_conflicts, "bookings": [{"id": str(b.id), "reference": b.booking_reference,
             "status": b.booking_status, "advance": b.advance_status, "refund_due": b.refund_due,
             "demo": b.is_demo, "paid": str(b.amount_paid)} for b in bookings],
             "logs": [{"booking_id": str(m.booking_id), "template": m.template_name,
@@ -422,9 +434,26 @@ async def main():
             return await app(scope, receive, send)
         state.active += 1
         marker = current_route.set(ROUTES.get(scope.get("path"), "other"))
+        pending = []
+        database_marker = pending_database_errors.set(pending)
+        response_status = None
+
+        async def observed(message):
+            nonlocal response_status
+            if message["type"] == "http.response.start":
+                response_status = message["status"]
+            await send(message)
+
         try:
-            await app(scope, receive, send)
+            await app(scope, receive, observed)
         finally:
+            route_template = getattr(scope.get("route"), "path", None)
+            for value in pending:
+                if handled_schedule_conflict(value, route_template, scope.get("method"), response_status):
+                    state.handled_schedule_conflicts += 1
+                elif value["diagnostic"] not in state.failures and len(state.failures) < 20:
+                    state.failures.append(value["diagnostic"])
+            pending_database_errors.reset(database_marker)
             current_route.reset(marker)
             state.active -= 1
     configs = [uvicorn.Config(target, host="127.0.0.1", port=port, access_log=False,

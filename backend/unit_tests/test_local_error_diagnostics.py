@@ -34,3 +34,57 @@ def test_local_database_error_state_is_reported_without_sql_or_parameters():
         "route": "onboarding.first-service", "category": "IntegrityError", "sqlstate": "23503",
         "source": None,
     }
+
+
+def test_only_the_handled_schedule_identity_conflict_is_classified_as_expected():
+    private = "synthetic-secret-SQL-payload"
+    error = type("IntegrityError", (Exception,), {})(private)
+    driver = type("UniqueViolationError", (Exception,), {})(private)
+    driver.sqlstate = "23505"
+    driver.constraint_name = "uq_batch_schedule_identity"
+    error.__cause__ = driver
+    value = diagnostics.database_diagnostic(error, "other")
+    route = "/api/v1/services/{service_id}/batch-schedules"
+    assert private not in str(value)
+    assert diagnostics.handled_schedule_conflict(value, route, "POST", 409)
+    assert diagnostics.handled_schedule_conflict(value, route + "/{schedule_id}", "PATCH", 409)
+    for status in (None, 200, 400, 500):
+        assert not diagnostics.handled_schedule_conflict(value, route, "POST", status)
+    assert not diagnostics.handled_schedule_conflict(value, route, "DELETE", 409)
+    assert not diagnostics.handled_schedule_conflict(
+        value, "/api/v1/onboarding/first-service", "POST", 409)
+    driver.constraint_name = "another_unique_constraint"
+    unknown = diagnostics.database_diagnostic(error, "other")
+    assert not diagnostics.handled_schedule_conflict(unknown, route, "POST", 409)
+    driver.constraint_name = "uq_batch_schedule_identity"
+    driver.sqlstate = "23503"
+    wrong_state = diagnostics.database_diagnostic(error, "other")
+    assert not diagnostics.handled_schedule_conflict(wrong_state, route, "POST", 409)
+
+
+async def test_unexpected_database_failure_still_reaches_the_private_error_boundary(monkeypatch):
+    import httpx
+
+    from app.core import observability
+
+    error = type("IntegrityError", (Exception,), {})("synthetic-private-SQL")
+    error.sqlstate = "23505"
+    error.constraint_name = "uq_batch_schedule_identity"
+    failures = []
+
+    def captured(exc):
+        failures.append(diagnostics.database_diagnostic(exc, "other"))
+
+    async def application(scope, receive, send):
+        raise error
+
+    monkeypatch.setattr(observability, "_capture", captured)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(
+        app=observability.PrivateErrorBoundary(application)), base_url="http://test") as client:
+        response = await client.post("/synthetic")
+    assert response.status_code == 500
+    assert len(failures) == 1
+    assert failures[0]["diagnostic"]["sqlstate"] == "23505"
+    assert not diagnostics.handled_schedule_conflict(failures[0],
+        "/api/v1/services/{service_id}/batch-schedules", "POST", response.status_code)
+    assert "synthetic-private-SQL" not in str(failures) + response.text

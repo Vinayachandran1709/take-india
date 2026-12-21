@@ -34,3 +34,36 @@ def safe_exception(exc, route):
             result["source"] = {"file": name, "line": current.tb_lineno}
         current = current.tb_next
     return result
+
+
+SCHEDULE_CONSTRAINTS = {"uq_batch_schedule_identity"}
+SCHEDULE_CONFLICT_ROUTES = {
+    ("POST", "/api/v1/services/{service_id}/batch-schedules"),
+    ("PATCH", "/api/v1/services/{service_id}/batch-schedules/{schedule_id}"),
+}
+
+
+def database_diagnostic(exc, route):
+    """Keep only sanitized metadata while waiting for this request's final status."""
+    constraint = None
+    pending, seen = [exc], set()
+    for _ in range(8):
+        if not pending:
+            break
+        candidate = pending.pop()
+        if candidate is None or id(candidate) in seen:
+            continue
+        seen.add(id(candidate))
+        value = getattr(candidate, "constraint_name", None)
+        if value in SCHEDULE_CONSTRAINTS:
+            constraint = value
+        pending.extend((getattr(candidate, "orig", None),
+                        getattr(candidate, "__cause__", None)))
+    return {"diagnostic": safe_exception(exc, route), "constraint": constraint}
+
+
+def handled_schedule_conflict(value, route_template, method, status):
+    """Only a known identity violation actually handled as a schedule HTTP409."""
+    return (status == 409 and (method, route_template) in SCHEDULE_CONFLICT_ROUTES
+            and value.get("constraint") in SCHEDULE_CONSTRAINTS
+            and value.get("diagnostic", {}).get("sqlstate") == "23505")

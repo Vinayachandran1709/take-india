@@ -2,7 +2,7 @@
 const path = require('node:path');
 const phases = new Set(['setup', 'test', 'cleanup']);
 const files = new Set(['journeys.spec.mjs', 'final-inputs.spec.mjs', 'diagnosis.spec.mjs', 'helpers.mjs', 'flows.spec.mjs',
-  'reporter-lifecycle.spec.mjs', 'reporter.test.cjs', 'owner.spec.mjs', 'sender.spec.mjs', 'navigation.spec.mjs']);
+  'reporter-lifecycle.spec.mjs', 'reporter.test.cjs', 'fixtures.mjs', 'time-input.mjs', 'owner.spec.mjs', 'sender.spec.mjs', 'navigation.spec.mjs']);
 const routes = new Map([
   ['/api/v1/auth/signup', 'auth.signup'], ['/api/v1/auth/login', 'auth.login'],
   ['/api/v1/auth/me', 'auth.me'], ['/api/v1/auth/csrf', 'auth.csrf'],
@@ -47,6 +47,13 @@ function phaseFor(step) {
   }
   return 'test';
 }
+function failureSource(step, error) {
+  for (let cursor = step; cursor; cursor = cursor.parent) {
+    const value = source(cursor.location);
+    if (value) return value;
+  }
+  return source(error?.location);
+}
 function diagnosis(step, error = step?.error) {
   const route = annotation(step, 'typein-route');
   const actual = httpStatus(Number(annotation(step, 'typein-status')));
@@ -54,7 +61,7 @@ function diagnosis(step, error = step?.error) {
   const category = actual !== null && expected !== null && actual !== expected ? 'http-status' :
     error?.name === 'TimeoutError' ? 'timeout' : step?.category === 'expect' ? 'assertion' : 'failure';
   const applicationCode = annotation(step, 'typein-application-code');
-  return { phase: phaseFor(step), source: source(step?.location) ?? source(error?.location),
+  return { phase: phaseFor(step), source: failureSource(step, error),
     ...(applicationCodes.has(applicationCode) ? { applicationCode } : {}),
     route: routeNames.has(route) ? route : 'other', httpStatus: actual, expectedStatus: expected, category };
 }

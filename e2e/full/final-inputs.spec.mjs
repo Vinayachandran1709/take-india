@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, expect, signIn } from '../acceptance/fixtures.mjs';
+import { test, expect } from '../acceptance/fixtures.mjs';
 import { API, DASH, STORE, DAY, createOwner, result, book, publicBooking, control, snapshot, clock, bookingId } from './helpers.mjs';
 import { fillTime } from '../time-input.mjs';
 
@@ -57,7 +57,7 @@ test('no customer cancellation keeps rescheduling and internally assigned staff 
   const saved = await book(owner);
   const managed = await result(await page.request.get(`${API}/manage/${saved.management_token}`));
   expect(managed.can_cancel).toBe(false); expect(managed.can_reschedule).toBe(true);
-  expect((await page.request.post(`${API}/manage/${saved.management_token}/cancel`)).status()).toBe(403);
+  expect((await page.request.post(`${API}/manage/${saved.management_token}/cancel`)).status()).toBe(400);
   const list = await result(await owner.call('GET', '/merchants/me/bookings?period=all'));
   expect(list.items[0].staff_member_id).toBe(member.id);
   await page.goto(`${STORE}/${owner.merchant.slug}/services/${owner.service.id}?date=${DAY}`);
@@ -65,7 +65,7 @@ test('no customer cancellation keeps rescheduling and internally assigned staff 
   await page.getByRole('button', { name: '11:00 AM', exact: true }).click();
   await expect(page.getByRole('combobox', { name: /Preferred professional/ })).toHaveCount(0);
   expect((await page.locator('body').innerText()).includes(member.name)).toBe(false);
-  await result(await owner.call('POST', `/merchants/me/bookings/${await bookingId(owner, saved)}/cancel`, {}));
+  await result(await owner.call('POST', `/merchants/me/bookings/${await bookingId(owner, saved.booking_reference)}/cancel`, {}));
   expect((await snapshot(owner)).bookings[0].status).toBe('CANCELLED');
   await page.goto(`${DASH}/dashboard/bookings`);
   const manual = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add booking', exact: true }) });
@@ -79,7 +79,7 @@ test('no customer cancellation keeps rescheduling and internally assigned staff 
 test('owner and private-link withdrawals are tenant-scoped idempotent and stop future customer updates', async ({ page, browser }) => {
   const owner = await createOwner(page.request);
   const saved = await book(owner, { whatsapp_consent: true });
-  const id = await bookingId(owner, saved);
+  const id = await bookingId(owner, saved.booking_reference);
   await control(page.request, 'idle', {});
   const baseline = (await snapshot(owner)).logs.length;
   const otherContext = await browser.newContext();
@@ -125,6 +125,10 @@ test('inactive schedule identity is reusable while historical bookings and futur
   expect(replacement.id !== old.id).toBe(true);
   expect((await owner.call('POST', `/services/${owner.service.id}/batch-schedules`, values)).status()).toBe(409);
   expect((await owner.call('PATCH', `/services/${owner.service.id}/batch-schedules/${old.id}`, { is_active: true })).status()).toBe(409);
+  const identities = await result(await owner.call('GET', `/services/${owner.service.id}/batch-schedules`));
+  expect(identities.filter(row => row.is_active).map(row => row.id)).toEqual([replacement.id]);
+  expect(identities.some(row => row.id === old.id && !row.is_active)).toBe(true);
+  expect((await snapshot(owner)).handled_schedule_conflicts).toBe(2);
   await result(await owner.call('PATCH', `/services/${owner.service.id}/batch-schedules/${replacement.id}`, { start_time: '11:00', end_time: '12:00' }));
   const available = await result(await page.request.get(`${API}/storefront/${owner.merchant.slug}/available-slots?service_id=${owner.service.id}&date=2030-01-14`));
   expect(available.available_slots.length).toBe(1);
@@ -141,36 +145,47 @@ test('owner edits persisted whole money and add-on minutes and resets accessible
   await result(await owner.call('PATCH', `/services/${owner.service.id}`, { appointment_options: {
     variants: [], add_ons: [{ id: randomUUID(), label: 'Extra care', price: '100', minutes: 10 }], allow_combination: false,
   } }));
-  await signIn(page, owner);
-  await page.goto(`${DASH}/dashboard/services`);
-  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Synthetic service', exact: true }) });
-  await expect(card.getByLabel('Price (₹)', { exact: true })).toHaveValue('100');
-  await expect(card.getByLabel('Direct UPI advance (₹)', { exact: true })).toHaveValue('0');
-  await card.getByText('Variants, add-ons and combinations', { exact: true }).click();
-  const price = card.getByLabel('Additional price (₹)', { exact: true });
-  await expect(price).toHaveValue('100'); await price.hover(); await page.mouse.wheel(0, 100); await expect(price).toHaveValue('100');
-  const minutes = card.getByLabel('Extra minutes', { exact: true });
-  await minutes.fill(''); await expect(minutes).toHaveValue(''); await minutes.fill('30');
-  const savedOptions = page.waitForResponse(response => response.url() === `${API}/services/${owner.service.id}` && response.request().method() === 'PATCH');
-  await card.getByRole('button', { name: 'Save service options', exact: true }).click();
-  expect((await result(await savedOptions)).appointment_options.add_ons[0].minutes).toBe(30);
-  await page.reload();
-  await card.getByText('Variants, add-ons and combinations', { exact: true }).click();
-  await expect(card.getByLabel('Extra minutes', { exact: true })).toHaveValue('30');
-  await page.screenshot({ path: path.join(shots, `services-${info.project.name}.png`), fullPage: true });
-  await result(await owner.call('POST', '/services', { title: 'Input test class', category: 'Classes', booking_mode: 'BATCH', price: '100', max_capacity: 3 }), 201);
-  await page.goto(`${DASH}/dashboard/schedules`);
-  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add schedule', exact: true }) });
-  await fillTime(form, 'start', '12:00'); await fillTime(form, 'end', '13:00');
-  await form.getByLabel('Capacity', { exact: true }).fill('3');
-  expect(await form.locator('input[name="start"]').inputValue()).toBe('12:00');
-  const added = page.waitForResponse(response => response.url().endsWith('/batch-schedules') && response.request().method() === 'POST');
-  await form.getByRole('button', { name: 'Add schedule', exact: true }).click(); await result(await added, 201);
-  await expect(form.getByRole('textbox', { name: 'start hour', exact: true })).toHaveValue('');
-  await expect(form.locator('input[name="start"]')).toHaveValue('');
-  await page.goto(`${DASH}/dashboard/settings`);
-  await expect(page.getByRole('textbox', { name: 'Monday opens hour', exact: true })).toHaveValue('10');
-  await expect(page.getByRole('combobox', { name: 'Monday opens AM or PM', exact: true })).toHaveValue('AM');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: path.join(shots, `settings-${info.project.name}.png`), fullPage: true });
+  await test.step('use the existing authenticated owner session', async () => {
+    await page.goto(`${DASH}/dashboard`);
+    await expect(page.getByRole('navigation', { name: 'Dashboard', exact: true })).toBeVisible();
+    const session = await result(await owner.call('GET', '/auth/me'));
+    expect(session.id).toBe(owner.merchant.id);
+  });
+  await test.step('persisted whole money and typed add-on minutes', async () => {
+    await page.goto(`${DASH}/dashboard/services`);
+    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Synthetic service', exact: true }) });
+    await expect(card.getByLabel('Price (₹)', { exact: true })).toHaveValue('100');
+    await expect(card.getByLabel('Direct UPI advance (₹)', { exact: true })).toHaveValue('0');
+    await card.getByText('Variants, add-ons and combinations', { exact: true }).click();
+    const price = card.getByLabel('Additional price (₹)', { exact: true });
+    await expect(price).toHaveValue('100'); await price.hover(); await page.mouse.wheel(0, 100); await expect(price).toHaveValue('100');
+    const minutes = card.getByLabel('Extra minutes', { exact: true });
+    await minutes.fill(''); await expect(minutes).toHaveValue(''); await minutes.fill('30');
+    const savedOptions = page.waitForResponse(response => response.url() === `${API}/services/${owner.service.id}` && response.request().method() === 'PATCH');
+    await card.getByRole('button', { name: 'Save service options', exact: true }).click();
+    expect((await result(await savedOptions)).appointment_options.add_ons[0].minutes).toBe(30);
+    await page.reload();
+    await card.getByText('Variants, add-ons and combinations', { exact: true }).click();
+    await expect(card.getByLabel('Extra minutes', { exact: true })).toHaveValue('30');
+    await page.screenshot({ path: path.join(shots, `services-${info.project.name}.png`), fullPage: true });
+  });
+  await test.step('canonical noon entry and native form reset', async () => {
+    await result(await owner.call('POST', '/services', { title: 'Input test class', category: 'Classes', booking_mode: 'BATCH', price: '100', max_capacity: 3 }), 201);
+    await page.goto(`${DASH}/dashboard/schedules`);
+    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add schedule', exact: true }) });
+    await fillTime(form, 'start', '12:00'); await fillTime(form, 'end', '13:00');
+    await form.getByLabel('Capacity', { exact: true }).fill('3');
+    expect(await form.locator('input[name="start"]').inputValue()).toBe('12:00');
+    const added = page.waitForResponse(response => response.url().endsWith('/batch-schedules') && response.request().method() === 'POST');
+    await form.getByRole('button', { name: 'Add schedule', exact: true }).click(); await result(await added, 201);
+    await expect(form.getByRole('textbox', { name: 'start hour', exact: true })).toHaveValue('');
+    await expect(form.locator('input[name="start"]')).toHaveValue('');
+  });
+  await test.step('responsive twelve-hour weekly hours', async () => {
+    await page.goto(`${DASH}/dashboard/settings`);
+    await expect(page.getByRole('textbox', { name: 'Monday opens hour', exact: true })).toHaveValue('10');
+    await expect(page.getByRole('combobox', { name: 'Monday opens AM or PM', exact: true })).toHaveValue('AM');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: path.join(shots, `settings-${info.project.name}.png`), fullPage: true });
+  });
 });
