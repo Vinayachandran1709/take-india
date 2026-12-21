@@ -1,3 +1,5 @@
+import { displayTime } from '../lib/time'
+import { TimeInput } from './TimeInput'
 import { PrivateLink } from '../components/PrivateLink'
 import { useEffect, useState, type FormEvent } from 'react'
 
@@ -45,7 +47,7 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     if (!serviceId || !date || !slug) return
     const controller = new AbortController()
-    Promise.all([api.get<{ available_slots: Slot[]; appointment_total: Quote }>(`/storefront/${encodeURIComponent(slug)}/available-slots`,
+    Promise.all([api.get<{ available_slots: Slot[]; appointment_total: Quote }>('/merchants/me/available-slots',
       { params: { service_id: serviceId, date, variant_id: variant || null, additional_service_ids: extras, add_on_ids: addons },
         paramsSerializer: { indexes: null }, signal: controller.signal }),
     api.get<CustomField[]>(`/services/${serviceId}/custom-fields`, { signal: controller.signal })]).then(([availability, intake]) => {
@@ -112,9 +114,9 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
         {ready && slots.quote && <p>{rupees(slots.quote.total_price)} · {slots.quote.duration_minutes} min</p>}
       </fieldset>}
       {serviceId && date && !ready && <p role="status">Loading available times…</p>}
-      {ready && <label>Available time<select aria-label="Available time" required value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Choose a time</option>{available.map((slot) => <option key={`${slot.start_time}:${slot.batch_schedule_id ?? ''}`} value={`${slot.start_time}:${slot.batch_schedule_id ?? ''}`}>{slot.start_time.slice(0, 5)}–{slot.end_time.slice(0, 5)}{slot.remaining_capacity != null ? ` · ${slot.remaining_capacity} seats` : ''}</option>)}</select></label>}
+      {ready && <label>Available time<select aria-label="Available time" required value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Choose a time</option>{available.map((slot) => <option key={`${slot.start_time}:${slot.batch_schedule_id ?? ''}`} value={`${slot.start_time}:${slot.batch_schedule_id ?? ''}`}>{displayTime(slot.start_time)}–{displayTime(slot.end_time)}{slot.remaining_capacity != null ? ` · ${slot.remaining_capacity} seats` : ''}</option>)}</select></label>}
       {chosen?.available_staff && <label>Staff<select name="staff"><option value="">Any available</option>{chosen.available_staff.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-      {service?.booking_mode === 'CUSTOM_ORDER' && chosen && <><label>From<input required type="time" name="start" min={chosen.start_time} max={chosen.end_time} /></label><label>Until<input required type="time" name="end" min={chosen.start_time} max={chosen.end_time} /></label></>}
+      {service?.booking_mode === 'CUSTOM_ORDER' && chosen && <><label>From<TimeInput required name="start" min={chosen.start_time} max={chosen.end_time} /></label><label>Until<TimeInput required name="end" min={chosen.start_time} max={chosen.end_time} /></label></>}
       <label>Customer name<input required name="name" minLength={2} maxLength={160} /></label>
       <label>Customer phone<input required name="phone" type="tel" /></label>
       <label>Customer note (optional)<textarea name="note" maxLength={500}/></label>

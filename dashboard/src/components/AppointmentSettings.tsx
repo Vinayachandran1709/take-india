@@ -1,10 +1,15 @@
 import { type FormEvent, useState } from 'react'
 import { api, errorMessage } from '../lib/api'
 import type { AppointmentChoice, AppointmentOptions, Service } from '../lib/types'
+import { wholeRupeeDraft } from '../lib/money'
 
 export function AppointmentSettings({ service, onSaved }: { service: Service; onSaved: () => void }) {
   const [options, setOptions] = useState<AppointmentOptions>(
-    service.appointment_options ?? { variants: [], add_ons: [], allow_combination: false },
+    () => {
+      const saved = service.appointment_options ?? { variants: [], add_ons: [], allow_combination: false }
+      return { ...saved, variants: saved.variants.map(item => ({ ...item, price: wholeRupeeDraft(item.price) })),
+        add_ons: saved.add_ons.map(item => ({ ...item, price: wholeRupeeDraft(item.price) })) }
+    },
   )
   const [demoSeats, setDemoSeats] = useState(service.demo_seats_per_session?.toString() ?? '')
   const [feedback, setFeedback] = useState('')
@@ -59,8 +64,8 @@ function OptionRows({ addOn = false, choices, onChange }: {
     <legend className="font-semibold">{addOn ? 'Add-ons' : 'Variants'}</legend>
     {choices.map(item => <div className="grid gap-2 border-b py-2 sm:grid-cols-2" key={item.id}>
       <label>Name<input required maxLength={100} value={item.label} onChange={event => update(item.id, { label: event.target.value })} /></label>
-      <label>{addOn ? 'Additional price (₹)' : 'Full price (₹)'}<input required type="number" min="0" step="0.01" value={item.price} onChange={event => update(item.id, { price: event.target.value })} /></label>
-      <label>{addOn ? 'Extra minutes' : 'Duration override (optional)'}<input type="number" min={addOn ? 0 : 1} max="720" value={item.minutes ?? ''} onChange={event => update(item.id, { minutes: event.target.value ? Number(event.target.value) : addOn ? 0 : null })} /></label>
+      <label>{addOn ? 'Additional price (₹)' : 'Full price (₹)'}<input required type="text" inputMode="numeric" pattern="[0-9]+" value={item.price} onChange={event => update(item.id, { price: event.target.value })} /></label>
+      <label>{addOn ? 'Extra minutes' : 'Duration override (optional)'}<input type="text" inputMode="numeric" pattern="[0-9]+" required={addOn} value={item.minutes ?? ''} onChange={event => { if (/^\d*$/.test(event.target.value)) update(item.id, { minutes: event.target.value ? Number(event.target.value) : null }) }} /></label>
       {addOn && <label>Choose-one group (optional)<input maxLength={64} value={item.exclusive_group ?? ''} onChange={event => update(item.id, { exclusive_group: event.target.value || null })} /></label>}
       <button type="button" className="secondary" onClick={() => onChange(choices.filter(choice => choice.id !== item.id))}>Remove {kind}</button>
     </div>)}

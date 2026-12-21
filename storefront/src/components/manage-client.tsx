@@ -1,4 +1,8 @@
 "use client";
+import { displayTime } from '@/lib/time';
+
+import { TimeInput } from '@/components/time-input';
+
 
 import axios from "axios";
 import { CalendarDays, LoaderCircle } from "lucide-react";
@@ -26,6 +30,17 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [whatsappStopped, setWhatsappStopped] = useState(false);
+
+  async function stopUpdates() {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      await axios.post(`${apiBaseUrl}/manage/${encodeURIComponent(token)}/whatsapp/stop`);
+      setWhatsappStopped(true); setMessage("WhatsApp updates for this booking are off. Messages already sent cannot be recalled.");
+    } catch (failure) { setError(requestError(failure)); }
+    finally { setBusy(false); }
+  }
 
   useEffect(() => {
     if (!booking.can_reschedule) return;
@@ -114,13 +129,13 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
         </ul>}
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
           <div><dt className="text-[var(--muted)]">Date</dt><dd className="font-semibold">{booking.booking_date}</dd></div>
-          <div><dt className="text-[var(--muted)]">Time</dt><dd className="font-semibold">{booking.start_time.slice(0, 5)}–{booking.end_time.slice(0, 5)}</dd></div>
+          <div><dt className="text-[var(--muted)]">Time</dt><dd className="font-semibold">{displayTime(booking.start_time)}–{displayTime(booking.end_time)}</dd></div>
           <div><dt className="text-[var(--muted)]">Status</dt><dd className="font-semibold">{booking.booking_status.replaceAll("_", " ").toLowerCase()}</dd></div>
           <div><dt className="text-[var(--muted)]">Reference</dt><dd className="font-semibold">{booking.booking_reference}</dd></div>
         </dl>
         <p className="mt-4 text-xs text-[var(--muted)]">Times shown in {booking.timezone}.</p>
         {booking.booking_status === "CONFIRMED" && <a className="mt-4 inline-block font-semibold text-[var(--brand)] underline" referrerPolicy="no-referrer" href={`${apiBaseUrl}/manage/${encodeURIComponent(token)}/calendar`}>Add to calendar (.ics)</a>}
-        <p className="mt-3 text-sm text-[var(--muted)]">{booking.change_cutoff_hours != null
+        <p className="mt-3 text-sm text-[var(--muted)]">{booking.customer_cancellations_allowed === false ? "Customer cancellation is unavailable. You can reschedule before the applicable cutoff, or contact the business for help." : booking.change_cutoff_hours != null
           ? `You can cancel or reschedule only when more than ${booking.change_cutoff_hours} hours remain. At or after the cutoff, contact the business.`
           : "Your original service change policy applies. Contact the business when self-service changes are unavailable."}</p>
         {booking.refund_due && <p className="mt-3 text-sm">{booking.advance_status === "CLAIMED"
@@ -134,6 +149,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       {booking.refund_resolution === "retained" && <p>Advance retained under the cancellation policy you accepted.</p>}
       {booking.booking_status === "EXPIRED" && <p className="mt-4">This hold expired. Do not pay; contact the business if you already paid.</p>}
 
+      {!whatsappStopped && <button type="button" disabled={busy} onClick={() => void stopUpdates()} className="mt-5 rounded-xl border border-[var(--border)] px-4 py-3 font-semibold">Stop WhatsApp updates for this booking</button>}
       {message && <p role="status" className="mt-5 rounded-2xl border border-[#b8dbc8] bg-[#f3fbf6] p-4 text-[var(--brand)]">{message}</p>}
       {error && <p role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</p>}
 
@@ -153,13 +169,13 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           {availabilityState === "ready" && slots.length === 0 && <p className="mt-4 text-sm text-[var(--muted)]">No times available on this date.</p>}
           {availabilityState === "ready" && booking.booking_mode === "CUSTOM_ORDER" && slots.length > 0 ? (
             <label className="mt-5 block text-sm font-semibold">New start time
-              <input type="time" required min={slots[0].start_time.slice(0, 5)} max={slots[0].end_time.slice(0, 5)} value={selectedStart} onChange={(event) => setSelectedStart(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
+              <TimeInput required min={slots[0].start_time.slice(0, 5)} max={slots[0].end_time.slice(0, 5)} value={selectedStart} onChange={(event) => setSelectedStart(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
             </label>
           ) : availabilityState === "ready" && slots.length > 0 ? (
             <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Available times">
               {slots.map((slot) => (
                 <button key={`${slot.start_time}-${slot.batch_schedule_id ?? ""}`} type="button" aria-pressed={selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "")} onClick={() => { setSelectedStart(slot.start_time.slice(0, 5)); setSelectedBatch(slot.batch_schedule_id ?? ""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "") ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
-                  {slot.start_time.slice(0, 5)}{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}
+                  {displayTime(slot.start_time)}{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}
                 </button>
               ))}
             </div>

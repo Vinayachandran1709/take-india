@@ -12,7 +12,7 @@ export const film = {
 export const journey = [
   ["Visit the store", "Anita opens Meera Salon’s storefront from a conversation."],
   ["Pick a service", "Anita chooses a 45-minute signature haircut for ₹600."],
-  ["Choose a time", "She selects Saturday at 11:30 from the available times."],
+  ["Choose a time", "She selects Saturday at 11:30 AM from the available times."],
   ["Add details", "She enters her name and mobile number and chooses WhatsApp updates."],
   ["Booked", "Her pay-at-venue haircut is confirmed. She can save it or manage her booking."],
   ["WhatsApp update", "Anita opts in to a WhatsApp confirmation that names Meera Salon and lets her manage the appointment."],

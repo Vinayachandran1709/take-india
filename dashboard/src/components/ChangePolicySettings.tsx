@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { api, errorMessage } from '../lib/api'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
-type Policy = { change_cutoff_hours: number | null; requires_owner_choice: boolean;
+type Policy = { customer_cancellations_allowed?: boolean; show_staff_to_customers?: boolean; change_cutoff_hours: number | null; requires_owner_choice: boolean;
   legacy_service_policies: { service_id: string; title: string; allow_cancellations: boolean;
     cancel_cutoff_hours: number; reschedule_cutoff_hours: number | null }[] }
 
@@ -19,13 +19,15 @@ export function ChangePolicySettings() {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    const cutoff = Number(new FormData(event.currentTarget).get('cutoff'))
+    const values = new FormData(event.currentTarget)
+    const cutoff = Number(values.get('cutoff'))
+    const preferences = { customer_cancellations_allowed: values.has('cancel'), show_staff_to_customers: values.has('staff') }
     setBusy(true)
     setError('')
     setSaved(false)
     try {
-      await api.patch('/merchant/me', { change_cutoff_hours: cutoff })
-      if (policy) setPolicy({ ...policy, change_cutoff_hours: cutoff, requires_owner_choice: false })
+      await api.patch('/merchant/me', { change_cutoff_hours: cutoff, ...preferences })
+      if (policy) setPolicy({ ...policy, ...preferences, change_cutoff_hours: cutoff, requires_owner_choice: false })
       setSaved(true)
     } catch (requestError) { setError(errorMessage(requestError)) }
     finally { setBusy(false) }
@@ -39,6 +41,9 @@ export function ChangePolicySettings() {
     </div>}
     {policy && <form onSubmit={save} className="mt-4 flex flex-wrap items-end gap-4">
       <label>Hours before booking<input name="cutoff" key={policy.change_cutoff_hours ?? 'choice'} type="number" min="0" step="1" max="2147483647" required defaultValue={policy.change_cutoff_hours ?? 24} /></label>
+      <label><input type="checkbox" name="cancel" defaultChecked={policy.customer_cancellations_allowed !== false} /> Allow customer cancellations before the cutoff</label>
+      <label><input type="checkbox" name="staff" defaultChecked={policy.show_staff_to_customers !== false} /> Let customers see and choose staff</label>
+      <p>When staff are hidden, an available professional is assigned internally. Rescheduling remains available before the cutoff even if customer cancellations are disabled.</p>
       <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Apply to all services'}</button>
     </form>}
     {saved && <p role="status" className="mt-3">Unified policy saved for all services.</p>}

@@ -14,18 +14,18 @@ export function StorefrontHeader({ storefront }: { storefront: Storefront }) {
             {publicImage(storefront.merchant.logo_url) ? <Image src={publicImage(storefront.merchant.logo_url)!} width={44} height={44} unoptimized referrerPolicy="no-referrer" alt="" className="size-11 rounded-2xl object-cover" /> : <Sparkles aria-hidden="true" size={20} />}
           </span>
           <span className="min-w-0">
-            <span className="block truncate font-bold tracking-tight">
+            <span className="block truncate text-2xl font-bold tracking-tight sm:text-3xl">
               {storefront.merchant.business_name}
             </span>
-            <span className="flex items-center gap-1 truncate text-xs text-[var(--muted)]">
+            {storefront.merchant.address && <span className="flex items-center gap-1 truncate text-xs text-[var(--muted)]">
               <MapPin aria-hidden="true" size={12} />
-              {storefront.merchant.address ?? "Book directly with this business"}
-            </span>
+              {storefront.merchant.address}
+            </span>}
           </span>
         </Link>
-        <span className="shrink-0 rounded-full bg-[#eef7f1] px-3 py-1.5 text-xs font-semibold text-[var(--brand)]">
-          {verticalNames[storefront.merchant.business_vertical ?? ""] || "Book direct"}
-        </span>
+        {verticalNames[storefront.merchant.business_vertical ?? ""] && <span className="shrink-0 rounded-full bg-[#eef7f1] px-3 py-1.5 text-xs font-semibold text-[var(--brand)]">
+          {verticalNames[storefront.merchant.business_vertical ?? ""]}
+        </span>}
       </div>
     </header>
   );

@@ -1,3 +1,4 @@
+import { TimeInput } from '../components/TimeInput'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -69,22 +70,22 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
     <label>First service name<input required name="title" minLength={2} maxLength={160} placeholder={mode === 'BATCH' ? 'Morning yoga' : 'Haircut'} /></label>
     <label>Do you personally provide services?<select name="owner_service" required defaultValue=""><option disabled value="">Choose yes or no</option><option value="yes">Yes, add me to staff</option><option value="no">No</option></select></label>
     <label>Booking mode<select aria-label="Booking mode" value={mode} onChange={event => { setMode(event.target.value); setDemo(false) }}><option value="APPOINTMENT">Appointment</option><option value="BATCH">Class</option></select></label>
-    <label>Price (₹)<input required name="price" type="number" min="0" step="0.01" disabled={demo} /></label>
-    <label>UPI advance (₹)<input name="advance" onChange={event => setAdvance(Number(event.target.value))} type="number" min="0" step="0.01" defaultValue="0" disabled={demo} /></label>
+    <label>Price (₹)<input required name="price" type="text" inputMode="numeric" pattern="[0-9]+" disabled={demo} /></label>
+    <label>UPI advance (₹)<input name="advance" onChange={event => setAdvance(Number(event.target.value))} type="text" inputMode="numeric" pattern="[0-9]+" defaultValue="0" disabled={demo} /></label>
     {mode === 'APPOINTMENT' ? <label>Duration (minutes)<input required name="duration" type="number" min="1" defaultValue="30" /></label> : <>
       <label>Seats per class<input required name="capacity" type="number" min="1" /></label>
       <label>Teacher (optional)<input name="teacher" minLength={2} maxLength={120} /></label>
-      <label>Class starts<input required name="start" type="time" /></label><label>Class ends<input required name="end" type="time" /></label>
+      <label>Class starts<TimeInput required name="start" /></label><label>Class ends<TimeInput required name="end" /></label>
       <fieldset className="sm:col-span-2"><legend>Class days</legend><div className="mt-2 flex flex-wrap gap-3">{names.map((name, day) => <label className="flex items-center gap-2" key={name}><input type="checkbox" checked={days.includes(day)} onChange={event => setDays(event.target.checked ? [...days, day].sort() : days.filter(value => value !== day))} />{name}</label>)}</div></fieldset>
       <label className="sm:col-span-2 flex items-center gap-2"><input type="checkbox" checked={demo} onChange={event => setDemo(event.target.checked)} />Free demo class: ₹0 price/advance, one non-cancelled demo per phone/business</label>
     </>}
-    <p className="sm:col-span-2 text-sm">Weekly business hours default to Monday–Sunday, 10:00–20:00. Adjust these times now or review individual days in Business settings later. Class days extend to fit the class.</p>
+    <p className="sm:col-span-2 text-sm">Weekly business hours default to Monday–Sunday, 10:00 AM–8:00 PM. Adjust these times now or review individual days in Business settings later. Class days extend to fit the class.</p>
     <label className="sm:col-span-2"><input type="checkbox" checked={customHours} onChange={event => setCustomHours(event.target.checked)}/> Set different hours by day</label>
     {customHours ? names.map((name, day) => <fieldset key={day} className="rounded-xl border p-3"><legend>{name}</legend>
       <label><input type="checkbox" name={'closed'+day} disabled={mode === 'BATCH' && days.includes(day)} /> Closed</label>
-      <label>Opens<input required name={'open'+day} type="time" defaultValue="10:00"/></label>
-      <label>Closes<input required name={'close'+day} type="time" defaultValue="20:00"/></label>
-    </fieldset>) : <><label>Business opens<input required name="opening" type="time" defaultValue="10:00" /></label><label>Business closes<input required name="closing" type="time" defaultValue="20:00" /></label></>}
+      <label>Opens<TimeInput required name={'open'+day} defaultValue="10:00"/></label>
+      <label>Closes<TimeInput required name={'close'+day} defaultValue="20:00"/></label>
+    </fieldset>) : <><label>Business opens<TimeInput required name="opening" defaultValue="10:00" /></label><label>Business closes<TimeInput required name="closing" defaultValue="20:00" /></label></>}
     {!demo && advance > 0 && <><label>UPI ID<input required name="upi_id" maxLength={255} /></label><label>Payee name<input required name="upi_payee_name" minLength={2} maxLength={120} /></label></>}
     {error && <p role="alert" className="sm:col-span-2 text-red-700">{error}</p>}
     <button className="primary sm:col-span-2" disabled={busy}>{busy ? 'Saving…' : 'Save first service'}</button>
@@ -120,7 +121,7 @@ export function OnboardingPage() {
     {current?.billing?.locked ? <section className="panel mt-6"><p>Your trial or subscription needs attention before setup can continue.</p><Link className="primary mt-4" to="/dashboard/billing">Open billing</Link></section> : <>
       {current?.onboarding_status === 'profile' && <section className="panel mt-6"><BusinessDetails initial={current} busy={busy} onSave={value => void save('identity', value)} /></section>}
       {current?.onboarding_status === 'service' && <section className="panel mt-6"><FirstServiceForm merchant={current} busy={busy} onSave={value => void save('first-service', value)} /></section>}
-      {current?.onboarding_status === 'policy' && <section className="panel mt-6"><p>Customers may cancel or reschedule only when strictly more time than this cutoff remains. At exactly the cutoff, owner action is required.</p><form className="mt-5 grid gap-4" onSubmit={event => { event.preventDefault(); void save('finish', { change_cutoff_hours: Number(new FormData(event.currentTarget).get('cutoff')) }) }}><label>Change cutoff<select aria-label="Change cutoff" name="cutoff" defaultValue={cutoff}>{[...new Set([0, 2, 6, 12, 24, 48, 72, cutoff])].sort((a, b) => a - b).map(value => <option key={value} value={value}>{value} hours</option>)}</select></label><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Finish setup'}</button></form></section>}
+      {current?.onboarding_status === 'policy' && <section className="panel mt-6"><p>Customers may cancel or reschedule only when strictly more time than this cutoff remains. At exactly the cutoff, owner action is required.</p><form className="mt-5 grid gap-4" onSubmit={event => { event.preventDefault(); void save('finish', { change_cutoff_hours: Number(new FormData(event.currentTarget).get('cutoff')), customer_cancellations_allowed: new FormData(event.currentTarget).has('cancel'), show_staff_to_customers: new FormData(event.currentTarget).has('staff') }) }}><label><input type="checkbox" name="cancel" defaultChecked={current.customer_cancellations_allowed !== false} /> Allow customer cancellations before the cutoff</label><label><input type="checkbox" name="staff" defaultChecked={current.show_staff_to_customers !== false} /> Let customers see and choose staff</label><p>Rescheduling stays available before the cutoff. Hidden staff are assigned internally.</p><label>Change cutoff<select aria-label="Change cutoff" name="cutoff" defaultValue={cutoff}>{[...new Set([0, 2, 6, 12, 24, 48, 72, cutoff])].sort((a, b) => a - b).map(value => <option key={value} value={value}>{value} hours</option>)}</select></label><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Finish setup'}</button></form></section>}
       {current?.onboarding_status === 'complete' && <><p className="mt-4">Preview your booking link before sharing.</p><SharePage /><section className="panel mt-6"><h2>Before your first bookings</h2><ul className="mt-4 list-disc space-y-2 pl-5"><li>Check your services, staff and class timetable.</li><li>Check directions and payment settings. Images are optional.</li><li>Review weekly hours, prices and the unified cutoff.</li></ul><Link className="primary mt-5" to="/dashboard">Open dashboard</Link></section></>}
     </>}
   </div></main>

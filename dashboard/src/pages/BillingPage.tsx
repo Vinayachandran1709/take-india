@@ -5,6 +5,7 @@ import { api, errorMessage } from '../lib/api'
 import type { BillingDetail } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import { useSession } from '../lib/session'
+import { rupees } from '../lib/money'
 
 type CheckoutResult = {
   razorpay_payment_id: string
@@ -72,7 +73,7 @@ export function BillingPage() {
     setBusy(true)
     setError('')
     try {
-      const { data } = await api.post<{ subscription_id: string; key_id: string }>('/billing/subscribe')
+      const { data } = await api.post<{ subscription_id: string; key_id: string; amount_paise: number }>('/billing/subscribe')
       await loadCheckout()
       const Checkout = (window as CheckoutWindow).Razorpay
       if (!Checkout) throw new Error('Checkout unavailable')
@@ -80,7 +81,7 @@ export function BillingPage() {
         key: data.key_id,
         subscription_id: data.subscription_id,
         name: 'typein',
-        description: '₹1,499 per month',
+        description: `${rupees(data.amount_paise / 100)} per month`,
         prefill: {
           name: merchant.business_name,
           email: merchant.email,
@@ -130,7 +131,7 @@ export function BillingPage() {
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>}
       {summary && <section className="rounded-3xl border border-[#dce4df] bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-xl font-bold text-[#123c2d]">typein monthly</h2><p className="mt-1 text-[#456254]">₹1,499 per month</p></div>
+          <div><h2 className="text-xl font-bold text-[#123c2d]">typein monthly</h2><p className="mt-1 text-[#456254]">{billing.summary.has_subscription ? billing.summary.subscription_amount_paise ? `${rupees(billing.summary.subscription_amount_paise / 100)} per month · your subscription` : "Existing subscription · price requires verification" : "₹1,999 per month"}</p></div>
           <span className="rounded-full bg-[#eaf5ee] px-4 py-2 text-sm font-bold capitalize text-[#166b4a]">{summary.effective_status.replace('_', ' ')}</span>
         </div>
         <dl className="mt-6 grid gap-4 border-t border-[#dce4df] pt-5 text-sm sm:grid-cols-2">
@@ -144,6 +145,7 @@ export function BillingPage() {
         {summary.cancel_at_period_end && <p role="status" className="mt-5 rounded-xl bg-[#fff8e9] p-4 text-sm text-[#614819]">Cancellation is scheduled for the end of your current billing cycle.</p>}
         {summary.effective_status === 'past_due' && <p role="status" className="mt-5 rounded-xl bg-[#fff8e9] p-4 text-sm text-[#614819]">{summary.grace_ends_at && !summary.locked ? `Your payment needs attention. You can keep using typein until ${displayDate(summary.grace_ends_at)}.` : 'Your account is locked until billing is resolved. Your billing page remains available.'}</p>}
         {summary.effective_status === 'cancelled' && !summary.locked && <p role="status" className="mt-5 rounded-xl bg-[#eaf5ee] p-4 text-sm text-[#166b4a]">Your subscription is cancelled. Your existing trial or paid access continues until its scheduled end.</p>}
+        <p className="mt-5 text-sm">New subscriptions and resubscriptions cost ₹1,999 per month. Existing subscription prices and captured payments shown above remain unchanged.</p>
         <div className="mt-6 flex flex-wrap gap-3">
           {!summary.cancel_at_period_end && !summary.processing && ((!summary.authorization_confirmed && summary.effective_status === 'trialing') || (summary.effective_status === 'cancelled' && !summary.current_period_end) || summary.locked) && <button type="button" onClick={() => void subscribe()} disabled={busy || !merchant} className="rounded-xl bg-[#166b4a] px-5 py-3 font-bold text-white disabled:opacity-50">{busy ? 'Please wait…' : 'Subscribe'}</button>}
           {summary.has_subscription && (summary.effective_status === 'trialing' || summary.effective_status === 'active') && !summary.cancel_at_period_end && !confirmCancel && <button type="button" onClick={() => setConfirmCancel(true)} className="rounded-xl border border-[#c7d5cd] px-5 py-3 font-semibold text-[#123c2d]">Cancel subscription</button>}

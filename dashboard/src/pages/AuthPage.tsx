@@ -37,7 +37,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     <section className="hidden bg-[#123c2d] p-14 text-white lg:flex lg:flex-col lg:justify-between">
       <div className="flex items-center gap-3 text-lg font-bold"><span className="grid size-11 place-items-center rounded-2xl bg-[#f2a92f] text-[#123c2d]"><Sparkles size={21} /></span>typein</div>
       <div className="max-w-xl"><p className="mb-5 text-sm font-semibold uppercase tracking-[0.2em] text-[#9bd0b8]">Your booking workspace</p><h1 className="text-5xl font-bold leading-[1.08] tracking-[-0.04em]">One place for your services, classes and bookings.</h1><p className="mt-6 text-lg leading-8 text-[#c8ded3]">Give customers a booking link and manage the day's schedule.</p></div>
-      <p className="text-sm text-[#9bd0b8]">{trialDays} days free · No card needed · Then ₹1,499/month</p>
+      <p className="text-sm text-[#9bd0b8]">{trialDays} days free · No card needed · Then ₹1,999/month</p>
     </section>
     <section className="flex items-center justify-center px-5 py-10 sm:px-10"><div className="w-full max-w-md rounded-3xl border border-[#dce4df] bg-white p-7 shadow-[0_24px_80px_rgba(18,60,45,0.09)] sm:p-9">
       <span className="mb-5 grid size-12 place-items-center rounded-2xl bg-[#edf6f1] text-[#176848]"><LockKeyhole size={21} /></span>

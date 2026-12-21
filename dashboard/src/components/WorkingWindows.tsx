@@ -1,3 +1,4 @@
+import { TimeInput } from './TimeInput'
 import { useState, type FormEvent } from 'react'
 import { api, errorMessage } from '../lib/api'
 import type { Staff, TimeWindow } from '../lib/types'
@@ -11,9 +12,9 @@ export function WorkingWindows({ label, windows, onChange, max = 4 }: {
   max?: number
 }) {
   return <div className="space-y-2">
-    {windows.map(({ start, end }, index) => <div key={index} className="flex flex-wrap items-center gap-2">
-      <input type="time" required value={start.slice(0, 5)} aria-label={`${label} window ${index + 1} starts`} onChange={event => onChange(windows.map((window, i) => i === index ? { ...window, start: event.target.value } : window))} />
-      <input type="time" required value={end.slice(0, 5)} aria-label={`${label} window ${index + 1} ends`} onChange={event => onChange(windows.map((window, i) => i === index ? { ...window, end: event.target.value } : window))} />
+    {windows.map(({ start, end }, index) => <div key={index} className="grid min-w-0 gap-2 sm:grid-cols-2">
+      <TimeInput required value={start.slice(0, 5)} aria-label={`${label} window ${index + 1} starts`} onChange={event => onChange(windows.map((window, i) => i === index ? { ...window, start: event.target.value } : window))} />
+      <TimeInput required value={end.slice(0, 5)} aria-label={`${label} window ${index + 1} ends`} onChange={event => onChange(windows.map((window, i) => i === index ? { ...window, end: event.target.value } : window))} />
       <button type="button" className="secondary text-xs" onClick={() => onChange(windows.filter((_, i) => i !== index))}>Remove window {index + 1}</button>
     </div>)}
     {windows.length < max && <button type="button" className="secondary" onClick={() => onChange([...windows, { start: '', end: '' }])}>Add time window</button>}

@@ -1,3 +1,4 @@
+import { displayTime } from '../lib/time'
 import { useEffect, useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
@@ -53,7 +54,7 @@ export function OwnerReschedule({ booking, slug, onDone, onClose }: {
     <label>New date<input type="date" required value={date} onChange={(event) => { setDate(event.target.value); setStart('') }} /></label>
     <label>Available time<select required disabled={loading || busy} value={start} onChange={(event) => setStart(event.target.value)}>
       <option value="">{loading ? 'Loading availability…' : 'Choose a time'}</option>
-      {!loading && slots.items.map((slot) => <option key={slotKey(slot)} value={slotKey(slot)}>{slot.start_time.slice(0, 5)}{slot.teacher_name ? ` · ${slot.teacher_name}` : ''}</option>)}
+      {!loading && slots.items.map((slot) => <option key={slotKey(slot)} value={slotKey(slot)}>{displayTime(slot.start_time)}{slot.teacher_name ? ` · ${slot.teacher_name}` : ''}</option>)}
     </select></label>
     {!loading && !slots.error && slots.items.length === 0 && <p role="status">No available times on this date. Choose another day.</p>}
     <label className="flex items-center gap-2"><input type="checkbox" required checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />The customer agreed to this new time.</label>

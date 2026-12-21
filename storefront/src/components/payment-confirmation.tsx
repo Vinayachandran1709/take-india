@@ -1,4 +1,6 @@
 "use client";
+import { displayTime } from '@/lib/time';
+
 
 import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -98,12 +100,12 @@ export function PaymentConfirmation({ reference }: { reference: string }) {
     <p className="break-all text-sm">{reference}</p>
     {status && <>
       <h2 className="text-xl font-semibold">{status.service_name}</h2>
-      <p>{status.booking_date} · {status.start_time.slice(0, 5)}–{status.end_time.slice(0, 5)}</p>
+      <p>{status.booking_date} · {displayTime(status.start_time)}–{displayTime(status.end_time)}</p>
       {status.staff_name && <p>Professional: {status.staff_name}</p>}
       <p>Paid: {rupees(status.amount_paid)} · Balance: {rupees(status.balance_due)}</p>
       <p className="text-sm">Payment: {status.payment_status.replaceAll("_", " ").toLowerCase()}</p>
       {status.payment_review_required && <p>Your payment was received, but your booking could not be confirmed automatically. Contact the merchant with your booking reference.</p>}
-      {!confirmed && !status.payment_review_required && <p>{expired ? "Your booking hold has expired." : `Hold expires at ${new Date(status.hold_expires_at).toLocaleTimeString()}`}</p>}
+      {!confirmed && !status.payment_review_required && <p>{expired ? "Your booking hold has expired." : `Hold expires at ${new Date(status.hold_expires_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}`}</p>}
       {!expired && status.booking_status === "PENDING_PAYMENT" && !status.payment_review_required && <button disabled={busy} onClick={() => void pay()} className="w-full rounded-xl bg-[var(--brand)] p-3 font-bold text-white disabled:opacity-50">{busy ? "Processing…" : "Pay in Test Mode"}</button>}
     </>}
     {message && <p role="status" className="text-sm">{message}</p>}

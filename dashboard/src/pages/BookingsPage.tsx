@@ -1,3 +1,4 @@
+import { displayTime } from '../lib/time'
 import { rupees } from '../lib/money'
 import { PrivateLink } from '../components/PrivateLink'
 import { useState, type FormEvent } from 'react'
@@ -26,6 +27,14 @@ export function BookingsPage() {
     { period, booking_status: status || undefined, search: query, offset, limit: 25,
       needs_verification: needsVerification, refund_due: refundOnly })
   const error = actionError || queryError
+
+  async function stopUpdates(booking: OwnerBooking) {
+    if (!window.confirm('Stop customer WhatsApp updates for this booking? Messages already sent cannot be recalled.')) return
+    setBusy(booking.id); setError('')
+    try { await api.post(`/merchant/bookings/${booking.id}/whatsapp/stop`); reload() }
+    catch (error) { setError(errorMessage(error)) }
+    finally { setBusy('') }
+  }
 
   async function cancel(booking: OwnerBooking) {
     if (!window.confirm(`Cancel ${booking.booking_reference}? Any claimed/received advance will be flagged for offline refund review.`)) return
@@ -90,7 +99,7 @@ export function BookingsPage() {
     {page && <>
       <ol className="mt-6 space-y-4">{page.items.map((booking) => <li key={booking.id} className="panel">
         <div className="flex flex-wrap justify-between gap-3">
-          <div><h2>{booking.service_title}</h2><p className="mt-1">{booking.booking_date} · {booking.start_time.slice(0, 5)}–{booking.end_time.slice(0, 5)}</p></div>
+          <div><h2>{booking.service_title}</h2><p className="mt-1">{booking.booking_date} · {displayTime(booking.start_time)}–{displayTime(booking.end_time)}</p></div>
           <span className="tag self-start">{booking.booking_status.replaceAll('_', ' ').toLowerCase()}</span>
           {booking.is_demo && <span className="tag self-start">Demo</span>}
         </div>
@@ -103,6 +112,7 @@ export function BookingsPage() {
         {booking.can_correct && <button className="secondary mt-3" disabled={!!busy} onClick={() => void attendance(booking, booking.booking_status === 'NO_SHOW')}>Correct to {booking.booking_status === 'NO_SHOW' ? 'attended' : 'no-show'} (within 24 hours)</button>}
         {booking.customer_note && <p className="break-words">Customer note · {booking.customer_note}</p>}
         {booking.staff_name && <p>Staff · {booking.staff_name}</p>}
+        {booking.can_message && <button className="secondary mt-3" disabled={!!busy} onClick={() => void stopUpdates(booking)}>Stop WhatsApp updates</button>}
         {booking.advance_status === 'CLAIMED' && <strong className="mt-2 block rounded bg-amber-100 p-3 text-amber-950">Unverified UPI · Check your bank before confirming</strong>}
         {!!Object.keys(booking.intake_responses ?? {}).length && <details className="mt-2"><summary>Intake answers</summary>{Object.entries(booking.intake_responses ?? {}).map(([key,value]) => <p className="break-words" key={key}>{key} · {String(value)}</p>)}</details>}
         {['CONFIRMED','PENDING_PAYMENT','PAYMENT_UNDER_REVIEW'].includes(booking.booking_status) && <PrivateLink id={booking.id} phone={booking.customer_phone} consent={booking.can_message} pending={booking.booking_status === 'PENDING_PAYMENT'} />}

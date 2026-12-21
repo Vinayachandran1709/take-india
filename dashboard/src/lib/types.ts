@@ -20,6 +20,8 @@ export type Merchant = {
   timezone: string
   is_active: boolean
   billing: BillingSummary | null
+  customer_cancellations_allowed?: boolean;
+  show_staff_to_customers?: boolean;
   change_cutoff_hours: number | null
   retain_advance?: boolean
   upi_id: string | null
@@ -27,6 +29,8 @@ export type Merchant = {
 }
 
 export type BillingSummary = {
+  subscription_amount_paise?: number | null
+  new_plan_amount_paise?: number
   effective_status: 'trialing' | 'active' | 'past_due' | 'expired' | 'cancelled'
   trial_ends_at: string
   days_left: number

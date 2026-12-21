@@ -1,3 +1,4 @@
+import { displayTime } from '../lib/time'
 import { CalendarDays, RefreshCw } from 'lucide-react'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { AgendaBooking, AgendaResponse } from '../lib/types'
@@ -42,7 +43,7 @@ export function AgendaPage() {
               <ol className="mt-5 divide-y divide-[#dce4df]">
                 {bookings.map((booking) => (
                   <li key={booking.booking_reference} className="grid gap-2 py-4 sm:grid-cols-[8rem_1fr]">
-                    <time className="font-bold text-[#176848]">{booking.start_time.slice(0, 5)}–{booking.end_time.slice(0, 5)}</time>
+                    <time className="font-bold text-[#176848]">{displayTime(booking.start_time)}–{displayTime(booking.end_time)}</time>
                     <div>
                       {booking.staff_name && <p>Staff · {booking.staff_name}</p>}
                       {booking.advance_status === 'CLAIMED' && <a className="block bg-amber-100 p-2 font-bold" href="/dashboard/bookings?review=1">Unverified UPI · Review in Bookings</a>}

@@ -1,4 +1,7 @@
 "use client";
+import { displayTime } from "@/lib/time";
+import { TimeInput } from '@/components/time-input';
+
 
 import axios from "axios";
 import { CalendarDays, CheckCircle2, Clock3, LoaderCircle, Users } from "lucide-react";
@@ -19,7 +22,7 @@ import type {
 type ApiError = { error?: { code?: string; message?: string } };
 
 function shortTime(value: string): string {
-  return value.slice(0, 5);
+  return displayTime(value);
 }
 
 export function BookingForm({ retainAdvance, slug, service, otherServices = [], businessName, minDate, initialDate, initialSession }: { retainAdvance?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; minDate: string; initialDate: string; initialSession: string }) {
@@ -28,7 +31,7 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
   const [bookingDate, setBookingDate] = useState(initialDate);
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [availabilityState, setAvailabilityState] = useState<"loading" | "ready" | "error">(
-    "loading",
+    initialDate ? "loading" : "ready",
   );
   const [selectedSlot, setSelectedSlot] = useState<AvailabilitySlot | null>(null);
   const [staffId, setStaffId] = useState("");
@@ -41,11 +44,12 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
   const [verification, setVerification] = useState("");
   const [verificationAttempt, setVerificationAttempt] = useState(0);
   const [agreed,setAgreed] = useState(false);
-  const [whatsappConsent, setWhatsappConsent] = useState(false);
+  const whatsappConsent = true; // Explicitly disclosed booking-submit opt-in; never inferred from phone.
   const [responses, setResponses] = useState<Record<string, string | boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<BookingResult | null>(null);
+  const intakeFields = service.custom_fields.filter(field => !(field.field_type === "TEXT" && /^(?:note:\s*)?anything we should know\??$/i.test(field.field_label.trim())));
 
   useEffect(() => {
     let cancelled = false;
@@ -62,6 +66,7 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
   }, [slug]);
 
   useEffect(() => {
+    if (!bookingDate) return;
     const controller = new AbortController();
     axios
       .get<Availability>(`${apiBaseUrl}/storefront/${encodeURIComponent(slug)}/available-slots`, {
@@ -85,14 +90,15 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
   const selectedOptions = Boolean(selection.variant_id || selection.add_on_ids.length || selection.additional_service_ids.length);
   const advance = useDemo ? 0 : Number(quote?.advance ?? service.advance_token_amount);
   const canSubmit = useMemo(() => {
-    if (!name.trim() || !phone.trim() || availabilityState !== "ready" || (selectedOptions && !quote)) return false;
+    if (!bookingDate || !name.trim() || !phone.trim() || availabilityState !== "ready" || (selectedOptions && !quote)) return false;
     if (service.booking_mode === "CUSTOM_ORDER") return Boolean(customStart && customEnd);
     return Boolean(selectedSlot && (!useDemo || selectedSlot.demo_seats_remaining));
-  }, [availabilityState, customEnd, customStart, name, phone, selectedSlot, service.booking_mode, selectedOptions, quote, useDemo]);
+  }, [bookingDate, availabilityState, customEnd, customStart, name, phone, selectedSlot, service.booking_mode, selectedOptions, quote, useDemo]);
 
   function changeDate(value: string) {
     setBookingDate(value);
-    setAvailabilityState("loading");
+    setAvailability(null);
+    setAvailabilityState(value ? "loading" : "ready");
     setSelectedSlot(null);
     setStaffId("");
   }
@@ -196,7 +202,7 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
         <div className="mt-5">
           {availabilityState === "loading" && <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><LoaderCircle className="animate-spin" size={17} /> Checking live availability…</p>}
           {availabilityState === "error" && <p className="text-sm text-red-700">Availability could not be loaded. Try another date.</p>}
-          {availabilityState === "ready" && service.booking_mode !== "CUSTOM_ORDER" &&
+          {bookingDate && availabilityState === "ready" && service.booking_mode !== "CUSTOM_ORDER" &&
             !slots.some(slot => slot.available && (!useDemo || slot.demo_seats_remaining)) &&
             <p className="rounded-xl bg-[#fff7e8] p-4 text-sm text-[#7b5717]">
               {useDemo ? "No free trial seats are available on this date." : "No times are available on this date."}
@@ -221,8 +227,8 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
           )}
           {service.booking_mode === "CUSTOM_ORDER" && slots.length > 0 && (
             <div className="grid grid-cols-2 gap-3">
-              <label className="text-sm font-semibold">From<input required type="time" value={customStart} min={slots[0].start_time} max={slots[0].end_time} onChange={(event) => setCustomStart(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" /></label>
-              <label className="text-sm font-semibold">Until<input required type="time" value={customEnd} min={slots[0].start_time} max={slots[0].end_time} onChange={(event) => setCustomEnd(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" /></label>
+              <label className="text-sm font-semibold">From<TimeInput required value={customStart} min={slots[0].start_time} max={slots[0].end_time} onChange={(event) => setCustomStart(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" /></label>
+              <label className="text-sm font-semibold">Until<TimeInput required value={customEnd} min={slots[0].start_time} max={slots[0].end_time} onChange={(event) => setCustomEnd(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" /></label>
               <p className="col-span-2 text-xs leading-5 text-[var(--muted)]">Allowed business window: {slots[0].business_open_time}–{slots[0].business_close_time}</p>
             </div>
           )}
@@ -239,14 +245,11 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
           <label className="text-sm font-semibold">Mobile number<input required type="tel" inputMode="tel" placeholder="9876543210" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
         </div>
         {service.booking_mode === "BATCH" && <p className="mt-4">One seat per booking. For two or more seats, leave a note or contact the business. A note does not reserve extra seats.</p>}
-        <label className="mt-3 block">Note for the business (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>
-        <label className="mt-5 flex items-start gap-3 rounded-xl bg-[#eff8f0] p-4 text-sm leading-6 text-[var(--muted)]">
-          <input type="checkbox" checked={whatsappConsent} onChange={(event) => setWhatsappConsent(event.target.checked)} className="mt-1 size-4 shrink-0 accent-[var(--brand)]" />
-          <span>Send me WhatsApp booking updates for {businessName} from typein’s shared number (optional). For help, contact the business directly.</span>
-        </label>
+        <label className="mt-3 block">Anything we should know? (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>
+
         <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>
         {retainAdvance && advance > 0 && <label className="mt-4 block"><input type="checkbox" required checked={agreed} onChange={event => setAgreed(event.target.checked)} /> I agree that if I cancel, the business keeps my advance. This applies only when I cancel.</label>}
-        {service.custom_fields.length > 0 && <div className="mt-5 grid gap-4">{service.custom_fields.map((field) => {
+        {intakeFields.length > 0 && <div className="mt-5 grid gap-4">{intakeFields.map((field) => {
           if (field.field_type === "FILE_UPLOAD") return null;
           if (field.field_type === "BOOLEAN") return <label key={field.id} className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={Boolean(responses[field.field_label])} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.checked })} className="size-5 accent-[var(--brand)]" />{field.field_label}{field.is_required && " *"}</label>;
           if (field.field_type === "DROPDOWN") return <label key={field.id} className="text-sm font-semibold">{field.field_label}{field.is_required && " *"}<select required={field.is_required} value={String(responses[field.field_label] ?? "")} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.value })} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] bg-white px-3"><option value="">Choose one</option>{field.options?.map((option) => <option key={option}>{option}</option>)}</select></label>;
@@ -256,8 +259,9 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
 
       {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
       <BookingVerification key={verificationAttempt} onToken={setVerification} />
+      <p className="text-sm leading-6">By selecting “Confirm booking &amp; WhatsApp updates”, you agree to receive booking updates for {businessName} on WhatsApp from typein. These include your private booking management link. You can ask the business to stop these updates.</p>
       <button type="submit" disabled={!canSubmit || submitting || !verification} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] font-bold text-white shadow-lg transition hover:bg-[#0b583c] disabled:cursor-not-allowed disabled:opacity-50">
-        {submitting ? <><LoaderCircle className="animate-spin" size={19} /> Confirming booking…</> : <><Clock3 size={19} /> Confirm booking</>}
+        {submitting ? <><LoaderCircle className="animate-spin" size={19} /> Confirming booking…</> : <><Clock3 size={19} /> Confirm booking &amp; WhatsApp updates</>}
       </button>
     </form>
   );

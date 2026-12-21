@@ -63,7 +63,9 @@ export type Storefront = {
     maps_url?: string | null;
     area?: string | null;
     google_place_id: string | null;
-    change_cutoff_hours: number | null;
+    customer_cancellations_allowed?: boolean;
+  show_staff_to_customers?: boolean;
+  change_cutoff_hours: number | null;
   };
   hours: {
     day_of_week: number;
@@ -129,6 +131,7 @@ export type ManagedBooking = {
   business_name: string;
   timezone: string;
   can_cancel: boolean;
+  customer_cancellations_allowed?: boolean;
   can_reschedule: boolean;
   change_cutoff_hours?: number | null;
   policy_transition?: boolean;

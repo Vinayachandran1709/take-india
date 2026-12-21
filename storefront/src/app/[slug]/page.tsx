@@ -29,9 +29,8 @@ export default async function MerchantStorefront({ params }: PageProps<"/[slug]"
       {publicImage(storefront.merchant.cover_image_url) && <div className="relative mx-auto h-48 max-w-5xl sm:h-64"><Image src={publicImage(storefront.merchant.cover_image_url)!} fill unoptimized referrerPolicy="no-referrer" alt={`${storefront.merchant.business_name} cover`} className="object-cover" sizes="(max-width: 1024px) 100vw, 1024px" /></div>}
       <section className="mx-auto max-w-5xl px-5 py-10 sm:px-8 sm:py-14">
         <div className="max-w-2xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[var(--brand)]">Book direct</p>
-          <h1 className="mt-3 text-4xl font-bold tracking-[-0.04em] sm:text-5xl">What can we help you with?</h1>
-          <p className="mt-4 text-base leading-7 text-[var(--muted)]">Choose a service to see live availability. If an advance is required, your space is held for 30 minutes while you pay the business directly.</p>
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">What can we help you with?</h1>
+          <p className="mt-4 text-base leading-7 text-[var(--muted)]">Choose a service to see live availability. If an advance is required, your space is held for 15 minutes while you pay the business directly.</p>
         </div>
         {!storefront.merchant.accepting_bookings && <p role="status" className="mt-8 rounded-2xl border border-[#e6cf9b] bg-[#fff8e9] p-4 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}
         {storefront.services.length === 0 ? (
