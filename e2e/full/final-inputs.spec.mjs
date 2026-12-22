@@ -81,7 +81,15 @@ test('owner and private-link withdrawals are tenant-scoped idempotent and stop f
   const saved = await book(owner, { whatsapp_consent: true });
   const id = await bookingId(owner, saved.booking_reference);
   await control(page.request, 'idle', {});
-  const baseline = (await snapshot(owner)).logs.length;
+  const baselineLogs = (await snapshot(owner)).logs;
+  const baseline = baselineLogs.length;
+  const counts = rows => rows.reduce((totals, row) => {
+    totals[row.template] = (totals[row.template] ?? 0) + 1;
+    return totals;
+  }, {});
+  const before = counts(baselineLogs);
+  expect(before.booking_confirmation_v1).toBe(1);
+  expect(before.owner_new_booking_v1).toBe(1);
   const otherContext = await browser.newContext();
   try {
     const outsider = await createOwner(otherContext.request);
@@ -92,8 +100,10 @@ test('owner and private-link withdrawals are tenant-scoped idempotent and stop f
   expect(rows.items[0].can_message).toBe(false);
   await result(await page.request.post(`${API}/manage/${saved.management_token}/reschedule`, { data: { new_booking_date: DAY, new_start_time: '11:00' } }));
   await control(page.request, 'idle', {});
-  const logged = (await snapshot(owner)).logs.slice(baseline);
-  expect(logged.length).toBe(1); expect(logged[0].template).toBe('owner_booking_changed_v1');
+  const afterReschedule = (await snapshot(owner)).logs;
+  expect(afterReschedule.length).toBe(baseline + 1);
+  expect(counts(afterReschedule)).toEqual({ ...before,
+    owner_booking_changed_v1: (before.owner_booking_changed_v1 ?? 0) + 1 });
   expect((await page.request.post(`${API}/manage/${'a'.repeat(64)}/whatsapp/stop`)).status()).toBe(404);
   await page.goto(`${STORE}/manage/${saved.management_token}`);
   await page.getByRole('button', { name: 'Stop WhatsApp updates for this booking', exact: true }).click();
@@ -103,6 +113,8 @@ test('owner and private-link withdrawals are tenant-scoped idempotent and stop f
   await control(page.request, 'idle', {});
   const finalLogs = (await snapshot(owner)).logs;
   expect(finalLogs.length).toBe(baseline + 2);
+  expect(counts(finalLogs)).toEqual({ ...before,
+    owner_booking_changed_v1: (before.owner_booking_changed_v1 ?? 0) + 2 });
   expect(finalLogs.filter(row => row.template === 'booking_confirmation_v1').length).toBe(1);
   expect(finalLogs.filter(row => ['reschedule_confirmation_v1', 'booking_cancelled_v1'].includes(row.template)).length).toBe(0);
 });
