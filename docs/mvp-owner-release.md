@@ -1,5 +1,195 @@
 # typein MVP owner release handoff
 
+## 22 December 2026 — reminder operator and production readiness proposal
+
+This section supersedes the historical operations instructions below. The local
+`codex/ops-readiness` checkpoint is not published or deployed. The API still runs
+`685c662`; dashboard `d8d645f` and storefront `3ae9078` remain accepted staging
+surfaces. No new schema, frontend change, dependency, public endpoint, actual email,
+cron service, Sentry event or recovery operation is introduced by this preparation.
+The canonical tracker owns the final local SHA, actual tests and release decisions.
+
+### Reminder modes and evidence
+
+The existing three-days/one-day/expiry schedule, owner-only notice text, delivery
+ledger, per-merchant/ledger row locks and provider idempotency keys are reused.
+There are no additional day-20/day-27 notices. The CLI now defaults to read-only
+eligibility and forces dotenv loading off before importing database/email modules.
+No CLI output contains an inbox, connection string, provider ID or email body.
+
+| Mode | Effect and required evidence |
+| --- | --- |
+| `--check-config` | Names/presence booleans only; no database or provider call. `ready` means required configuration presence, not valid credentials or delivery. |
+| `--dry-run --merchant-slug studio-saanjh` | Read-only eligibility and aggregate ledger health. Zero eligible is correct for the authenticated, past-due Studio account; do not change dates/status to make it eligible. |
+| `--send-preview` | Staging only, one selected merchant whose owner inbox must match the privately configured controlled recipient. Reuses ONE selected notice with `[PREVIEW ONLY]` and a timing disclaimer. Does not change trial/subscription/real reminder history or claim real eligibility. |
+| `--deliver-due` | Requires the explicit action AND delivery-enabled setting. Staging also requires a merchant scope and matching owner inbox, rechecked under the merchant lock. Production recipients are the actual owners; enabling that path remains a separate owner release decision. |
+
+The preview makes one Resend attempt per invocation with an explicit reusable
+preview key. Resend keeps keys for **24 hours**, not indefinitely. Never rerun an
+uncertain preview blindly or change its key to force another email. An approved
+retry must retain the original payload/key and first inspect receipt/provider
+state; after 24 hours a repeated key does not establish deduplication. This preview
+has no automatic retry and is never the hourly start command.
+
+Real due-delivery retries retain their existing bounds: at most five ledger
+attempts, a one-hour minimum retry delay and the existing two-hour stale-attempt
+cutoff. That cutoff is not relaxed. `ledger_sent`, `ledger_failed`,
+`manual_recovery_required` and `retry_wait` distinguish previous success, failures,
+terminal/stale rows and waiting retries. Failed/manual-recovery rows cause exit 1
+even with zero currently eligible merchants. Never reset ledger rows, invent new
+keys or resend ambiguous stale deliveries as an automatic recovery procedure.
+Configuration/execution refusal exits 2 without credential-bearing errors.
+Sessions/engines close on success and failure.
+
+### One owner-inbox preview, after exact staging release approval
+
+First review/publish/deploy the exact ops checkpoint to the staging backend so the
+operator module is available. Keep its existing ASGI start command, `/ready`,
+single worker/replica, CORS and schema `10ac00000006`; do not attach a cron schedule
+to the API. This source-only utility release is a separate approval from the
+already completed dashboard update. No migration is needed for the ops changes.
+
+Owner privately sets **`TRIAL_REMINDER_TEST_RECIPIENT`** to the existing Studio
+owner login inbox. **`TRIAL_REMINDER_MERCHANT_SLUG=studio-saanjh`** is public scope
+configuration. `RESEND_API_KEY` and `EMAIL_FROM` already exist by name in staging;
+do not expose/re-enter them unless the owner diagnoses a specific problem. Keep
+`TRIAL_REMINDER_DELIVERY_ENABLED=false` during preview; preview is separately
+explicit and cannot run in production. Do not run the legacy generic
+`scripts.send_test_email` as reminder-template proof.
+
+The following Windows CMD commands are for the owner, **only after** the exact
+reviewed source is deployed and target/configuration/one-email approval is in place.
+They use the deployed staging process environment; no connection string/key is
+retrieved or copied to the local machine. Existing SSH authentication must work;
+the earlier SSH diagnostic failed authentication and did not establish this path.
+Do not register keys or switch executors to bypass a refusal.
+
+```bat
+railway ssh --project 4c4826a8-0f8d-4ca3-8414-9f0cec36fed7 --environment f995342c-d25e-4167-b926-18a59712c17e --service 04aa0697-24aa-4a9f-a6f2-16aff7916a42 -- python -m app.jobs.trial_reminders --check-config
+railway ssh --project 4c4826a8-0f8d-4ca3-8414-9f0cec36fed7 --environment f995342c-d25e-4167-b926-18a59712c17e --service 04aa0697-24aa-4a9f-a6f2-16aff7916a42 -- python -m app.jobs.trial_reminders --dry-run --merchant-slug studio-saanjh
+```
+
+Review the booleans and aggregate counts first. `eligible: 0` is expected for
+Studio; a nonzero ledger warning is an investigation gate. Then, for the single
+separately approved preview only:
+
+```bat
+railway ssh --project 4c4826a8-0f8d-4ca3-8414-9f0cec36fed7 --environment f995342c-d25e-4167-b926-18a59712c17e --service 04aa0697-24aa-4a9f-a6f2-16aff7916a42 -- python -m app.jobs.trial_reminders --send-preview --merchant-slug studio-saanjh --preview-kind three_days --preview-key studio-owner-preview-20261222-a
+```
+
+Expected: `mode: preview`, `accepted: true`, `due_reminder: false`,
+`ledger_changed: false`, plus safe HTTP status/reference-presence booleans.
+Acceptance is not inbox proof. Owner confirms ONE clearly marked preview in the
+controlled inbox; optionally verifies Resend status privately. A preview proves
+rendering/transport/receipt only, not actual due selection, ledger mutation or cron
+execution. The other real due staging owners must not receive a test batch.
+
+### Separate hourly scheduler proposal — not created or enabled
+
+Project `take-india` / `4c4826a8-0f8d-4ca3-8414-9f0cec36fed7`, staging environment
+`f995342c-d25e-4167-b926-18a59712c17e`: propose a NEW
+`typein-v1-reminders-staging` service pinned to the reviewed ops SHA, root `/backend`.
+Start initially with `python -m app.jobs.trial_reminders --dry-run`, schedule
+`0 * * * *` UTC (every hour at **:30 IST**), restart policy **NEVER**, one replica,
+no domain/port/HTTP health check. Keep the web API's configuration unchanged.
+
+Use native Railway service-variable references from the same environment, never
+copied values: `DATABASE_URL=${{typein-v1-api.DATABASE_URL}}`,
+`RESEND_API_KEY=${{typein-v1-api.RESEND_API_KEY}}`,
+`EMAIL_FROM=${{typein-v1-api.EMAIL_FROM}}`, and, once privately configured,
+`TRIAL_REMINDER_TEST_RECIPIENT=${{typein-v1-api.TRIAL_REMINDER_TEST_RECIPIENT}}`.
+Set `ENVIRONMENT=staging`, `TRIAL_REMINDER_MERCHANT_SLUG=studio-saanjh` and
+`TRIAL_REMINDER_DELIVERY_ENABLED=false`. Do not copy JWT, Razorpay, WhatsApp,
+encryption or unrelated provider credentials into this job.
+
+Only a separate reviewed activation changes the start command to
+`python -m app.jobs.trial_reminders --deliver-due` and delivery flag to true.
+Studio remains ineligible; a scheduled zero-send run can prove scheduling/exit but
+cannot prove receipt of an actual due reminder. No replacement merchant/date edits
+or four-owner send are authorized. Capture a scheduled run's source, safe output,
+exit code and termination. Railway skips the next run while a prior run remains
+active; existing database row locks/dedupe protect concurrent merchant processing.
+Investigate a stuck job instead of launching overlapping manual runs.
+
+Production needs a separate service and explicit activation, verified production
+database mapping, source/schema and owned real-due delivery policy. Use native
+references selected from production V1 service
+`546c1a05-8d81-41ca-9ae5-c0cdea80f68a` (do not guess a service name). Default to
+dry-run/delivery false there too; the production waitlist is never a reminder target.
+No cron/successful scheduled run is currently evidenced.
+
+### Sentry and production release gates
+
+Existing API reporting disables automatic integrations, user/request/body/header/
+cookie/local-variable collection, breadcrumbs and tracing/profiling. The final
+allowlist strips exception text and URLs. Existing memory-transport tests prove
+sanitization, not ingestion. Its allowlist also drops environment/release fields,
+so do not claim console release filtering is proven merely because SDK initialization
+sets them. Use the intended private project, a static exception type and run time.
+No new error endpoint or application error should be triggered for the probe.
+
+Staging lacks `SENTRY_DSN` by the latest names-only read; production has the name,
+not receipt proof. After private configuration and an explicit one-event approval,
+this CMD command is a proposed staging-runtime synthetic probe, **not executed**:
+
+```bat
+python -c "import sys; from app.core.config import Settings; from app.core.observability import initialize_error_reporting; import sentry_sdk; s=Settings(_env_file=None); sys.exit(2) if s.environment!='staging' or not s.sentry_dsn else None; initialize_error_reporting(s); Probe=type('TypeinReadinessProbe',(RuntimeError,),{}); event=sentry_sdk.capture_exception(Probe('synthetic')); sentry_sdk.flush(timeout=5); print('SENTRY_QUEUED='+str(bool(event)))"
+```
+
+`SENTRY_QUEUED=True` is not delivery. Owner verifies a sanitized
+`TypeinReadinessProbe` event at that time in the intended Sentry project. No event
+ID, DSN or private payload is printed. Production probing requires its own exact
+target approval; never silently relax the staging guard in the command above.
+
+Current production is live on historical code/schema (`2a1bb2a` / `9e72b1a430c6`),
+not the latest staging fixes. Its public pricing/terms still show 1499 and privacy
+still names Render. The reviewed candidate already has 1999 and Railway copy;
+release that candidate coherently with the NEW 1999 Live plan. The latest production
+aggregate has zero business accounts/subscription references, so a legacy 1499 Live
+mapping is conditional, not a present blocker. Do not change the homepage design/video/GA or silently change
+existing subscriptions/history. Razorpay's current Test debit remains blocked by
+the mandate-cycle error under ticket22448753; authorization/cancel/resubscribe
+passes do not waive captured-payment, failure/recovery or Live billing gates.
+
+Recheck the production revision immediately before owner SQL review. For the
+currently verified sole `9e72b1a430c6` base, the existing guarded whole range is
+`docs/migrations/pilot_upgrade.sql` **9e -> 10ac00000006**, including its exact
+starting/ending version guards in one transaction. The 05 -> 06
+`final_inputs_upgrade.sql` is NOT the whole production range. Ops adds no revision
+and does not regenerate, accept or apply either SQL file. An advanced, multiple or
+unknown production revision requires reconciliation; never stamp. Owner reviews
+the whole correct range and recovery point before owner-only application.
+
+Review optional `RAZORPAY_LEGACY_PLAN_ID` and `CREDENTIAL_ENCRYPTION_KEY` (names
+absent in the latest read) against actual legacy subscriptions/encrypted data.
+Their missing names alone are not startup or launch failures: the production
+required-settings guard does not require the encryption field. Legacy plan mapping
+is needed only for existing eligible unbound subscriptions; preserve any actual
+binding/history. Do not generate or rotate an encryption key blindly. Privately verify
+`ALLOW_TEST_DATABASE_RESET=false` and no `TEST_DATABASE_URL`; presence of the first
+name alone does not prove its value unsafe. Reuse `scripts.check_v1_runtime` and
+`scripts.check_razorpay` with process-only private configuration for the intended
+target; do not use `.env` or dump variable maps. Real Live financial actions remain
+owner-run with exact approval.
+
+Neon currently has a six-hour PITR window, no snapshot schedule on either verified
+branch, and three preserved manual snapshots (one production, two staging).
+Snapshots and recovery metadata are not a restore test. Root prepares a separate
+isolated-restore proposal with explicit target approval; never overwrite a live
+branch or delete backups here. No seven-day backup or restore PASS is claimed.
+Prefer forward fixes. Old binaries ignore new cancellation/staff/legacy-plan
+policies; code-only rollback to an earlier binary is not safe merely because SQL
+was additive. Preserve bookings, money, links and ledger history during recovery.
+
+Current launch evidence still separates preview receipt, real due email, cron
+execution, Sentry ingestion, isolated restore, GPay credit, provider Test capture
+and final production release. Five-business pilot evidence remains explicitly
+unverified/deferred per owner; it is not reintroduced as a new current-launch task.
+
+Sources checked 22 December 2026: [Railway cron](https://docs.railway.com/cron-jobs),
+[Resend idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys),
+[Sentry Python options](https://docs.sentry.io/platforms/python/configuration/options/).
+
 ## 22 December 2026 — final input fixes: local verification complete; release pending
 
 Branch `codex/v1-final-input-fixes`, worktree `C:/Users/vinayachandran/Documents/Codex/typein-v1-final-input-fixes`.

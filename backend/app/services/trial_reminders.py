@@ -47,6 +47,15 @@ def notice(kind: str, business_name: str) -> tuple[str, str]:
     )
 
 
+def candidate_query(now: datetime, merchant_slug: str | None = None):
+    query = select(Merchant.id).where(
+        Merchant.trial_ends_at <= now + timedelta(days=3),
+        Merchant.subscription_status == "trialing",
+        Merchant.subscription_authenticated_at.is_(None),
+    ).order_by(Merchant.trial_ends_at, Merchant.id)
+    return query.where(Merchant.slug == merchant_slug) if merchant_slug else query
+
+
 async def run_trial_reminders(
     db: AsyncSession,
     now: datetime,
@@ -54,6 +63,7 @@ async def run_trial_reminders(
     delivery_enabled: bool = False,
     test_recipient: str | None = None,
     production: bool = False,
+    merchant_slug: str | None = None,
     send: Sender = send_email,
 ) -> dict[str, int]:
     """Process due owners; one provider idempotency key per merchant and notice.
@@ -67,13 +77,7 @@ async def run_trial_reminders(
     if not production and not test_recipient:
         raise ValueError("A controlled test recipient is required outside production")
     now = require_aware_utc(now)
-    candidate_ids = list(await db.scalars(
-        select(Merchant.id).where(
-            Merchant.trial_ends_at <= now + timedelta(days=3),
-            Merchant.subscription_status == "trialing",
-            Merchant.subscription_authenticated_at.is_(None),
-        ).order_by(Merchant.trial_ends_at, Merchant.id)
-    ))
+    candidate_ids = list(await db.scalars(candidate_query(now, merchant_slug)))
     await db.rollback()
     for merchant_id in candidate_ids:
         async with db.begin():
@@ -87,6 +91,11 @@ async def run_trial_reminders(
             ):
                 stats["skipped"] += 1
                 continue
+            if merchant_slug and not production and (
+                merchant.slug != merchant_slug
+                or merchant.email.strip().casefold() != test_recipient.strip().casefold()
+            ):
+                raise ValueError("Controlled recipient must match the selected owner")
             kind = reminder_kind(merchant.trial_ends_at, now)
             if kind is None:
                 stats["skipped"] += 1

@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     email_from: str | None = None
     trial_reminder_delivery_enabled: bool = False
     trial_reminder_test_recipient: str | None = None
+    trial_reminder_merchant_slug: str | None = Field(
+        default=None, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=100,
+    )
     razorpay_key_id: str | None = None
     razorpay_key_secret: SecretStr | None = None
     razorpay_webhook_secret: SecretStr | None = None
@@ -90,4 +93,4 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     mode = os.environ.get("ENVIRONMENT", "development")
     return Settings(_env_file=None if mode == "production" else os.environ.get(
-        "TAKE_INDIA_ENV_FILE", ".env"))
+        "TAKE_INDIA_ENV_FILE", ".env") or None)
