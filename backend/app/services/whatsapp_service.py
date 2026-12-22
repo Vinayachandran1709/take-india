@@ -54,6 +54,11 @@ async def _send_template(template_name: str, phone_number: str, *parameters: str
 
 
 async def send_payload(settings, payload) -> SendResult:
+    request_payload = dict(payload)
+    # A registered sender can serve multiple messaging accounts with separate templates.
+    account_id = getattr(settings, "whatsapp_business_account_id", None)
+    if account_id:
+        request_payload["messaging_account_id"] = account_id
     url = (
         f"https://graph.facebook.com/{settings.whatsapp_api_version}/"
         f"{settings.whatsapp_phone_number_id}/messages"
@@ -65,7 +70,7 @@ async def send_payload(settings, payload) -> SendResult:
                 headers={
                     "Authorization": f"Bearer {settings.whatsapp_api_token.get_secret_value()}"
                 },
-                json=payload,
+                json=request_payload,
             )
     except httpx.RequestError:
         logger.warning("WhatsApp request failed: transport error")

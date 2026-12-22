@@ -58,6 +58,7 @@ async def test_all_template_senders_use_approved_parameter_order(monkeypatch, te
     )
     settings = SimpleNamespace(
         whatsapp_phone_number_id="123",
+        whatsapp_business_account_id="selected-template-account",
         whatsapp_api_token=SecretStr("dummy"),
         whatsapp_api_version="v25.0",
         whatsapp_booking_confirmation_template="booking_confirmation_v1",
@@ -78,6 +79,7 @@ async def test_all_template_senders_use_approved_parameter_order(monkeypatch, te
     }
     result = await names[template]("+919876543210", *parameters)
     assert result.accepted and result.provider_message_id == "wamid.mock"
+    assert seen["body"]["messaging_account_id"] == "selected-template-account"
     assert seen["body"]["template"]["name"] == template
     assert seen["body"]["template"]["language"]["code"] == "en"
     assert [v["text"] for v in seen["body"]["template"]["components"][0]["parameters"]] == list(
