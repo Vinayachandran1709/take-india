@@ -86,7 +86,7 @@ export function BookingsPage() {
         <option value="past">Past</option><option value="all">All dates</option>
       </select></label>
       <label>Status<select value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0) }}>
-        <option value="">All statuses</option>{statuses.map((value) => <option key={value}>{value.replaceAll('_', ' ').toLowerCase()}</option>)}
+        <option value="">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ').toLowerCase()}</option>)}
       </select></label>
       <label>Customer, phone, service or reference<input value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} /></label>
       <button type="submit" className="primary">Search bookings</button>

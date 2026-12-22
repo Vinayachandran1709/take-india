@@ -1,6 +1,70 @@
 import { test, expect } from '@playwright/test';
 import { API, STORE, verifySeparateWaitlist } from '../full/helpers.mjs';
 
+const bookingFilterCases = [
+  ['CONFIRMED', 'confirmed'], ['COMPLETED', 'completed'], ['NO_SHOW', 'no show'],
+  ['CANCELLED', 'cancelled'], ['PENDING_PAYMENT', 'pending payment'],
+  ['PAYMENT_UNDER_REVIEW', 'payment under review'], ['EXPIRED', 'expired'],
+];
+
+async function openBookingFilters(page) {
+  await page.goto('http://127.0.0.1:3517/login');
+  await page.getByLabel('Email address').fill('owner@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL('http://127.0.0.1:3517/dashboard');
+  const response = page.waitForResponse(row => new URL(row.url()).pathname === '/api/v1/merchants/me/bookings' && new URL(row.url()).searchParams.get('limit') === '25');
+  await page.goto('http://127.0.0.1:3517/dashboard/bookings');
+  return new URL((await response).url()).searchParams;
+}
+
+test('booking status filter selects friendly labels but sends exact API enums', async ({ page }) => {
+  await openBookingFilters(page);
+  const upcoming = page.waitForResponse(row => new URL(row.url()).pathname === '/api/v1/merchants/me/bookings' && new URL(row.url()).searchParams.get('limit') === '25' && new URL(row.url()).searchParams.get('period') === 'upcoming');
+  await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('upcoming');
+  await upcoming;
+  const status = page.getByRole('combobox', { name: 'Status', exact: true });
+  for (const [value, label] of bookingFilterCases) {
+    const response = page.waitForResponse(row => new URL(row.url()).pathname === '/api/v1/merchants/me/bookings' && new URL(row.url()).searchParams.get('limit') === '25');
+    // Select by the visible label: initial React state alone cannot catch this bug.
+    await status.selectOption({ label });
+    const result = await response;
+    expect(result.status()).toBe(200);
+    const params = new URL(result.url()).searchParams;
+    expect(params.get('booking_status')).toBe(value);
+    expect(params.get('period')).toBe('upcoming');
+    await expect(status).toHaveValue(value);
+    await expect(status.locator('option:checked')).toHaveText(label);
+  }
+  await status.selectOption({ label: 'All statuses' });
+  await expect(status).toHaveValue('');
+  const cleared = page.waitForResponse(row => new URL(row.url()).pathname === '/api/v1/merchants/me/bookings' && new URL(row.url()).searchParams.get('limit') === '25');
+  await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('past');
+  expect(new URL((await cleared).url()).searchParams.has('booking_status')).toBe(false);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('booking filter controls retain valid dates search and checkbox query values', async ({ page }) => {
+  const initial = await openBookingFilters(page);
+  expect(Object.fromEntries(initial)).toMatchObject({ period: 'today', search: '', offset: '0', limit: '25', needs_verification: 'false', refund_due: 'false' });
+  expect(initial.has('booking_status')).toBe(false);
+  for (const period of ['upcoming', 'past', 'all']) {
+    const response = page.waitForResponse(row => new URL(row.url()).pathname === '/api/v1/merchants/me/bookings' && new URL(row.url()).searchParams.get('limit') === '25');
+    await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption(period);
+    expect(new URL((await response).url()).searchParams.get('period')).toBe(period);
+  }
+  for (const [label, key] of [['Needs verification', 'needs_verification'], ['Refund review due', 'refund_due']]) {
+    const response = page.waitForResponse(row => new URL(row.url()).pathname === '/api/v1/merchants/me/bookings' && new URL(row.url()).searchParams.get('limit') === '25');
+    await page.getByRole('checkbox', { name: label, exact: true }).check();
+    expect(new URL((await response).url()).searchParams.get(key)).toBe('true');
+  }
+  await page.getByLabel('Customer, phone, service or reference', { exact: true }).fill('  Synthetic  ');
+  const searched = page.waitForResponse(row => new URL(row.url()).pathname === '/api/v1/merchants/me/bookings' && new URL(row.url()).searchParams.get('limit') === '25');
+  await page.getByRole('button', { name: 'Search bookings', exact: true }).click();
+  expect(Object.fromEntries(new URL((await searched).url()).searchParams)).toMatchObject({ period: 'all', search: 'Synthetic', needs_verification: 'true', refund_due: 'true', offset: '0', limit: '25' });
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test.beforeEach(async ({ page, request }) => {
   await request.post('http://127.0.0.1:3999/__reset');
   await page.route('**/*', route => {
