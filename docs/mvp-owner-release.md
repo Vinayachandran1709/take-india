@@ -42,8 +42,9 @@ Owner-only next gates: review the staging 05→06 SQL against the verified targe
 publication/deployment. Production requires its own current-head/whole-range review; the legacy c82→9e helper is not a
 06 migration command. Test and Live ₹1,999 plan creation is owner-reported only. Before the compatible rollout, privately
 verify mode-specific `RAZORPAY_PLAN_ID`, `BILLING_PLAN_AMOUNT_PAISE` and `RAZORPAY_LEGACY_PLAN_ID`; preserve existing
-₹1,499 subscriptions/history and validate provider events. Real WhatsApp/email/phone/UPI/live-billing and pilot gates
-remain separate. No local pass marks P13, P2/P3 or the MVP release complete.
+₹1,499 subscriptions/history and validate provider events. Real WhatsApp/email/phone/UPI/live-billing checks
+remain open. The five-business pilot is UNVERIFIED/DEFERRED by owner decision, not an added current-launch
+requirement. No local pass marks P13, P2/P3 or the MVP release complete.
 
 Reproduction record only; unchanged passing checks do not need repeating. Existing guarded Windows CMD commands:
 
