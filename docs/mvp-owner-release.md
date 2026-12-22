@@ -1,5 +1,59 @@
 # typein MVP owner release handoff
 
+## 22 December 2026 — final input fixes: local verification complete; release pending
+
+Branch `codex/v1-final-input-fixes`, worktree `C:/Users/vinayachandran/Documents/Codex/typein-v1-final-input-fixes`.
+The exact tested runtime/test checkpoint is `316c2072e3cfc783567ab0171b2918a15f1f0a75`. A later documentation-only
+checkpoint does not relabel the test reports. The canonical tracker records the final documentation HEAD.
+
+| Actual check | Result and provenance |
+| --- | --- |
+| Real local API/PostgreSQL browser suite | **62/62 passed**, desktop and mobile, exact tested checkpoint above |
+| Additional real-local acceptance | **14/14 passed**, separate fresh target, same exact checkpoint |
+| Test execution integrity | Attempt 0 throughout; no skips/retries/global errors/result errors/server diagnostics/browser diagnostics; both post-run target guards passed |
+| Database-free backend | **353 passed**, including handled-conflict privacy/route/status negatives and escaped DB500 capture |
+| Node checks | **33 passed**, plus **2** separate frontend release-guard tests |
+| Ruff | Passed |
+| Earlier applicable checks | **42** isolated SQLite, **46** PostgreSQL API, **34** mocked browser, **124** release dry-run checks and both frontend lint/type/build checks passed; application/schema/build/API/rehearsal sources are unchanged from `38fc4469c9c4ac84820030dd33fb06a25ef742d9` |
+| Local migration rehearsals | Focused 06→05→06 plus maintained full-range rehearsal passed; wrong-start/unsafe-downgrade refusal, inactive recreation/active uniqueness, fractional money and legacy booking/payment/link history preserved |
+
+Consolidated, sanitized evidence: `work/final-input-current-checks.json`. It includes exact code/schema/container/run
+identities, SQL and screenshot digests, source-equivalence checks and every retained failed archive.
+Full archive: `work/browser-full-history/316c2072e3cfc783567ab0171b2918a15f1f0a75/b16e7a00eb19c506f667b1bc1279198d077cee56eee69aff8e67b9290129a09e`.
+Acceptance archive: `work/browser-acceptance-history/316c2072e3cfc783567ab0171b2918a15f1f0a75/2a586440dda5ea7d86933f0d30bdac2f242d06e1a45038efaafcc7167d5897e2`.
+Post-run metadata guard proofs: `work/local-runs/<run_id>/after-guard.json` for the two runs in that evidence file.
+All four actual synthetic Services/Settings desktop/mobile screenshots were reviewed and preserved in the full archive.
+Mobile input coverage includes a 390px viewport; this is Chrome emulation, not physical-device/provider proof.
+
+Recovery fixed test setup/locator/whole-rupee contracts and order-dependent notification assertions. The baseline now
+uses the existing automatic safety fixture so unexpected server/browser diagnostics fail the run. Only the known
+schedule or merchant-slug uniqueness constraints on their exact allowed write routes with an actual HTTP409 are
+classified as handled; unknown constraints/paths/methods/SQL states and HTTP500 remain failures. The slug race still
+requires one winner and a RESOURCE_CONFLICT response. Earlier green-but-annotated reports are preserved as historical,
+not final diagnostic acceptance. The original mocked desktop timeout and the precise comparison in the older bundled
+withdrawal assertion were not retrospectively established; the new order-independent totals/template checks pass.
+
+Single head remains `10ac00000006`. SQL files/hashes and **STAGING ONLY** 05→06 review instructions in the next section
+are unchanged. Both migration rehearsals are real earlier executions on this identical SQL; they were not repeated
+for harness-only edits. No shared database was changed and no push, deployment, provider setting, real message or
+financial action occurred in this task. Protected targets and failed evidence were retained.
+
+Owner-only next gates: review the staging 05→06 SQL against the verified target/recovery point, then separately approve
+publication/deployment. Production requires its own current-head/whole-range review; the legacy c82→9e helper is not a
+06 migration command. Test and Live ₹1,999 plan creation is owner-reported only. Before the compatible rollout, privately
+verify mode-specific `RAZORPAY_PLAN_ID`, `BILLING_PLAN_AMOUNT_PAISE` and `RAZORPAY_LEGACY_PLAN_ID`; preserve existing
+₹1,499 subscriptions/history and validate provider events. Real WhatsApp/email/phone/UPI/live-billing and pilot gates
+remain separate. No local pass marks P13, P2/P3 or the MVP release complete.
+
+Reproduction record only; unchanged passing checks do not need repeating. Existing guarded Windows CMD commands:
+
+```bat
+cd /d "C:\Users\vinayachandran\Documents\Codex\typein-v1-final-input-fixes"
+set "TYPEIN_E2E_PYTHON=C:\Github_folder\take-india\backend\.venv\Scripts\python.exe"
+node e2e\verified-local.cjs full
+node e2e\verified-local.cjs acceptance
+```
+
 ## 21 December 2026 — final input/policy candidate
 
 Current candidate is `codex/v1-final-input-fixes`, based on staging `86e8051`, in
