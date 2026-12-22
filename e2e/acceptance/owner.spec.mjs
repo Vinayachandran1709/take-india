@@ -104,8 +104,8 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     const row = page.getByRole('listitem').filter({ has: page.getByText(customerBooking.booking_reference, { exact: false }) });
     if (mode === 'BATCH') {
       page.once('dialog', dialog => dialog.accept());
-      await row.getByRole('button', { name: 'Mark ₹25.00 received offline', exact: true }).click();
-      await expect(row.getByText('Advance: received · Requested ₹25.00', { exact: true })).toBeVisible();
+      await row.getByRole('button', { name: 'Mark ₹25 received offline', exact: true }).click();
+      await expect(row.getByText('Advance: received · Requested ₹25', { exact: true })).toBeVisible();
     }
     await row.getByRole('button', { name: 'Reschedule', exact: true }).click();
     const change = page.getByRole('form', { name: 'Reschedule booking', exact: true });
