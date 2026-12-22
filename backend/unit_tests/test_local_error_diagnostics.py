@@ -97,3 +97,21 @@ def test_conflict_observation_does_not_expose_unknown_constraint_url_or_payload(
     assert result == {"schedule_conflicts_seen": 1, "schedule_known_constraints": 0,
                       "schedule_conflict_routes": 0, "schedule_http409": 0}
     assert private not in str(result)
+
+
+def test_schedule_route_metadata_survives_an_outer_scope_without_framework_route():
+    identifier = "00000000-0000-4000-8000-000000000001"
+    path = f"/api/v1/services/{identifier}/batch-schedules"
+    route = diagnostics.schedule_route_template(path, "POST")
+    assert route == "/api/v1/services/{service_id}/batch-schedules"
+    assert diagnostics.schedule_route_template(path + "/" + identifier, "PATCH") == (
+        route + "/{schedule_id}")
+    value = {"constraint": "uq_batch_schedule_identity",
+             "diagnostic": {"sqlstate": "23505"}}
+    assert diagnostics.handled_schedule_conflict(value, route, "POST", 409)
+    assert not diagnostics.handled_schedule_conflict(value, route, "POST", 500)
+    for invalid in (path + "/", path + "/other", path + "?token=private", "https://private" + path,
+                    path.replace(identifier, "private"), "/api/v1/onboarding/first-service"):
+        assert diagnostics.schedule_route_template(invalid, "POST") is None
+    assert diagnostics.schedule_route_template(path, "GET") is None
+    assert diagnostics.schedule_route_template(path, "DELETE") is None

@@ -86,6 +86,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from server_diagnostics import (
     ROUTES, conflict_observation, database_diagnostic, handled_schedule_conflict, safe_exception,
+    schedule_route_template,
 )
 from sqlalchemy import event, select, text
 
@@ -450,7 +451,7 @@ async def main():
         try:
             await app(scope, receive, observed)
         finally:
-            route_template = getattr(scope.get("route"), "path", None)
+            route_template = schedule_route_template(scope.get("path"), scope.get("method"))
             for value in pending:
                 for key, count in conflict_observation(
                     value, route_template, scope.get("method"), response_status

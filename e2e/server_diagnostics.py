@@ -1,5 +1,6 @@
 """Test-runner-only allowlists: no SQL, exception messages, URLs or payloads."""
 
+import re
 from pathlib import PurePosixPath
 
 ROUTES = {"/api/v1/onboarding/identity": "onboarding.identity",
@@ -77,3 +78,18 @@ def conflict_observation(value, route_template, method, status):
         "schedule_conflict_routes": int((method, route_template) in SCHEDULE_CONFLICT_ROUTES),
         "schedule_http409": int(status == 409),
     }
+
+
+_UUID_PATH = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
+
+def schedule_route_template(path, method):
+    """Normalize only exact schedule-write paths; never retain dynamic identifiers."""
+    if not isinstance(path, str):
+        return None
+    base = r"/api/v1/services/" + _UUID_PATH + r"/batch-schedules"
+    if method == "POST" and re.fullmatch(base, path, re.IGNORECASE):
+        return "/api/v1/services/{service_id}/batch-schedules"
+    if method == "PATCH" and re.fullmatch(base + "/" + _UUID_PATH, path, re.IGNORECASE):
+        return "/api/v1/services/{service_id}/batch-schedules/{schedule_id}"
+    return None
