@@ -72,8 +72,8 @@ test('no customer cancellation keeps rescheduling and internally assigned staff 
   await manual.getByLabel('Service', { exact: true }).selectOption(owner.service.id);
   await manual.getByLabel('Date', { exact: true }).fill(DAY);
   await manual.getByLabel('Available time', { exact: true }).selectOption({ index: 1 });
-  await manual.getByLabel('Staff', { exact: true }).selectOption({ label: member.name });
-  await expect(manual.getByLabel('Staff', { exact: true })).toHaveValue(member.id);
+  await manual.getByRole('combobox', { name: /^Staff/ }).selectOption({ label: member.name });
+  await expect(manual.getByRole('combobox', { name: /^Staff/ })).toHaveValue(member.id);
 });
 
 test('owner and private-link withdrawals are tenant-scoped idempotent and stop future customer updates', async ({ page, browser }) => {
