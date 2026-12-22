@@ -1,26 +1,10 @@
 import { fillTime } from '../time-input.mjs';
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../acceptance/fixtures.mjs';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { API, DASH, STORE, DAY, result, control, clock, snapshot, createOwner, ownerSession,
-  intent, publicBooking, book, bookingId, claim, exception, billingEvent, providerRoutes, restrictRequests } from './helpers.mjs';
-
-test.beforeEach(async ({ page }) => {
-  await test.step('phase:setup', async step => {
-    step.annotations.push({ type: 'typein-phase', description: 'setup' });
-    await control(page.request, 'scenario', {});
-    await providerRoutes(page);
-  });
-});
-test.afterEach(async ({ page }, testInfo) => {
-  await test.step('phase:cleanup', async step => {
-    step.annotations.push({ type: 'typein-phase', description: 'cleanup' });
-    await control(page.request, 'idle', {});
-    const diagnostics = await control(page.request, 'diagnostics');
-    for (const record of diagnostics) testInfo.annotations.push({ type: 'typein-server-diagnostic', description: JSON.stringify(record) });
-  });
-});
+  intent, publicBooking, book, bookingId, claim, exception, billingEvent, restrictRequests } from './helpers.mjs';
 
 test('salon customer selects nail-style options and a second consecutive service', async ({ page }) => {
   const owner = await createOwner(page.request, { vertical: 'NAIL_STUDIO', advance: '25' });
@@ -518,6 +502,8 @@ test('reserved names draft privacy and simultaneous slug choices are enforced by
     const identity = { business_name: 'Synthetic Identity', owner_name: 'Synthetic Owner', phone_number: '9000000001', city: 'Chennai', business_vertical: 'SALON', slug };
     const choices = await Promise.all([[page.request, first], [other.request, second]].map(([request, auth]) => request.post(`${API}/onboarding/identity`, { data: identity, headers: { Origin: DASH, 'X-CSRF-Token': auth.csrf_token } })));
     expect(choices.map(response => response.status()).sort()).toEqual([200, 409]);
+    const rejected = choices.find(response => response.status() === 409);
+    expect((await rejected.json()).error.code).toBe('RESOURCE_CONFLICT');
   } finally { await other.close(); }
 });
 

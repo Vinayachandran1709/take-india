@@ -115,3 +115,25 @@ def test_schedule_route_metadata_survives_an_outer_scope_without_framework_route
         assert diagnostics.schedule_route_template(invalid, "POST") is None
     assert diagnostics.schedule_route_template(path, "GET") is None
     assert diagnostics.schedule_route_template(path, "DELETE") is None
+
+
+def test_slug_conflict_is_expected_only_for_its_exact_known_handled_route():
+    error = type("IntegrityError", (Exception,), {})("private-synthetic-SQL")
+    error.sqlstate = "23505"
+    error.constraint_name = "uq_merchants_slug"
+    value = diagnostics.database_diagnostic(error, "onboarding.identity")
+    path = "/api/v1/onboarding/identity"
+    assert diagnostics.handled_slug_conflict(value, path, "POST", 409)
+    assert not diagnostics.handled_slug_conflict(value, path, "POST", 500)
+    assert not diagnostics.handled_slug_conflict(value, path, "PATCH", 409)
+    assert not diagnostics.handled_slug_conflict(value, path + "/", "POST", 409)
+    assert not diagnostics.handled_slug_conflict(
+        value, "/api/v1/onboarding/first-service", "POST", 409)
+    error.constraint_name = "unknown_unique_constraint"
+    assert not diagnostics.handled_slug_conflict(
+        diagnostics.database_diagnostic(error, "onboarding.identity"), path, "POST", 409)
+    error.constraint_name = "uq_merchants_slug"
+    error.sqlstate = "23503"
+    assert not diagnostics.handled_slug_conflict(
+        diagnostics.database_diagnostic(error, "onboarding.identity"), path, "POST", 409)
+    assert "private-synthetic-SQL" not in str(value)

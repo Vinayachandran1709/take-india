@@ -86,7 +86,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from server_diagnostics import (
     ROUTES, conflict_observation, database_diagnostic, handled_schedule_conflict, safe_exception,
-    schedule_route_template,
+    schedule_route_template, handled_slug_conflict,
 )
 from sqlalchemy import event, select, text
 
@@ -459,6 +459,10 @@ async def main():
                     state.conflict_observations[key] = state.conflict_observations.get(key, 0) + count
                 if handled_schedule_conflict(value, route_template, scope.get("method"), response_status):
                     state.handled_schedule_conflicts += 1
+                elif handled_slug_conflict(
+                    value, scope.get("path"), scope.get("method"), response_status
+                ):
+                    pass  # Known constraint plus exact handled route/status only.
                 elif value["diagnostic"] not in state.failures and len(state.failures) < 20:
                     state.failures.append(value["diagnostic"])
             pending_database_errors.reset(database_marker)

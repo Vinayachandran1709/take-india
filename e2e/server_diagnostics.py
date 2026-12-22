@@ -38,6 +38,7 @@ def safe_exception(exc, route):
 
 
 SCHEDULE_CONSTRAINTS = {"uq_batch_schedule_identity"}
+SLUG_CONSTRAINTS = {"uq_merchants_slug"}
 SCHEDULE_CONFLICT_ROUTES = {
     ("POST", "/api/v1/services/{service_id}/batch-schedules"),
     ("PATCH", "/api/v1/services/{service_id}/batch-schedules/{schedule_id}"),
@@ -56,7 +57,7 @@ def database_diagnostic(exc, route):
             continue
         seen.add(id(candidate))
         value = getattr(candidate, "constraint_name", None)
-        if value in SCHEDULE_CONSTRAINTS:
+        if value in SCHEDULE_CONSTRAINTS | SLUG_CONSTRAINTS:
             constraint = value
         pending.extend((getattr(candidate, "orig", None),
                         getattr(candidate, "__cause__", None)))
@@ -93,3 +94,10 @@ def schedule_route_template(path, method):
     if method == "PATCH" and re.fullmatch(base + "/" + _UUID_PATH, path, re.IGNORECASE):
         return "/api/v1/services/{service_id}/batch-schedules/{schedule_id}"
     return None
+
+
+def handled_slug_conflict(value, path, method, status):
+    """The known public-link uniqueness race is handled only by identity HTTP409."""
+    return (path == "/api/v1/onboarding/identity" and method == "POST" and status == 409
+            and value.get("constraint") in SLUG_CONSTRAINTS
+            and value.get("diagnostic", {}).get("sqlstate") == "23505")
