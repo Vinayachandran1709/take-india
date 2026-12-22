@@ -77,7 +77,7 @@ module.exports.browserDiagnosis = value => ({
   route: ['agenda', 'bookings', 'customers', 'services', 'schedules', 'settings', 'billing', 'auth', 'public', 'other'].includes(value?.route) ? value.route : 'other',
 });
 module.exports.safeMetric = value => ({
-  name: ['warm_content_ms', 'cold_ready_ms', 'merchant_reads', 'booking_reads', 'send_attempts'].includes(value?.name) ? value.name : 'other',
+  name: ['warm_content_ms', 'cold_ready_ms', 'merchant_reads', 'booking_reads', 'send_attempts', 'schedule_conflicts_seen', 'schedule_known_constraints', 'schedule_conflict_routes', 'schedule_http409'].includes(value?.name) ? value.name : 'other',
   value: numeric(value?.value),
 });
 module.exports.serverDiagnosis = value => {

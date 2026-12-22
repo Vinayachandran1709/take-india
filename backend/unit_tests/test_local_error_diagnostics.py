@@ -88,3 +88,12 @@ async def test_unexpected_database_failure_still_reaches_the_private_error_bound
     assert not diagnostics.handled_schedule_conflict(failures[0],
         "/api/v1/services/{service_id}/batch-schedules", "POST", response.status_code)
     assert "synthetic-private-SQL" not in str(failures) + response.text
+
+
+def test_conflict_observation_does_not_expose_unknown_constraint_url_or_payload():
+    private = "private-synthetic-value"
+    result = diagnostics.conflict_observation({"constraint": private, "payload": private},
+                                             private, private, 500)
+    assert result == {"schedule_conflicts_seen": 1, "schedule_known_constraints": 0,
+                      "schedule_conflict_routes": 0, "schedule_http409": 0}
+    assert private not in str(result)

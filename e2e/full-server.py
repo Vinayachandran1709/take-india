@@ -85,7 +85,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from server_diagnostics import (
-    ROUTES, database_diagnostic, handled_schedule_conflict, safe_exception,
+    ROUTES, conflict_observation, database_diagnostic, handled_schedule_conflict, safe_exception,
 )
 from sqlalchemy import event, select, text
 
@@ -120,6 +120,7 @@ class State:
         self.whatsapp_attempts = []
         self.failures = []
         self.handled_schedule_conflicts = 0
+        self.conflict_observations = {}
 
 
 state = State()
@@ -241,6 +242,7 @@ async def scenario():
     state.redirects = 0
     state.failures = []
     state.handled_schedule_conflicts = 0
+    state.conflict_observations = {}
     auth_limits.limiter = AuthRateLimiter()
     booking_limits.creation_limiter = AuthRateLimiter()
     return {"now": state.now.isoformat()}
@@ -306,7 +308,8 @@ async def snapshot(request: Request):
         inbox_counts = (await db.execute(text("""SELECT
             (SELECT count(*) FROM whatsapp_webhook_events),
             (SELECT count(*) FROM meta_webhook_events)"""))).one()
-        return {"handled_schedule_conflicts": state.handled_schedule_conflicts, "bookings": [{"id": str(b.id), "reference": b.booking_reference,
+        return {"conflict_observations": state.conflict_observations,
+                "handled_schedule_conflicts": state.handled_schedule_conflicts, "bookings": [{"id": str(b.id), "reference": b.booking_reference,
             "status": b.booking_status, "advance": b.advance_status, "refund_due": b.refund_due,
             "demo": b.is_demo, "paid": str(b.amount_paid)} for b in bookings],
             "logs": [{"booking_id": str(m.booking_id), "template": m.template_name,
@@ -449,6 +452,10 @@ async def main():
         finally:
             route_template = getattr(scope.get("route"), "path", None)
             for value in pending:
+                for key, count in conflict_observation(
+                    value, route_template, scope.get("method"), response_status
+                ).items():
+                    state.conflict_observations[key] = state.conflict_observations.get(key, 0) + count
                 if handled_schedule_conflict(value, route_template, scope.get("method"), response_status):
                     state.handled_schedule_conflicts += 1
                 elif value["diagnostic"] not in state.failures and len(state.failures) < 20:

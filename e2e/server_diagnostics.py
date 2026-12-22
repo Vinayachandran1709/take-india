@@ -67,3 +67,13 @@ def handled_schedule_conflict(value, route_template, method, status):
     return (status == 409 and (method, route_template) in SCHEDULE_CONFLICT_ROUTES
             and value.get("constraint") in SCHEDULE_CONSTRAINTS
             and value.get("diagnostic", {}).get("sqlstate") == "23505")
+
+
+def conflict_observation(value, route_template, method, status):
+    """Static booleans only; never expose a URL, constraint text or exception."""
+    return {
+        "schedule_conflicts_seen": 1,
+        "schedule_known_constraints": int(value.get("constraint") in SCHEDULE_CONSTRAINTS),
+        "schedule_conflict_routes": int((method, route_template) in SCHEDULE_CONFLICT_ROUTES),
+        "schedule_http409": int(status == 409),
+    }

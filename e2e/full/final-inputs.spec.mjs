@@ -72,8 +72,8 @@ test('no customer cancellation keeps rescheduling and internally assigned staff 
   await manual.getByLabel('Service', { exact: true }).selectOption(owner.service.id);
   await manual.getByLabel('Date', { exact: true }).fill(DAY);
   await manual.getByLabel('Available time', { exact: true }).selectOption({ index: 1 });
-  await expect(manual.getByLabel('Staff', { exact: true }).getByRole('option', { name: member.name, exact: true })).toHaveCount(1);
-  await manual.getByLabel('Staff', { exact: true }).selectOption(member.id);
+  await manual.getByLabel('Staff', { exact: true }).selectOption({ label: member.name });
+  await expect(manual.getByLabel('Staff', { exact: true })).toHaveValue(member.id);
 });
 
 test('owner and private-link withdrawals are tenant-scoped idempotent and stop future customer updates', async ({ page, browser }) => {
@@ -107,7 +107,7 @@ test('owner and private-link withdrawals are tenant-scoped idempotent and stop f
   expect(finalLogs.filter(row => ['reschedule_confirmation_v1', 'booking_cancelled_v1'].includes(row.template)).length).toBe(0);
 });
 
-test('inactive schedule identity is reusable while historical bookings and future guards survive', async ({ page }) => {
+test('inactive schedule identity is reusable while historical bookings and future guards survive', async ({ page }, info) => {
   const owner = await createOwner(page.request, { mode: 'BATCH' });
   const reads = [];
   page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/available-slots')) reads.push(request); });
@@ -128,7 +128,11 @@ test('inactive schedule identity is reusable while historical bookings and futur
   const identities = await result(await owner.call('GET', `/services/${owner.service.id}/batch-schedules`));
   expect(identities.filter(row => row.is_active).map(row => row.id)).toEqual([replacement.id]);
   expect(identities.some(row => row.id === old.id && !row.is_active)).toBe(true);
-  expect((await snapshot(owner)).handled_schedule_conflicts).toBe(2);
+  const observed = await snapshot(owner);
+  for (const [name, value] of Object.entries(observed.conflict_observations)) {
+    info.annotations.push({ type: 'typein-metric', description: JSON.stringify({ name, value }) });
+  }
+  expect(observed.handled_schedule_conflicts).toBe(2);
   await result(await owner.call('PATCH', `/services/${owner.service.id}/batch-schedules/${replacement.id}`, { start_time: '11:00', end_time: '12:00' }));
   const available = await result(await page.request.get(`${API}/storefront/${owner.merchant.slug}/available-slots?service_id=${owner.service.id}&date=2030-01-14`));
   expect(available.available_slots.length).toBe(1);
