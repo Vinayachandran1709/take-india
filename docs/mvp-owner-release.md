@@ -41,82 +41,107 @@ keys or resend ambiguous stale deliveries as an automatic recovery procedure.
 Configuration/execution refusal exits 2 without credential-bearing errors.
 Sessions/engines close on success and failure.
 
-### One owner-inbox preview, after exact staging release approval
+### Native Railway operator execution proposal — no API release needed
 
-First review/publish/deploy the exact ops checkpoint to the staging backend so the
-operator module is available. Keep its existing ASGI start command, `/ready`,
-single worker/replica, CORS and schema `10ac00000006`; do not attach a cron schedule
-to the API. This source-only utility release is a separate approval from the
-already completed dashboard update. No migration is needed for the ops changes.
+Prefer a NEW staging-only ops service so the current API685 and both accepted
+frontends stay unchanged. No source is pushed or service created yet. Approve the
+exact final ops SHA and this bounded sequence before any external execution.
 
-Owner privately sets **`TRIAL_REMINDER_TEST_RECIPIENT`** to the existing Studio
-owner login inbox. **`TRIAL_REMINDER_MERCHANT_SLUG=studio-saanjh`** is public scope
-configuration. `RESEND_API_KEY` and `EMAIL_FROM` already exist by name in staging;
-do not expose/re-enter them unless the owner diagnoses a specific problem. Keep
-`TRIAL_REMINDER_DELIVERY_ENABLED=false` during preview; preview is separately
-explicit and cannot run in production. Do not run the legacy generic
-`scripts.send_test_email` as reminder-template proof.
+Target: project `take-india` / `4c4826a8-0f8d-4ca3-8414-9f0cec36fed7`, environment
+`staging` / `f995342c-d25e-4167-b926-18a59712c17e`. Proposed new service name:
+`typein-v1-reminders-staging`; its actual service ID is returned only when created.
+Use the existing `/backend` Dockerfile and pin the source to the reviewed ops SHA.
+Do not use the production or waitlist service, and never attach cron to the API.
 
-The following Windows CMD commands are for the owner, **only after** the exact
-reviewed source is deployed and target/configuration/one-email approval is in place.
-They use the deployed staging process environment; no connection string/key is
-retrieved or copied to the local machine. Existing SSH authentication must work;
-the earlier SSH diagnostic failed authentication and did not establish this path.
-Do not register keys or switch executors to bypass a refusal.
+The native MCP route avoids the previously unavailable SSH authentication path:
+
+1. `create_service` staged in the exact staging environment, then
+   `connect_service_source` staged to the returned NEW service ID with repository
+   `Vinayachandran1709/take-india`, branch `codex/ops-readiness`, exact approved
+   `commitSha`. Never live-connect a source across all environments.
+2. `update_service` on that NEW service only: root `/backend`, explicit operator
+   start command below, `restartPolicyType=NEVER`, `restartPolicyMaxRetries=0`,
+   `cronSchedule=null`, one replica, no public domain/port/HTTP health check or
+   pre-deploy migration command. Override the Dockerfile's normal uvicorn CMD;
+   this is a terminating job, not another API server.
+3. `set_variables` staged on that NEW service: `ENVIRONMENT=staging`,
+   `APP_REVISION` equal to the reviewed SHA, `TRIAL_REMINDER_MERCHANT_SLUG=studio-saanjh`,
+   `TRIAL_REMINDER_DELIVERY_ENABLED=false`, and these same-environment native refs:
+   `DATABASE_URL=${{typein-v1-api.DATABASE_URL}}`,
+   `RESEND_API_KEY=${{typein-v1-api.RESEND_API_KEY}}`,
+   `EMAIL_FROM=${{typein-v1-api.EMAIL_FROM}}`. Do not list/read/copy their values.
+   Owner privately adds the NEW job's `TRIAL_REMINDER_TEST_RECIPIENT`, matching the
+   Studio owner login inbox, and later its `SENTRY_DSN` if the probe is approved.
+   Do not copy JWT, Razorpay, WhatsApp, encryption or unrelated credentials.
+4. Inspect `get_staged_changes`: only the expected NEW staging job, source, flags
+   and names; reject unrelated/destructive/shared/managed-database edits. Commit
+   the reviewed patch via the separately approved `accept_deploy`. No automatic SQL.
+
+Start with this configuration-only command (plain Python syntax also valid in CMD):
 
 ```bat
-railway ssh --project 4c4826a8-0f8d-4ca3-8414-9f0cec36fed7 --environment f995342c-d25e-4167-b926-18a59712c17e --service 04aa0697-24aa-4a9f-a6f2-16aff7916a42 -- python -m app.jobs.trial_reminders --check-config
-railway ssh --project 4c4826a8-0f8d-4ca3-8414-9f0cec36fed7 --environment f995342c-d25e-4167-b926-18a59712c17e --service 04aa0697-24aa-4a9f-a6f2-16aff7916a42 -- python -m app.jobs.trial_reminders --dry-run --merchant-slug studio-saanjh
+python -m app.jobs.trial_reminders --check-config
 ```
 
-Review the booleans and aggregate counts first. `eligible: 0` is expected for
-Studio; a nonzero ledger warning is an investigation gate. Then, for the single
-separately approved preview only:
+Observe the actual initial deployment/run, output and termination. Do not assume a
+new service already exists or a deploy/cron automatically ran. Configuration `ready`
+is presence only; it does not validate credentials, connect to the database or send.
+If missing/invalid, fix only the scoped owner's configuration before any send.
+
+For a read-only eligibility check, stage this command with cron still **null**,
+restart **NEVER**, then apply the scoped change and observe completion:
 
 ```bat
-railway ssh --project 4c4826a8-0f8d-4ca3-8414-9f0cec36fed7 --environment f995342c-d25e-4167-b926-18a59712c17e --service 04aa0697-24aa-4a9f-a6f2-16aff7916a42 -- python -m app.jobs.trial_reminders --send-preview --merchant-slug studio-saanjh --preview-kind three_days --preview-key studio-owner-preview-20261222-a
+python -m app.jobs.trial_reminders --dry-run --merchant-slug studio-saanjh
+```
+
+`eligible: 0` is expected for authenticated/past-due Studio. Ledger failure/manual
+recovery counts must be reviewed. Do not change dates/status or send notices to
+other owners to create a success case.
+
+For the ONE separately approved owner-inbox preview only, wait for the previous
+run to terminate, then stage this exact command with cron **null** and restart
+**NEVER**; review/accept only that expected command change:
+
+```bat
+python -m app.jobs.trial_reminders --send-preview --merchant-slug studio-saanjh --preview-kind three_days --preview-key studio-owner-preview-20261222-a
 ```
 
 Expected: `mode: preview`, `accepted: true`, `due_reminder: false`,
-`ledger_changed: false`, plus safe HTTP status/reference-presence booleans.
-Acceptance is not inbox proof. Owner confirms ONE clearly marked preview in the
-controlled inbox; optionally verifies Resend status privately. A preview proves
-rendering/transport/receipt only, not actual due selection, ledger mutation or cron
-execution. The other real due staging owners must not receive a test batch.
+`ledger_changed: false`, safe HTTP status/reference-presence booleans, then exit.
+Owner confirms ONE clearly marked preview in their controlled inbox (Resend access
+is owner-confirmed available). Provider acceptance is not inbox proof. Do not rerun
+an uncertain attempt, regenerate the key or reconfigure a repeating preview job.
 
-### Separate hourly scheduler proposal — not created or enabled
+After any preview attempt terminates, reset the start command to `--dry-run` with
+cron still null before any other configuration/deployment. Any approved one-event
+Sentry probe below is another terminating one-off with cron null/restart NEVER;
+restore `--dry-run` after it too. A later configuration deploy must not accidentally
+run the old preview/probe command. Do not rely on provider idempotency after24h.
 
-Project `take-india` / `4c4826a8-0f8d-4ca3-8414-9f0cec36fed7`, staging environment
-`f995342c-d25e-4167-b926-18a59712c17e`: propose a NEW
-`typein-v1-reminders-staging` service pinned to the reviewed ops SHA, root `/backend`.
-Start initially with `python -m app.jobs.trial_reminders --dry-run`, schedule
-`0 * * * *` UTC (every hour at **:30 IST**), restart policy **NEVER**, one replica,
-no domain/port/HTTP health check. Keep the web API's configuration unchanged.
+### Hourly scheduler proposal — only after safe start-command restoration
 
-Use native Railway service-variable references from the same environment, never
-copied values: `DATABASE_URL=${{typein-v1-api.DATABASE_URL}}`,
-`RESEND_API_KEY=${{typein-v1-api.RESEND_API_KEY}}`,
-`EMAIL_FROM=${{typein-v1-api.EMAIL_FROM}}`, and, once privately configured,
-`TRIAL_REMINDER_TEST_RECIPIENT=${{typein-v1-api.TRIAL_REMINDER_TEST_RECIPIENT}}`.
-Set `ENVIRONMENT=staging`, `TRIAL_REMINDER_MERCHANT_SLUG=studio-saanjh` and
-`TRIAL_REMINDER_DELIVERY_ENABLED=false`. Do not copy JWT, Razorpay, WhatsApp,
-encryption or unrelated provider credentials into this job.
+After the final dry-run command is restored and its terminating output verified,
+review a separate `update_service` changing ONLY the NEW job's `cronSchedule` to
+`0 * * * *` UTC (every hour at **:30 IST**). Keep scoped `--dry-run`, delivery false,
+restart NEVER/max0 and no HTTP endpoints. Native `run_cron` may run this safe command
+manually after approval, but a manual run is not scheduled-run proof. Capture an
+actual scheduled invocation's source/output/exit and termination independently.
 
-Only a separate reviewed activation changes the start command to
-`python -m app.jobs.trial_reminders --deliver-due` and delivery flag to true.
-Studio remains ineligible; a scheduled zero-send run can prove scheduling/exit but
-cannot prove receipt of an actual due reminder. No replacement merchant/date edits
-or four-owner send are authorized. Capture a scheduled run's source, safe output,
-exit code and termination. Railway skips the next run while a prior run remains
-active; existing database row locks/dedupe protect concurrent merchant processing.
-Investigate a stuck job instead of launching overlapping manual runs.
+Railway skips the next run while a prior run remains active. Existing database
+row locks/dedupe protect concurrent merchant processing; investigate a stuck job
+rather than launching overlapping manual runs. No cron service/run exists yet.
 
-Production needs a separate service and explicit activation, verified production
-database mapping, source/schema and owned real-due delivery policy. Use native
-references selected from production V1 service
-`546c1a05-8d81-41ca-9ae5-c0cdea80f68a` (do not guess a service name). Default to
-dry-run/delivery false there too; the production waitlist is never a reminder target.
-No cron/successful scheduled run is currently evidenced.
+A separate activation would change the start command to `--deliver-due` and flag
+true. Studio remains ineligible; a zero-send run proves neither actual due delivery
+nor its real ledger mutation. Four other staging candidates must not receive a test
+batch. A preview proves template/transport/inbox only; a due notice and cron receipt
+need their own authorized eligible scope, without fake dates/new infrastructures.
+
+Production needs a separate explicitly reviewed job, target/schema and delivery
+policy; it is not created/enabled here. Choose native refs from verified production
+V1 service `546c1a05-8d81-41ca-9ae5-c0cdea80f68a` through the variable picker rather
+than guessing its name. Default production to dry-run/delivery false too.
 
 ### Sentry and production release gates
 
@@ -128,8 +153,13 @@ so do not claim console release filtering is proven merely because SDK initializ
 sets them. Use the intended private project, a static exception type and run time.
 No new error endpoint or application error should be triggered for the probe.
 
-Staging lacks `SENTRY_DSN` by the latest names-only read; production has the name,
-not receipt proof. After private configuration and an explicit one-event approval,
+Owner confirms a Sentry account exists but no project/integration has been completed.
+Owner creates a Python/FastAPI project `typein-api` (reuse it if already present),
+obtains its DSN privately and sets the NEW staging ops job's `SENTRY_DSN` privately.
+Do not run a wizard that replaces the existing custom privacy initialization, enable
+PII/traces or reinstall the SDK merely because account setup is pending. Production
+has a DSN variable name, not verified project setup/validity or receipt proof.
+After private configuration and an explicit one-event approval,
 this CMD command is a proposed staging-runtime synthetic probe, **not executed**:
 
 ```bat
@@ -180,6 +210,10 @@ branch or delete backups here. No seven-day backup or restore PASS is claimed.
 Prefer forward fixes. Old binaries ignore new cancellation/staff/legacy-plan
 policies; code-only rollback to an earlier binary is not safe merely because SQL
 was additive. Preserve bookings, money, links and ledger history during recovery.
+
+Owner reports required production credential rotations complete; this is a private
+owner attestation, not independent inspection of secrets. No extra rotation/key
+regeneration is requested solely to inspect them.
 
 Current launch evidence still separates preview receipt, real due email, cron
 execution, Sentry ingestion, isolated restore, GPay credit, provider Test capture
