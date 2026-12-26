@@ -103,8 +103,12 @@ def sources(settings):
         "booking_cancelled_by_business_v1",
         "owner_new_booking_v1",
         "owner_booking_changed_v1",
+        "owner_new_booking_v2",
+        "owner_booking_changed_v2",
+        "owner_payment_check_v1",
+        "owner_payment_reminder_v1",
     }
-    check(actual == approved, "six approved template defaults")
+    check(actual == approved, "ten approved template defaults")
     check(
         "DEFAULT_BILLING_TRIAL_DAYS = 14" in config
         and "billing_plan_amount_paise: int = Field(default=199900," in config

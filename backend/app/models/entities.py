@@ -68,6 +68,12 @@ class Merchant(TimestampMixin, Base):
             "subscription_status IN ('trialing', 'active', 'past_due', 'expired', 'cancelled')",
             name="merchant_subscription_status",
         ),
+        CheckConstraint("advance_rule IN ('REFUND_UNTIL','KEEP')", name="advance_rule"),
+        CheckConstraint("advance_refund_hours BETWEEN 0 AND 720", name="advance_refund_hours"),
+        CheckConstraint("slot_interval_minutes IN (15,30,60)", name="slot_interval_minutes"),
+        CheckConstraint("min_notice_minutes BETWEEN 0 AND 10080", name="min_notice_minutes"),
+        CheckConstraint("buffer_minutes BETWEEN 0 AND 120", name="buffer_minutes"),
+        CheckConstraint("booking_window_days BETWEEN 1 AND 365", name="booking_window_days"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -106,6 +112,16 @@ class Merchant(TimestampMixin, Base):
     )
     upi_id: Mapped[str | None] = mapped_column(String(255))
     upi_payee_name: Mapped[str | None] = mapped_column(String(120))
+
+    upi_button_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    advance_rule: Mapped[str | None] = mapped_column(String(16))
+    advance_refund_hours: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    slot_interval_minutes: Mapped[int] = mapped_column(Integer, server_default=text("30"))
+    min_notice_minutes: Mapped[int] = mapped_column(Integer, server_default=text("60"))
+    buffer_minutes: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    booking_window_days: Mapped[int] = mapped_column(Integer, server_default=text("90"))
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    alert_phone_verified: Mapped[str | None] = mapped_column(String(24))
 
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -167,6 +183,7 @@ class Service(TimestampMixin, Base):
         UniqueConstraint("id", "merchant_id", name="uq_services_id_merchant"),
         CheckConstraint("price >= 0", name="price_nonnegative"),
         CheckConstraint("advance_token_amount >= 0", name="advance_nonnegative"),
+        CheckConstraint("payment_mode IN ('NONE','ADVANCE','FULL')", name="payment_mode"),
         CheckConstraint("advance_token_amount <= price", name="advance_not_above_price"),
         CheckConstraint(
             "NOT is_free_demo OR (price = 0 AND advance_token_amount = 0)", name="service_demo_free"
@@ -211,6 +228,7 @@ class Service(TimestampMixin, Base):
         Numeric(12, 2), nullable=False, default=Decimal("0.00")
     )
     duration_minutes: Mapped[int | None] = mapped_column(Integer)
+    payment_mode: Mapped[str | None] = mapped_column(String(8))
     appointment_options: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     demo_seats_per_session: Mapped[int | None] = mapped_column(Integer)
     max_capacity: Mapped[int | None] = mapped_column(Integer)
@@ -341,6 +359,7 @@ class BatchSchedule(Base):
         ),
         CheckConstraint("day_of_week BETWEEN 0 AND 6", name="valid_weekday"),
         CheckConstraint("start_time < end_time", name="valid_interval"),
+        CheckConstraint("buffer_minutes BETWEEN 0 AND 120", name="buffer_minutes"),
         CheckConstraint("max_capacity > 0", name="positive_capacity"),
         Index("ix_batch_schedules_service_weekday", "service_id", "day_of_week"),
     )
@@ -375,6 +394,9 @@ class Customer(TimestampMixin, Base):
     phone_number: Mapped[str] = mapped_column(String(20), nullable=False)
     total_bookings_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_visit_date: Mapped[date | None] = mapped_column(Date)
+    offers_opt_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    offers_opt_in_version: Mapped[str | None] = mapped_column(String(16))
+    offers_opt_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Booking(TimestampMixin, Base):
@@ -466,6 +488,11 @@ class Booking(TimestampMixin, Base):
     retention_disclosed: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    buffer_minutes: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    advance_rule: Mapped[str | None] = mapped_column(String(16))
+    advance_refund_hours: Mapped[int | None] = mapped_column(Integer)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    consent_text_version: Mapped[str | None] = mapped_column(String(16))
     refund_note: Mapped[str | None] = mapped_column(String(300))
     balance_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     custom_field_responses: Mapped[dict[str, Any]] = mapped_column(

@@ -21,6 +21,13 @@ from app.models.payments import (
     PaymentWebhookEvent,
 )
 from app.models.scheduling import ScheduleException
+from app.models.stage_1 import (
+    ContactCheck,
+    CustomerMessageTask,
+    MediaAsset,
+    MerchantFaq,
+    MerchantSlugAlias,
+)
 from app.models.waitlist import WaitlistEntry
 
 __all__ = [
@@ -47,5 +54,10 @@ __all__ = [
     "ServiceCustomField",
     "ServiceStaff",
     "StaffMember",
+    "ContactCheck",
+    "CustomerMessageTask",
+    "MediaAsset",
+    "MerchantFaq",
+    "MerchantSlugAlias",
     "WaitlistEntry",
 ]

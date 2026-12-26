@@ -17,3 +17,24 @@ test('storefront needs its public challenge key and forbids backend secrets', ()
   assert.deepEqual(storefront.problems('storefront', { ...env, NEXT_PUBLIC_TURNSTILE_SITE_KEY: '' }), ['NEXT_PUBLIC_TURNSTILE_SITE_KEY']);
   assert.deepEqual(storefront.problems('storefront', { ...env, NEXT_PUBLIC_RAZORPAY_KEY_SECRET: 'must-not-print' }), ['NEXT_PUBLIC_RAZORPAY_KEY_SECRET']);
 });
+
+test('dashboard forbids both private media storage settings during builds', () => {
+  for (const name of ['MEDIA_S3_ACCESS_KEY_ID', 'MEDIA_S3_SECRET_ACCESS_KEY']) {
+    for (const key of [name, 'VITE_' + name]) {
+      assert.deepEqual(problems('dashboard', {
+        VITE_API_URL: 'https://api.typein.co/api/v1', [key]: 'synthetic',
+      }), [key]);
+    }
+  }
+});
+test('storefront forbids both private media storage settings during builds', () => {
+  for (const name of ['MEDIA_S3_ACCESS_KEY_ID', 'MEDIA_S3_SECRET_ACCESS_KEY']) {
+    for (const key of [name, 'NEXT_PUBLIC_' + name]) {
+      assert.deepEqual(storefront.problems('storefront', {
+        NEXT_PUBLIC_API_URL: 'https://api.typein.co/api/v1',
+        NEXT_PUBLIC_WAITLIST_API_URL: 'https://waitlist.example/api/v1',
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'public-synthetic-site-key', [key]: 'synthetic',
+      }), [key]);
+    }
+  }
+});
