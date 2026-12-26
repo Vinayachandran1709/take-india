@@ -89,12 +89,14 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
         id: data.owner_booking_id, name: String(values.get('name')),
         kind: data.booking_status === 'CONFIRMED' ? 'CONFIRMED' : 'PAYMENT_LINK',
       } : undefined)
-      setMessage(`${data.booking_reference}: ${data.booking_status === 'CONFIRMED' ? 'confirmed' : 'Pending payment (30 minutes) — mark received only after checking the actual payment'}.`)
+      setMessage(data.booking_reference + (data.booking_status === 'CONFIRMED'
+        ? ': confirmed.'
+        : ': time held for 30 minutes. Send the payment link, then check your bank before you accept the payment.'))
       selectService(''); setDate(''); form.reset(); onDone()
     } catch (error) { setError(errorMessage(error)) }
     finally { setBusy(false) }
   }
-  return <section className="panel mt-6"><h2>Add a booking</h2><p className="mt-2 text-sm">Availability and demo rules still apply. Owners may override the public three-booking limit; direct advances require payment review.</p>
+  return <section className="panel mt-6"><h2>Add a booking</h2><p className="mt-2 text-sm">Choose a free time. If payment is needed now, the time is held for 30 minutes.</p>
     <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-2">
       <label>Service<select aria-label="Service" required value={serviceId} onChange={(event) => selectService(event.target.value)}><option value="">Choose a service</option>{options?.services.map((item) => <option value={item.id} key={item.id}>{item.title}{item.is_free_demo ? ' · Free demo' : ''}</option>)}</select></label>
       <label>Date<input required type="date" value={date} onChange={(event) => { setDate(event.target.value); setSelected(''); setError('') }} /></label>

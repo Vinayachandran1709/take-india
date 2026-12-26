@@ -33,7 +33,7 @@ export function ChangePolicySettings() {
     finally { setBusy(false) }
   }
 
-  return <section className="panel mt-7"><h2>Customer change policy</h2>
+  return <section className="panel mt-7"><h2>When customers can change a booking</h2>
     <p className="mt-2 text-sm">One cutoff applies to cancellation and rescheduling for every service. Customers can make changes only when strictly more time remains. At the cutoff or later, they contact you.</p>
     {policy?.requires_owner_choice && <div className="mt-4 rounded-xl bg-[#fff8e9] p-4">
       <p className="font-semibold">Choose your unified policy</p><p className="mt-1 text-sm">Existing policies need an explicit choice. Current customer links keep their original change behavior until you save.</p>

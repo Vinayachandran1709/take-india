@@ -9,7 +9,7 @@ import { ServicePhotos } from "@/components/service-photos";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { getStorefront, servicePrice } from "@/lib/api";
 import { BusinessActions } from "@/components/business-details";
-import { currentStoreAddress, merchantMetadata, merchantToday } from "@/lib/merchant-page";
+import { currentStoreAddress, merchantMetadata, merchantToday, serviceTypeLabels } from "@/lib/merchant-page";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +41,7 @@ export default async function ServicePage({
         <Link href={`/${slug}`} className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--brand)]"><ArrowLeft size={16} /> All services</Link>
         <div className="mt-6 grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-start">
           <section className="lg:sticky lg:top-8">
-            <span className="rounded-full bg-[#fff1d7] px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[#80570f]">{service.booking_mode.replace("_", " ")}</span>
+            <span className="rounded-full bg-[#fff1d7] px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[#80570f]">{serviceTypeLabels[service.booking_mode]}</span>
             <ServicePhotos title={service.title} photos={service.photos ?? []} />
             <h1 className="mt-5 text-4xl font-bold tracking-[-0.04em]">{service.title}</h1>
             {service.is_free_demo && <p className="mt-3 font-bold text-[var(--brand)]">Free demo class · one per phone number at this business</p>}

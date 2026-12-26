@@ -10,7 +10,7 @@ export function useBookingCardActions(reload: () => void) {
   const [busy, setBusy] = useState('')
 
   async function stopUpdates(booking: OwnerBooking) {
-    if (!window.confirm('Stop customer WhatsApp updates for this booking? Messages already sent cannot be recalled.')) return
+    if (!window.confirm('Stop preparing WhatsApp messages for this booking?')) return
     setBusy(booking.id); setError('')
     try { await api.post(`/merchant/bookings/${booking.id}/whatsapp/stop`); reload() }
     catch (error) { setError(errorMessage(error)) }
@@ -40,7 +40,14 @@ export function useBookingCardActions(reload: () => void) {
   }
 
   async function paymentAction(booking: OwnerBooking, action: 'received' | 'not-received' | 'refunded' | 'not_received' | 'retained' | 'balance') {
-    const messages = { balance:'I received the remaining balance offline.', retained:'Retain the advance under the policy this customer accepted?', received: 'I verified that this advance was received.', 'not-received': 'I did not receive this money. Cancel the booking without a refund obligation.', refunded: 'I have completed the refund directly with the customer, offline.', not_received: 'I checked this claim and did not receive the money. Clear the refund review.' }
+    const messages = {
+      balance: 'I received the remaining amount.',
+      retained: 'Keep the money under the rule the customer accepted?',
+      received: 'I checked my bank or UPI app. The payment was received.',
+      'not-received': 'Payment not received. Cancel this booking?',
+      refunded: 'I returned the money to the customer.',
+      not_received: 'The payment never arrived. Close this?',
+    }
     if (!window.confirm(`${booking.booking_reference}: ${messages[action]}`)) return
     setBusy(booking.id); setError('')
     try {

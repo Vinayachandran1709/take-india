@@ -3,10 +3,11 @@ import { useState, type FormEvent } from 'react'
 import { BookingCard } from '../components/BookingCard'
 import { useBookingCardActions } from '../lib/useBookingCardActions'
 import { ManualBooking } from '../components/ManualBooking'
+import { bookingStatusLabels } from '../lib/booking-labels'
 import type { OwnerBookingPage } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
-const statuses = ['CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED', 'PENDING_PAYMENT', 'PAYMENT_UNDER_REVIEW', 'EXPIRED']
+const statuses = Object.keys(bookingStatusLabels)
 
 export function BookingsPage() {
   const review = new URLSearchParams(window.location.search).has('review')
@@ -39,7 +40,7 @@ export function BookingsPage() {
         <option value="past">Past</option><option value="all">All dates</option>
       </select></label>
       <label>Status<select value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0) }}>
-        <option value="">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{value.replaceAll('_', ' ').toLowerCase()}</option>)}
+        <option value="">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{bookingStatusLabels[value]}</option>)}
       </select></label>
       <label>Customer, phone, service or reference<input value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} /></label>
       <button type="submit" className="primary">Search bookings</button>

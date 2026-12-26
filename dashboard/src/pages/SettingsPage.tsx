@@ -62,7 +62,7 @@ export function SettingsPage() {
     catch (error) { setMessage(errorMessage(error)) }
     finally { setBusy(false) }
   }
-  return <div className="mx-auto max-w-5xl"><h1 className="text-3xl font-bold tracking-tight">Business settings</h1><p className="mt-2 text-[#68756e]">Merchant-local times use {merchant.timezone}.</p>
+  return <div className="mx-auto max-w-5xl"><h1 className="text-3xl font-bold tracking-tight">Business settings</h1><p className="mt-2 text-[#68756e]">Times are shown in {merchant.timezone}.</p>
     <ContactChecks merchant={merchant} onChecked={() => { setMerchant(null); profile.reload(); void session.reload() }} />
     <ChangePolicySettings /><BookingRules merchant={merchant} onSaved={setMerchant} /><UpiSettings merchant={merchant} onSaved={setMerchant} /><SharePage key={merchant.slug} /><ProfilePhotos merchant={merchant} onSaved={setMerchant} />
     <div className="mt-8 grid gap-7 xl:grid-cols-2"><section className="panel"><h2>Profile</h2>

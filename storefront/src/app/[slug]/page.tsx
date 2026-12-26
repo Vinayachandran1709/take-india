@@ -9,7 +9,7 @@ import { StorefrontHeader } from "@/components/storefront-header";
 import { getStorefront, servicePrice } from "@/lib/api";
 import { BusinessActions, BusinessDetails } from "@/components/business-details";
 import { ClassTimetable } from "@/components/class-timetable";
-import { businessJson, currentStoreAddress, merchantMetadata, merchantToday, publicImage } from "@/lib/merchant-page";
+import { businessJson, currentStoreAddress, merchantMetadata, merchantToday, publicImage, serviceTypeLabels } from "@/lib/merchant-page";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +47,7 @@ export default async function MerchantStorefront({ params, searchParams }: PageP
                     const source = publicImage(service.photos?.[0]?.thumb_url ?? null);
                     return (
                     <Link key={service.id} href={`/${slug}/services/${service.id}`} className="group rounded-3xl border border-[var(--border)] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[var(--brand)] sm:p-6">
-                      <div className="flex items-start justify-between gap-4"><span className="rounded-full bg-[#eef7f1] px-3 py-1 text-xs font-semibold text-[var(--brand)]">{service.booking_mode.replace("_", " ")}</span><ArrowRight className="text-[var(--brand)] transition group-hover:translate-x-1" size={19} /></div>
+                      <div className="flex items-start justify-between gap-4"><span className="rounded-full bg-[#eef7f1] px-3 py-1 text-xs font-semibold text-[var(--brand)]">{serviceTypeLabels[service.booking_mode]}</span><ArrowRight className="text-[var(--brand)] transition group-hover:translate-x-1" size={19} /></div>
                       {source && <Image src={source} alt={service.title + ", photo 1"} width={480} height={360}
                         unoptimized loading="lazy" className="mt-4 aspect-[4/3] w-full rounded-2xl object-cover" />}
                       <h3 className="mt-6 text-xl font-bold tracking-tight">{service.title}</h3>

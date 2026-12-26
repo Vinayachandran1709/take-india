@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { MessagesToSend } from '../components/MessagesToSend'
 import { displayTime, whenText } from '../lib/time'
 import { rupees } from '../lib/money'
+import { bookingStatusLabels } from '../lib/booking-labels'
 import { CalendarDays, RefreshCw } from 'lucide-react'
 import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
@@ -34,7 +35,7 @@ export function AgendaPage() {
           {reviews.items.map(booking => <li key={booking.id}>
             <Link className="block min-h-11 py-3" to={"/dashboard/bookings/" + booking.id}>
               <p className="font-semibold underline">{booking.customer_name} · {rupees(booking.amount_to_pay)}</p>
-              <p className="mt-1 text-sm">{booking.service_title} · {whenText(booking.booking_date, booking.start_time)} · {claimAge(booking.payment_claimed_at)}</p>
+              <p className="mt-1 text-sm">{booking.service_title} · {whenText(booking.booking_date, booking.start_time)} · {bookingStatusLabels[booking.booking_status]} · {claimAge(booking.payment_claimed_at)}</p>
             </Link>
           </li>)}
         </ol>

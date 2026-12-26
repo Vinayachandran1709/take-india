@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { SITE_CONFIG } from "./site-config";
 import type { Storefront } from "./types";
 
+export const serviceTypeLabels = { APPOINTMENT: "Appointment", BATCH: "Class", CUSTOM_ORDER: "Request" };
+
 export const verticalNames: Record<string, string> = { SALON: "Salon", BRIDAL_STUDIO: "Bridal studio",
   NAIL_STUDIO: "Nail studio", YOGA_DANCE: "Yoga or dance studio", BEAUTY_CLINIC: "Beauty clinic",
   HEALTH_WELLNESS: "Health and wellness clinic" };

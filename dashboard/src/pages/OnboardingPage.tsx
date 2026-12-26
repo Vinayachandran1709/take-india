@@ -70,7 +70,7 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
   return <form onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2"><fieldset disabled={busy} className="contents">
     <label>First service name<input required name="title" minLength={2} maxLength={160} placeholder={mode === 'BATCH' ? 'Morning yoga' : 'Haircut'} /></label>
     <label>Do you personally provide services?<select name="owner_service" required defaultValue=""><option disabled value="">Choose yes or no</option><option value="yes">Yes, add me to staff</option><option value="no">No</option></select></label>
-    <label>Booking mode<select aria-label="Booking mode" value={mode} onChange={event => { setMode(event.target.value); setDemo(false) }}><option value="APPOINTMENT">Appointment</option><option value="BATCH">Class</option></select></label>
+    <label>Type<select aria-label="Type" value={mode} onChange={event => { setMode(event.target.value); setDemo(false) }}><option value="APPOINTMENT">Appointment</option><option value="BATCH">Class</option></select></label>
     <label>Price (₹)<input required name="price" type="text" inputMode="numeric" pattern="[0-9]+" disabled={demo} /></label>
     <ServicePaymentFields mode={paymentMode} onChange={setPaymentMode} disabled={demo} />
     {mode === 'APPOINTMENT' ? <label>Duration (minutes)<input required name="duration" type="number" min="1" defaultValue="30" /></label> : <>

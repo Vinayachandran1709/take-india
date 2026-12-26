@@ -170,18 +170,21 @@ def checked_public_key(merchant_id, file_name):
 
 def delete_objects(keys, storage=None):
     if not keys:
-        return
+        return 0
     if storage is None:
         try:
             storage = get_storage()
         except AppError:
             logger.warning("Photo cleanup storage unavailable")
-            return
+            return len(keys)
+    failed = 0
     for key in keys:
         try:
             storage.delete(key)
         except Exception:
+            failed += 1
             logger.warning("Photo cleanup failed")
+    return failed
 
 
 def asset_keys(assets):

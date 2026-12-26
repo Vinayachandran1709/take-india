@@ -23,6 +23,12 @@ function requestError(error: unknown): string {
   return "We could not update this booking. Please try again.";
 }
 
+const bookingStatusLabels = {
+  CONFIRMED: "Confirmed", COMPLETED: "Attended", NO_SHOW: "No-show", CANCELLED: "Cancelled",
+  PENDING_PAYMENT: "Waiting for payment", PAYMENT_UNDER_REVIEW: "Payment being checked",
+  EXPIRED: "Expired",
+};
+
 export function ManageClient({ token, initialBooking }: { token: string; initialBooking: ManagedBooking }) {
   const [booking, setBooking] = useState(initialBooking);
   const [bookingDate, setBookingDate] = useState(initialBooking.booking_date);
@@ -130,7 +136,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
         </ul>}
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
           <div className="col-span-2"><dt className="text-[var(--muted)]">When</dt><dd className="font-semibold">{whenText(booking.booking_date, booking.start_time)} to {displayTime(booking.end_time)}</dd></div>
-          <div><dt className="text-[var(--muted)]">Status</dt><dd className="font-semibold">{booking.booking_status.replaceAll("_", " ").toLowerCase()}</dd></div>
+          <div><dt className="text-[var(--muted)]">Status</dt><dd className="font-semibold">{bookingStatusLabels[booking.booking_status]}</dd></div>
           <div><dt className="text-[var(--muted)]">Reference</dt><dd className="font-semibold">{booking.booking_reference}</dd></div>
         </dl>
         <p className="mt-4 text-xs text-[var(--muted)]">Times shown in {booking.timezone}.</p>

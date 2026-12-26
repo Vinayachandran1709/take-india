@@ -24,7 +24,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     expect(await form.locator(':invalid').count()).toBeGreaterThan(0);
     await form.getByLabel('Title', { exact: true }).fill('Synthetic browser service');
     await form.getByLabel('Category', { exact: true }).fill(mode === 'BATCH' ? 'Classes' : 'Services');
-    await form.getByRole('combobox', { name: 'Booking mode', exact: true }).selectOption(mode);
+    await form.getByRole('combobox', { name: 'Type', exact: true }).selectOption(mode);
     await form.getByLabel('Price', { exact: true }).fill('150');
     await form.getByRole('combobox', { name: 'How do customers pay?', exact: true }).selectOption('NONE');
     if (mode === 'APPOINTMENT') {
@@ -108,8 +108,8 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     const row = page.getByRole('listitem').filter({ has: page.getByText(customerBooking.booking_reference, { exact: false }) });
     if (mode === 'BATCH') {
       page.once('dialog', dialog => dialog.accept());
-      await row.getByRole('button', { name: 'Mark ₹25 received offline', exact: true }).click();
-      await expect(row.getByText('Advance: received · Requested ₹25', { exact: true })).toBeVisible();
+      await row.getByRole('button', { name: 'Payment received (₹25)', exact: true }).click();
+      await expect(row.getByText('₹25 received', { exact: true })).toBeVisible();
     }
     await row.getByRole('button', { name: 'Reschedule', exact: true }).click();
     const change = page.getByRole('form', { name: 'Reschedule booking', exact: true });

@@ -4,9 +4,9 @@ import { resolve } from 'node:path';
 import { API, STORE, verifySeparateWaitlist } from '../full/helpers.mjs';
 
 const bookingFilterCases = [
-  ['CONFIRMED', 'confirmed'], ['COMPLETED', 'completed'], ['NO_SHOW', 'no show'],
-  ['CANCELLED', 'cancelled'], ['PENDING_PAYMENT', 'pending payment'],
-  ['PAYMENT_UNDER_REVIEW', 'payment under review'], ['EXPIRED', 'expired'],
+  ['CONFIRMED', 'Confirmed'], ['COMPLETED', 'Attended'], ['NO_SHOW', 'No-show'],
+  ['CANCELLED', 'Cancelled'], ['PENDING_PAYMENT', 'Waiting for payment'],
+  ['PAYMENT_UNDER_REVIEW', 'Payment to check'], ['EXPIRED', 'Expired'],
 ];
 
 async function openBookingFilters(page) {
@@ -198,7 +198,7 @@ test('owner manually adds with consent attestation and verifies claimed receipt'
   await expect(consent).not.toBeChecked();
   await consent.check();
   await page.getByRole('button', { name: 'Add booking', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'TI-SYNTHETIC-MANUAL' })).toContainText('Pending payment');
+  await expect(page.getByRole('status').filter({ hasText: 'TI-SYNTHETIC-MANUAL' })).toContainText('time held for 30 minutes');
   await expect(page.getByRole('button', { name: 'Send payment link', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Share on WhatsApp', exact: true })).toHaveCount(0);
   if (page.viewportSize().width < 500) {
@@ -208,8 +208,8 @@ test('owner manually adds with consent attestation and verifies claimed receipt'
     await page.screenshot({ path: resolve(dir, 'manual-booking.png'), fullPage: true, scale: 'css' });
   }
   page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', { name: 'Mark ₹25 received offline', exact: true }).click();
-  await expect(page.getByText('Advance: received · Requested ₹25')).toBeVisible();
+  await page.getByRole('button', { name: 'Payment received (₹25)', exact: true }).click();
+  await expect(page.getByText('₹25 received')).toBeVisible();
 });
 
 test('exception changes require visible preview and explicit cancellation review', async ({ page, request }) => {
