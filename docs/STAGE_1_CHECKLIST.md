@@ -250,8 +250,8 @@ A timely payment claim can still be subject to the cancellation rule the custome
 | D-23 Customer data deletion → the same phone books again. | e2e/full/stage-1-journeys.spec.mjs | full journey 13, desktop and mobile | DONE |
 | E-01 backend:    python -m ruff check app unit_tests alembic | backend app, unit_tests and alembic | python -m ruff check app unit_tests alembic | DONE |
 | E-02 python -m pytest unit_tests/test_waitlist.py | backend/unit_tests/test_waitlist.py | 42 isolated in-memory cases | DONE |
-| E-03 python -m pytest unit_tests --ignore=unit_tests/test_waitlist.py -p unit_tests.no_io_guard | backend/unit_tests/no_io_guard.py | direct pytest with no-I/O plugin, 465 cases | DONE |
-| E-04 python -m scripts.check_database_free | backend/scripts/check_database_free.py | guarded wrapper, 465 cases | DONE |
+| E-03 python -m pytest unit_tests --ignore=unit_tests/test_waitlist.py -p unit_tests.no_io_guard | backend/unit_tests/no_io_guard.py | direct pytest with no-I/O plugin; count in final evidence | DONE |
+| E-04 python -m scripts.check_database_free | backend/scripts/check_database_free.py | guarded wrapper; count in final evidence | DONE |
 | E-05 storefront: npx next typegen, npx tsc --noEmit, npm run lint, production build | storefront | Next type generation, TypeScript, ESLint and local production build | DONE |
 | E-06 dashboard:  npx tsc -b, npm run lint, production build | dashboard | TypeScript build check, Oxlint and local production build | DONE |
 | E-07 root:       node e2e/prepare.cjs | e2e/prepare.cjs | credential-free checks for both frontends | DONE |
@@ -261,7 +261,7 @@ A timely payment claim can still be subject to the cancellation rule the custome
 | E-11 node e2e/verified-local.cjs acceptance | e2e/acceptance | separate guarded acceptance suite | DONE |
 | E-12 node e2e/stage-1-schema-rehearsal.cjs (as set up in Package 1) | e2e/stage-1-schema-rehearsal.cjs | fresh local schema rehearsal | DONE |
 | E-13 node --test e2e/*.test.cjs scripts/*.test.cjs e2e/*.test.mjs landing/scripts/*.test.mjs | e2e, scripts, landing/scripts | Node runner: 51 checks | DONE |
-| E-14 python scripts/verify_release_gates.py | scripts/verify_release_gates.py | 114 offline checks, no provider credentials | DONE |
+| E-14 python scripts/verify_release_gates.py | scripts/verify_release_gates.py | offline release checks; count in final evidence | DONE |
 | E-15 No text such as BATCH, PAYMENT_UNDER_REVIEW, "receipt unverified" or "offline refund review" is visible to owners or customers. | dashboard/src/lib/booking-labels.ts and storefront/src/lib/merchant-page.ts | UI source search and mocked rendered labels | DONE |
 | E-16 No route or job can send a WhatsApp message to a customer, except a reply to someone who messaged the typein number. | backend/app/services/whatsapp_service.py, owner_alerts.py and redirect_reply.py | AST transport allowlist, verified owner recipient and signed inbound tests | DONE |
 | E-17 No leftover use of dispatch_booking_message, notify_owner_action, the old retain checkbox, or a hardcoded https://app.typein.co/ alert link. | backend/app, dashboard/src and storefront/src | source search and browser test for configured owner-alert URL | DONE |

@@ -55,11 +55,13 @@ def can_retain(booking, timezone, *, include_pending_claim=False):
     ):
         return False
     received = getattr(booking, "payment_received_at", None)
-    # A transfer recorded after an unclaimed hold closed must be returned.
-    # Previously resolved missing payments also cannot be retained on late receipt.
+    closed_hold = getattr(booking, "hold_expires_at", None) is not None
+    # A timely recorded receipt clears the hold. Its timestamp can tie with cancellation.
+    # An unpaid hold that closes retains its expiry, so a late receipt can be distinguished.
     if getattr(booking, "refund_resolution", None) == "not_received" or (
-        cancelled is not None and received is not None and received >= cancelled
-        and (getattr(booking, "hold_expires_at", None) or claimed is None or claimed > cancelled)
+        cancelled is not None and received is not None
+        and (received > cancelled or (received == cancelled and closed_hold))
+        and (closed_hold or claimed is None or claimed > cancelled)
     ):
         return False
     rule = getattr(booking, "advance_rule", None)

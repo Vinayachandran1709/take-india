@@ -123,3 +123,17 @@ def test_money_matrix(mode, actor, hours_before):
             "As per the rule you accepted, the payment is not returned."
             if retained else f"We will return your ₹{amount}."
         )
+
+@pytest.mark.parametrize(("offset", "closed_hold", "retained"), [
+    (-1, False, True), (0, False, True), (0, True, False), (1, True, False), (1, False, False),
+])
+def test_customer_cancel_with_tied_payment_timestamp_uses_the_hold(offset, closed_hold, retained):
+    instant = datetime(2030, 1, 7, 4, tzinfo=UTC)
+    booking = SimpleNamespace(
+        booking_status=BookingStatus.CANCELLED, cancelled_at=instant, cancelled_by_customer=True,
+        retention_disclosed=True, refund_due=True, advance_status="RECEIVED", advance_rule="KEEP",
+        amount_paid=25, amount_to_pay=25, payment_claimed_at=None,
+        payment_received_at=instant + timedelta(seconds=offset),
+        hold_expires_at=instant + timedelta(minutes=15) if closed_hold else None,
+    )
+    assert can_retain(booking, "Asia/Kolkata") is retained
