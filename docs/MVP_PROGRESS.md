@@ -82,3 +82,6 @@ Verified means local code review and applicable automated tests only. See [test 
 ## 27 December 2026, Asia/Calcutta — Stage 1 final run
 
 - Saved the final prompt and initial checklist at 25f5a3e. Correction implementation at 7210031 passed 409 database-free tests and all 53 integration tests on guarded target 86656a728b17bba59562e9ca997e5ad6. The schema comparison passed at the existing Alembic head. Detailed browser verification is part of the final review.
+
+- Package 6 at 22535c4796ef775083211f86886321c9bbee707c passed 411 guarded database-free tests, 55 PostgreSQL tests on fresh disposable target 71c0636b5bff571c8d0a072d43e57c11, and the dashboard and storefront build checks. The PostgreSQL suite verified the UPI toggle and tenant-only duplicate-reference flag.
+- The first mocked run passed 50 of 52. The QR test supplied the price in a Chromium route handler, but the manage page loads the price on the Next.js server. It therefore kept reading the default price. The fixture now changes the price in the local fake API and asserts both the returned amount and QR action. All 52 mocked tests then passed. The 390 px capture is work/stage-1-screens/manage-payment.png. Package 7 is next.

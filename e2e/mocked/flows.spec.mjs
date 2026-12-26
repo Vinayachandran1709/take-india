@@ -129,16 +129,11 @@ test('advance claim shows unverified receipt and copy fallback remains available
 
 for (const [amount, allowed] of [['2000.00', true], ['2000.01', false]]) {
   test('Save QR follows the payment limit for ' + amount, async ({ page }, testInfo) => {
+    expect((await page.request.post('http://127.0.0.1:3999/__payment-amount', { data: { amount } })).ok()).toBe(true);
     const response = await page.request.post(API + '/bookings/initiate', { data: {} });
     const { management_token: token } = await response.json();
-    await page.route('**/api/v1/manage/' + token, async route => {
-      const actual = await route.fetch();
-      const booking = await actual.json();
-      booking.amount_to_pay = amount;
-      booking.payment.amount = amount;
-      await route.fulfill({ response: actual, json: booking });
-    });
     await page.goto('/manage/' + token);
+    await expect(page.getByLabel('Amount', { exact: true })).toHaveValue(allowed ? '2000' : '2000.01');
     await page.getByText('Paying from another phone? Scan the QR', { exact: true }).click();
     await expect(page.getByRole('link', { name: 'Save QR', exact: true })).toHaveCount(allowed ? 1 : 0);
     if (allowed && testInfo.project.name === 'mobile-chrome') {

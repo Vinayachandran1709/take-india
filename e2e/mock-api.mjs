@@ -27,12 +27,12 @@ const hours = [{ day_of_week: 1, is_closed: false, open_time: '10:00:00', close_
 const verticals = ['SALON', 'BRIDAL_STUDIO', 'NAIL_STUDIO', 'YOGA_DANCE', 'BEAUTY_CLINIC', 'HEALTH_WELLNESS'];
 const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG3sAAAAASUVORK5CYII=';
 const taskId = '00000000-0000-4000-8000-000000000005';
-let token, status, ownerBooking, exceptions, confirmations, session, csrf, task;
+let token, status, ownerBooking, exceptions, confirmations, session, csrf, task, paymentAmount;
 function reset() {
   Object.assign(merchant, baselineMerchant);
   merchant.onboarding_status = 'complete'; merchant.slug = 'synthetic-studio';
   session = null; csrf = randomBytes(32).toString('hex');
-  token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT';
+  token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT'; paymentAmount = '25.00';
   exceptions = []; confirmations = 0; task = null;
   ownerBooking = { id: bookingId, service_id: serviceId, service_title: services[0].title,
     booking_reference: 'TI-SYNTHETIC-1', customer_name: 'Synthetic Customer', customer_phone: '+919000000002',
@@ -51,10 +51,10 @@ function booking() {
     business_vertical: merchant.business_vertical, customer_name: ownerBooking.customer_name,
     timezone: merchant.timezone, change_cutoff_hours: 24,
     can_cancel: status === 'CONFIRMED', can_reschedule: status === 'CONFIRMED',
-    amount_to_pay: '25.00', amount_paid: '0.00', server_now: new Date().toISOString(),
+    amount_to_pay: paymentAmount, amount_paid: '0.00', server_now: new Date().toISOString(),
     hold_expires_at: status === 'PENDING_PAYMENT' ? new Date(Date.now() + 15 * 60000).toISOString() : null,
     payment: status === 'PENDING_PAYMENT' ? { upi_id: merchant.upi_id, payee_name: merchant.upi_payee_name,
-      amount: '25.00', reference: 'TI-SYNTHETIC-1',
+      amount: paymentAmount, reference: 'TI-SYNTHETIC-1',
       upi_uri: merchant.upi_button_enabled ? 'upi://pay?pa=synthetic%40upi&am=25.00&cu=INR&tr=TISYNTHETIC1' : null,
       qr_image: tinyPng } : null };
 }
@@ -74,6 +74,11 @@ http.createServer(async (request, response) => {
   const reply = (data, status = 200) => { response.writeHead(status).end(JSON.stringify(data)); };
   if (path === '/health') return reply({ mode: 'mocked-browser-no-db' });
   if (path === '/__reset') { reset(); return reply({ reset: true }); }
+  if (path === '/__payment-amount' && request.method === 'POST') {
+    if (!['2000.00', '2000.01'].includes(input.amount)) return reply({}, 400);
+    paymentAmount = input.amount;
+    return reply({ updated: true });
+  }
   if (path === '/__verify' && request.method==='POST' && status==='PAYMENT_UNDER_REVIEW') { status='CONFIRMED'; return reply({ok:true}); }
   if (path === '/__counts') return reply({ confirmations, booking_status: ownerBooking.booking_status });
   const signedIn = session && request.headers.cookie?.includes(`mock_session=${session}`);
