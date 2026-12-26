@@ -133,8 +133,10 @@ async def upload_photo(
         db.add(asset)
         await db.commit()
     except Exception:
-        await db.rollback()
-        await run_in_threadpool(media.delete_objects, [large, small], storage)
+        try:
+            await db.rollback()
+        finally:
+            await run_in_threadpool(media.delete_objects, [large, small], storage)
         raise
     await run_in_threadpool(media.delete_objects, replaced_keys, storage)
     return MediaOut.model_validate(asset)

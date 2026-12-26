@@ -6,8 +6,8 @@ from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_current_merchant
-from app.models import MediaAsset
+from app.api.dependencies import DatabaseSession, get_current_merchant
+from app.models import MediaAsset, Merchant
 from app.services import media
 from app.v1_main import app
 from tests.helpers import merchant, service
@@ -39,7 +39,12 @@ async def test_photo_limit_tenant_profile_link_and_reorder(v1_client, db, monkey
     await db.commit()
     storage = FakeStorage()
     monkeypatch.setattr(media, "get_storage", lambda: storage)
-    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    owner_id = owner.id
+
+    async def current(session: DatabaseSession):
+        return await session.get(Merchant, owner_id)
+
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, current)
     path = "/api/v1/merchants/me/media"
 
     async def upload(offering):
