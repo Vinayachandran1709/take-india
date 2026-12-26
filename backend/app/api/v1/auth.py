@@ -2,7 +2,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Query, Request, Response, status
 from pwdlib.exceptions import UnknownHashError
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
@@ -16,6 +16,7 @@ from app.schemas.api import AuthResponse, LoginRequest, MerchantOut, SignupReque
 from app.schemas.billing import BillingSummary
 from app.services.billing_service import billing_summary
 from app.services.session_service import csrf_token, issue_session, new_session, require_origin
+from app.services.store_slugs import lock_slug, slug_in_use
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 _DUMMY_HASH = hash_password("typein-invalid-account-check")
@@ -28,10 +29,7 @@ async def slug_available(
     slug: str = Query(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", min_length=3, max_length=30),
 ) -> dict[str, bool]:
     await limit_auth_request(request, "slug")
-    if is_reserved_slug(slug):
-        return {"available": False}
-    existing = await db.scalar(select(Merchant.id).where(Merchant.slug == slug))
-    return {"available": existing is None}
+    return {"available": not await slug_in_use(db, slug)}
 
 
 @router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
@@ -47,10 +45,9 @@ async def signup(
     slug = payload.slug or f"draft-{uuid4().hex[:24]}"
     if is_reserved_slug(slug):
         raise AppError("RESOURCE_CONFLICT", "Storefront slug is unavailable", 409)
-    existing = await db.scalar(
-        select(Merchant.id).where(or_(Merchant.email == str(payload.email), Merchant.slug == slug))
-    )
-    if existing is not None:
+    await lock_slug(db, slug)
+    existing = await db.scalar(select(Merchant.id).where(Merchant.email == str(payload.email)))
+    if existing is not None or await slug_in_use(db, slug):
         raise AppError("RESOURCE_CONFLICT", "Email or storefront slug is already in use", 409)
 
     merchant = Merchant(

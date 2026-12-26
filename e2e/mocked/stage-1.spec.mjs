@@ -187,3 +187,32 @@ test('questions can be drafted, reordered, copied and read as plain text', async
   await expect(page.getByText('How early should I come?', { exact: true })).toHaveCount(0);
   await capture390(page, 'common-questions-storefront');
 });
+
+test('old storefront and service addresses redirect to the current store', async ({ page }) => {
+  await page.goto('/synthetic-old');
+  await expect(page).toHaveURL('http://127.0.0.1:3300/synthetic-studio');
+  const service = '/services/00000000-0000-4000-8000-000000000002';
+  await page.goto('/synthetic-old' + service + '?date=2030-01-07');
+  await expect(page).toHaveURL('http://127.0.0.1:3300/synthetic-studio' + service + '?date=2030-01-07');
+  await expect(page.getByRole('heading', { name: 'Synthetic appointment', exact: true })).toBeVisible();
+});
+
+test('owner can replace a private link and the earlier link stops working', async ({ page, request }) => {
+  const earlier = await request.post('http://127.0.0.1:3999/api/v1/bookings/initiate', { data: {} });
+  const original = (await earlier.json()).management_token;
+  await login(page, '/dashboard/bookings/' + id);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: value => { window.mockCopiedLink = value; return Promise.resolve(); } },
+  }));
+  page.once('dialog', async dialog => {
+    expect(dialog.message()).toBe('All old links for this booking will stop working. Continue?');
+    await dialog.accept();
+  });
+  await page.getByRole('button', { name: 'Make a new link', exact: true }).click();
+  await expect(page.getByText('New link copied. Old links no longer work.', { exact: true })).toBeVisible();
+  const replacement = await page.evaluate(() => window.mockCopiedLink);
+  await page.goto('/manage/' + original);
+  await expect(page.getByRole('heading', { name: 'Invalid or expired link', exact: true })).toBeVisible();
+  await page.goto(replacement);
+  await expect(page.getByRole('heading', { name: 'Manage your booking', exact: true })).toBeVisible();
+});

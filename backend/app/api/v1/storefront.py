@@ -3,11 +3,18 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.api.dependencies import CurrentClock, DatabaseSession
 from app.core.exceptions import AppError
-from app.models import Merchant, MerchantFaq, OperatingHour, Service, ServiceCustomField
+from app.models import (
+    Merchant,
+    MerchantFaq,
+    MerchantSlugAlias,
+    OperatingHour,
+    Service,
+    ServiceCustomField,
+)
 from app.schemas.api import (
     AvailabilityResponse,
     CustomFieldOut,
@@ -53,7 +60,8 @@ async def public_page_index(
 async def public_merchant(slug: str, db: DatabaseSession) -> Merchant:
     merchant = await db.scalar(
         select(Merchant).where(
-            Merchant.slug == slug,
+            or_(Merchant.slug == slug, Merchant.id == select(MerchantSlugAlias.merchant_id)
+                .where(MerchantSlugAlias.slug == slug).scalar_subquery()),
             Merchant.is_active.is_(True),
             Merchant.onboarding_status == "complete",
         )

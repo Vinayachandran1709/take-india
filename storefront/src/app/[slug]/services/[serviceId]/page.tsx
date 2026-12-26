@@ -2,14 +2,14 @@ import { CommonQuestions } from "@/components/common-questions";
 import { ArrowLeft, BadgeIndianRupee, Clock3 } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { BookingForm } from "@/components/booking-form";
 import { ServicePhotos } from "@/components/service-photos";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { getStorefront, servicePrice } from "@/lib/api";
 import { BusinessActions } from "@/components/business-details";
-import { merchantMetadata, merchantToday } from "@/lib/merchant-page";
+import { currentStoreAddress, merchantMetadata, merchantToday } from "@/lib/merchant-page";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +30,7 @@ export default async function ServicePage({
   const service = storefront.services.find((item) => item.id === serviceId);
   if (!service) notFound();
   const query = await searchParams;
+  if (storefront.merchant.slug !== slug) redirect(currentStoreAddress(storefront.merchant.slug, query, serviceId));
   const today = merchantToday(storefront.merchant.timezone);
   const date = typeof query.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.date) && query.date >= today && !Number.isNaN(Date.parse(query.date)) && new Date(query.date).toISOString().slice(0, 10) === query.date ? query.date : "";
 

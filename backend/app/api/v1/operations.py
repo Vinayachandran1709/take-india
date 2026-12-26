@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Query, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
@@ -780,14 +780,36 @@ async def issue_link(
     clock: CurrentClock,
     response: Response,
 ):
+    return await _issue_link(booking_id, merchant, db, clock(), response)
+
+
+@router.post("/bookings/{booking_id}/manage-link/reset")
+async def reset_link(
+    booking_id: UUID,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    response: Response,
+):
+    return await _issue_link(booking_id, merchant, db, clock(), response, reset=True)
+
+
+async def _issue_link(booking_id, merchant, db, now, response, *, reset=False):
     response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
     booking, _ = await owned_booking(db, merchant, booking_id)
-    if effective_booking_status(booking, clock()) not in {
+    if effective_booking_status(booking, now) not in {
         BookingStatus.PENDING_PAYMENT,
         BookingStatus.PAYMENT_UNDER_REVIEW,
         BookingStatus.CONFIRMED,
     }:
         raise AppError("INVALID_STATE", "This booking is closed.", 409)
+    if reset:
+        booking.management_token_hash = None
+        await db.execute(delete(BookingManagementLink).where(
+            BookingManagementLink.booking_id == booking.id,
+            BookingManagementLink.merchant_id == merchant.id,
+        ))
     raw, digest = new_management_token()
     db.add(BookingManagementLink(token_hash=digest, booking_id=booking.id, merchant_id=merchant.id))
     await db.commit()

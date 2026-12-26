@@ -12,7 +12,6 @@ from app.api.dependencies import (
     require_billing_access,
 )
 from app.core.exceptions import AppError
-from app.core.slugs import is_reserved_slug
 from app.core.verticals import VERTICAL_TYPES
 from app.models import Booking, Merchant, Service
 from app.schemas.api import MerchantOut, MerchantUpdate
@@ -21,6 +20,7 @@ from app.services.billing_service import billing_summary
 from app.services.customer_messages import supersede_message_tasks
 from app.services.media import delete_objects, detach_replaced_profile_media
 from app.services.payment_policy import effective_advance_rule
+from app.services.store_slugs import prepare_slug_change
 from app.services.upi import validate_upi_id
 
 router = APIRouter(prefix="/merchant", tags=["merchant"])
@@ -104,10 +104,9 @@ async def update_merchant(
                     "UPI_REQUIRED", "Remove advances first from: " + ", ".join(blocking), 409
                 )
     if payload.slug and payload.slug != merchant.slug:
-        if is_reserved_slug(payload.slug):
-            raise AppError("RESOURCE_CONFLICT", "That link name is unavailable.", 409)
         if await db.scalar(select(Booking.id).where(Booking.merchant_id == merchant.id).limit(1)):
             raise AppError("SLUG_LOCKED", "Your link is locked after the first booking.", 409)
+        await prepare_slug_change(db, merchant, payload.slug)
     if values.get("upi_id", merchant.upi_id) != merchant.upi_id:
         values["upi_button_enabled"] = False
     if {"advance_rule", "advance_refund_hours", "retain_advance"} & values.keys():

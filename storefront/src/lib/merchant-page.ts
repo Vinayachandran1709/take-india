@@ -51,3 +51,16 @@ export function businessJson(storefront: Storefront) {
       "@type": "OpeningHoursSpecification", dayOfWeek: days[day.day_of_week], opens: day.open_time?.slice(0, 5), closes: day.close_time?.slice(0, 5) })),
   }).replace(/</g, "\\u003c");
 }
+
+export function currentStoreAddress(
+  slug: string, query: Record<string, string | string[] | undefined>, serviceId?: string,
+) {
+  const base = "/" + encodeURIComponent(slug) + (serviceId ? "/services/" + encodeURIComponent(serviceId) : "");
+  const params = new URLSearchParams();
+  for (const [name, values] of Object.entries(query)) {
+    for (const value of Array.isArray(values) ? values : values === undefined ? [] : [values]) {
+      params.append(name, value);
+    }
+  }
+  return params.size ? base + "?" + params.toString() : base;
+}

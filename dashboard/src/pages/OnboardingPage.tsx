@@ -39,7 +39,7 @@ function BusinessDetails({ initial, onSave, busy }: { initial: Merchant; onSave:
     <label>Business WhatsApp number (customers message this number)<input required name="phone" type="tel" defaultValue={initial.phone_number} /></label>
     <label>City<input required name="city" minLength={2} maxLength={120} defaultValue={initial.city ?? ''} /></label>
     <label>Booking link name<input required name="slug" minLength={3} maxLength={30} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={slug} onChange={event => setSlug(event.target.value.toLowerCase())} autoCapitalize="none" autoComplete="off" /></label>
-    <p role="status" className="sm:col-span-2 text-sm">{slug === initial.slug ? 'Your current link name' : !valid ? 'Use 3–30 lowercase letters, numbers and separated hyphens.' : check.slug === slug ? check.message : 'Checking link name…'} Once setup finishes, the link name is locked.</p>
+    <p role="status" className="sm:col-span-2 text-sm">{slug === initial.slug ? 'Your current link name' : !valid ? 'Use 3–30 lowercase letters, numbers and separated hyphens.' : check.slug === slug ? check.message : 'Checking link name…'} You can change this until your first booking. Old links will keep working.</p>
     <button className="primary sm:col-span-2" disabled={!valid || busy}>{busy ? 'Saving…' : 'Save business details'}</button>
   </fieldset></form>
 }

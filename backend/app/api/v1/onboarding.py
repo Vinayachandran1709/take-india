@@ -22,13 +22,13 @@ from app.api.v1.services import (
 )
 from app.core.config import DEFAULT_BILLING_TRIAL_DAYS
 from app.core.exceptions import AppError
-from app.core.slugs import is_reserved_slug
 from app.core.verticals import VERTICAL_TYPES
-from app.models import BatchSchedule, Merchant, OperatingHour, Service, ServiceStaff, StaffMember
+from app.models import BatchSchedule, OperatingHour, Service, ServiceStaff, StaffMember
 from app.schemas.api import BatchScheduleOut, MerchantOut, OperatingHourOut
 from app.schemas.billing import BillingSummary
 from app.schemas.onboarding import BusinessIdentity, FinishPolicy, FirstService
 from app.services.billing_service import billing_summary
+from app.services.store_slugs import prepare_slug_change
 from app.services.upi import ensure_advance_ready
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
@@ -93,13 +93,7 @@ async def save_identity(
     merchant = await lock_merchant_policy(merchant, db)
     if merchant.onboarding_status == "complete":
         raise AppError("SLUG_LOCKED", "Your published link is locked. Use Business settings.", 409)
-    if is_reserved_slug(payload.slug):
-        raise AppError("RESOURCE_CONFLICT", "That link name is unavailable", 409)
-    existing = await db.scalar(
-        select(Merchant.id).where(Merchant.slug == payload.slug, Merchant.id != merchant.id)
-    )
-    if existing is not None:
-        raise AppError("RESOURCE_CONFLICT", "That link name is unavailable", 409)
+    await prepare_slug_change(db, merchant, payload.slug)
     for key, value in payload.model_dump().items():
         setattr(merchant, key, value)
     merchant.business_type = VERTICAL_TYPES[payload.business_vertical]

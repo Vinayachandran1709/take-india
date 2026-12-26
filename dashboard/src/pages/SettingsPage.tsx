@@ -38,7 +38,7 @@ export function SettingsPage() {
     for (const name of ['business_name', 'owner_name', 'phone_number', 'timezone']) values[name] = form.get(name)
     for (const name of ['address', 'city', 'maps_url','area','owner_alert_phone']) values[name] = form.get(name) || null
     if (form.get('slug') && form.get('slug') !== merchant?.slug) {
-      if (!window.confirm('Changing your address breaks all previously shared links and QR codes. Continue?')) return
+      if (!window.confirm('Your old link and QR code will keep working. Change the address?')) return
       values.slug = form.get('slug')
     }
     if (form.get('business_vertical')) values.business_vertical = form.get('business_vertical')
@@ -72,7 +72,7 @@ export function SettingsPage() {
         <label>Business type<select name="business_vertical" defaultValue={merchant.business_vertical ?? ''}><option value="">Keep existing classification</option>{verticals.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
         <label>Business WhatsApp number (customers message this number)<input required name="phone_number" type="tel" defaultValue={merchant.phone_number} /></label>
         <label>Store address · typein.co/<input name="slug" required disabled={history.data?.total !== 0} minLength={3} maxLength={30} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" defaultValue={merchant.slug} /></label>
-        <p>{history.data?.total === 0 ? 'Changing this breaks shared links and QR codes. Download a new QR after saving.' : 'The address locks after the first booking.'}</p>
+        <p>You can change this until your first booking. Old links keep working.</p>
         <label>Different WhatsApp number for your alerts (optional)<input name="owner_alert_phone" type="tel" defaultValue={merchant.owner_alert_phone ?? ''} placeholder="Uses the business phone if empty" /></label>
         <label>Area / neighbourhood<input name="area" maxLength={120} defaultValue={merchant.area ?? ''} /></label>
         <label>City<input name="city" minLength={2} maxLength={120} defaultValue={merchant.city ?? ''} /></label>

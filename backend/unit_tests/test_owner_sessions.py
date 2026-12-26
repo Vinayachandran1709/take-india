@@ -14,7 +14,7 @@ from app.api.v1 import auth_sessions
 from app.core import security
 from app.core.config import Settings
 from app.core.database import get_db
-from app.models import AuthSession, Merchant, PasswordReset
+from app.models import AuthSession, Merchant, MerchantSlugAlias, PasswordReset
 from app.services import session_service
 from app.v1_main import app
 
@@ -34,7 +34,9 @@ class AuthDatabase:
             change_cutoff_hours=24, trial_ends_at=self.now + timedelta(days=30),
             subscription_status="trialing", cancel_at_period_end=False,
             created_at=self.now, updated_at=self.now)
-        self.rows = {Merchant: [self.merchant], AuthSession: [], PasswordReset: []}
+        self.rows = {
+            Merchant: [self.merchant], MerchantSlugAlias: [], AuthSession: [], PasswordReset: [],
+        }
         self.queries, self.emails = [], []
         self.commits = 0
 
@@ -77,6 +79,9 @@ class AuthDatabase:
                     "refresh_expires_at_1"
                 ]:
                     continue
+            elif entity is MerchantSlugAlias:
+                if row.slug != params["slug_1"] or row.merchant_id == params.get("merchant_id_1"):
+                    continue
             elif entity is PasswordReset:
                 if row.token_hash != params["token_hash_1"]:
                     continue
@@ -84,7 +89,8 @@ class AuthDatabase:
                     continue
             result.append(row)
         row = result[0] if result else None
-        return row.id if row is not None and query.column_descriptions[0]["name"] == "id" else row
+        name = query.column_descriptions[0]["name"]
+        return getattr(row, name) if row is not None and name in {"id", "merchant_id"} else row
 
     async def execute(self, query):
         self.queries.append(query)

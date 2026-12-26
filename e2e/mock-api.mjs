@@ -167,7 +167,7 @@ http.createServer(async (request, response) => {
   if (path === '/api/v1/staff') return reply([]);
   if (path.endsWith('/batch-schedules')) return reply([]);
   if (path.endsWith('/custom-fields')) return reply([]);
-  if (path === '/api/v1/storefront/synthetic-studio') return reply({
+  if (['/api/v1/storefront/synthetic-studio', '/api/v1/storefront/synthetic-old'].includes(path)) return reply({
     merchant, services: services.map(service => ({ ...service, photos: photos.filter(photo => photo.service_id === service.id) })),
     hours, categories: ['Services'], faqs: faqs.filter(item => item.is_active),
   });
@@ -198,6 +198,10 @@ http.createServer(async (request, response) => {
   }
   if (path === `/api/v1/manage/${token}`) return reply(booking());
   if (path === '/api/v1/merchants/me/message-tasks') return reply({ items: task ? [task] : [], total: task ? 1 : 0 });
+  if (path === '/api/v1/merchants/me/bookings/' + bookingId + '/manage-link/reset' && signedIn) {
+    token = randomBytes(32).toString('base64url');
+    return reply({ url: 'http://127.0.0.1:3300/manage/' + token });
+  }
   if (path === '/api/v1/merchants/me/bookings/' + bookingId + '/message-preview') {
     const text = 'Hi Synthetic, your booking details are ready.\n\nView or change your booking: http://127.0.0.1:3300/manage/' + token;
     return reply({ kind: input.kind, text, whatsapp_url: 'https://wa.me/919000000002?text=' + encodeURIComponent(text),

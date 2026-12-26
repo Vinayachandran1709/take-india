@@ -3,13 +3,13 @@ import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
 import { ArrowRight, CalendarClock } from "lucide-react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { StorefrontHeader } from "@/components/storefront-header";
 import { getStorefront, servicePrice } from "@/lib/api";
 import { BusinessActions, BusinessDetails } from "@/components/business-details";
 import { ClassTimetable } from "@/components/class-timetable";
-import { businessJson, merchantMetadata, merchantToday, publicImage } from "@/lib/merchant-page";
+import { businessJson, currentStoreAddress, merchantMetadata, merchantToday, publicImage } from "@/lib/merchant-page";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +18,11 @@ export async function generateMetadata({ params }: PageProps<"/[slug]">): Promis
   return storefront ? merchantMetadata(storefront) : { title: "Business not found | typein", robots: { index: false } };
 }
 
-export default async function MerchantStorefront({ params }: PageProps<"/[slug]">) {
+export default async function MerchantStorefront({ params, searchParams }: PageProps<"/[slug]">) {
   const { slug } = await params;
   const storefront = await getStorefront(slug);
   if (!storefront) notFound();
+  if (storefront.merchant.slug !== slug) redirect(currentStoreAddress(storefront.merchant.slug, await searchParams));
 
   return (
     <main className="min-h-screen pb-20">
