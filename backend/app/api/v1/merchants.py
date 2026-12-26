@@ -68,6 +68,7 @@ async def update_merchant(
         "retain_advance",
         "advance_rule",
         "advance_refund_hours",
+        "slot_interval_minutes", "min_notice_minutes", "buffer_minutes", "booking_window_days",
     } & payload.model_fields_set:
         from app.api.v1.services import lock_merchant_policy
 

@@ -131,7 +131,8 @@ async def test_owner_reschedule_keeps_old_link_refund_and_shared_validation(monk
     db.booking.refund_due = True
     calls = []
 
-    async def move(session, booking, service, merchant, payload, now):
+    async def move(session, booking, service, merchant, payload, now, *, customer):
+        assert customer is False
         calls.append((session, booking.id, merchant.id))
         booking.booking_date, booking.start_time = payload.new_booking_date, payload.new_start_time
 

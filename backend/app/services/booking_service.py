@@ -31,6 +31,12 @@ from app.services.availability_service import (
     occupying_booking,
     operating_hour_for,
 )
+from app.services.booking_rules import (
+    booking_rules,
+    minutes_since_midnight,
+    require_appointment_notice,
+    require_booking_window,
+)
 from app.services.custom_fields import validate_custom_field_responses
 from app.services.payment_policy import amount_due_now, effective_advance_rule
 from app.services.schedule_exceptions import (
@@ -131,12 +137,16 @@ async def has_overlap(
     now_utc: datetime,
     staff_member_id: uuid.UUID | None,
     exclude_booking_id: uuid.UUID | None = None,
+    buffer_minutes: int = 0,
 ) -> bool:
     query = select(Booking.id).where(
         Booking.merchant_id == merchant_id,
         Booking.booking_date == booking_date,
-        Booking.start_time < end_time,
-        Booking.end_time > start_time,
+        func.extract("epoch", Booking.start_time) / 60 < minutes_since_midnight(end_time)
+        + buffer_minutes,
+        func.extract("epoch", Booking.end_time) / 60 + Booking.buffer_minutes
+        > minutes_since_midnight(start_time),
+        Booking.batch_schedule_id.is_(None),
         occupying_booking(now_utc),
     )
     if exclude_booking_id is not None:
@@ -169,6 +179,7 @@ async def appointment_resource(
     now_utc: datetime,
     exclude_booking_id: uuid.UUID | None = None,
     permitted_staff: set[uuid.UUID] | None = None,
+    buffer_minutes: int = 0,
 ) -> uuid.UUID | None:
     exceptions = await exceptions_for(db, merchant.id, booking_date)
     classes = await daily_sessions(db, merchant.id, booking_date, exceptions)
@@ -227,6 +238,7 @@ async def appointment_resource(
             now_utc=now_utc,
             staff_member_id=staff.id,
             exclude_booking_id=exclude_booking_id,
+            buffer_minutes=buffer_minutes,
         ):
             raise AppError("SLOT_UNAVAILABLE", "The requested slot is unavailable", 409)
         return staff.id
@@ -250,6 +262,7 @@ async def appointment_resource(
             now_utc=now_utc,
             staff_member_id=None,
             exclude_booking_id=exclude_booking_id,
+            buffer_minutes=buffer_minutes,
         ):
             raise AppError("SLOT_UNAVAILABLE", "The requested slot is unavailable", 409)
         return None
@@ -289,6 +302,7 @@ async def appointment_resource(
             now_utc=now_utc,
             staff_member_id=staff.id,
             exclude_booking_id=exclude_booking_id,
+            buffer_minutes=buffer_minutes,
         ):
             return staff.id
     raise AppError("SLOT_UNAVAILABLE", "The requested slot is unavailable", 409)
@@ -301,6 +315,8 @@ async def appointment_values(
     payload: BookingInitiateRequest,
     now_utc: datetime,
     appointment: ResolvedAppointment | None = None,
+    *,
+    customer: bool,
 ) -> tuple[time, time, uuid.UUID | None, None]:
     if payload.start_time is None or payload.end_time is not None or payload.batch_schedule_id:
         raise AppError(
@@ -314,12 +330,15 @@ async def appointment_values(
     hours = await operating_hour_for(db, merchant.id, payload.booking_date)
     start = local_datetime(payload.booking_date, payload.start_time, merchant.timezone)
     end = start + timedelta(minutes=minutes)
+    rules = booking_rules(merchant)
+    if customer:
+        require_appointment_notice(merchant, start, now_utc)
     window = fitting_window(hours, payload.start_time, end.time())
     if (
-        start < require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
+        start <= now_utc
         or end.date() != start.date()
         or window is None
-        or not on_slot_grid(window[0], payload.start_time, minutes)
+        or not on_slot_grid(window[0], payload.start_time, rules.slot_interval_minutes)
     ):
         raise AppError("SLOT_UNAVAILABLE", "The requested slot is unavailable", 409)
 
@@ -333,6 +352,7 @@ async def appointment_values(
         end_time=end.time(),
         now_utc=now_utc,
         permitted_staff=appointment.permitted_staff if appointment else None,
+        buffer_minutes=rules.buffer_minutes,
     )
     return start.time(), end.time(), staff_id, None
 
@@ -486,6 +506,8 @@ async def initiate_booking(
         and payload.staff_member_id is not None
     ):
         raise AppError("INVALID_STAFF", "This business assigns the professional for you", 400)
+    if not manual:
+        require_booking_window(merchant, payload.booking_date, now_utc)
     await require_open_day(db, merchant.id, payload.booking_date)
     appointment = None
     price = service.price
@@ -535,7 +557,7 @@ async def initiate_booking(
 
     if service.booking_mode == BookingMode.APPOINTMENT:
         start_time, end_time, staff_id, schedule_id = await appointment_values(
-            db, merchant, service, payload, now_utc, appointment
+            db, merchant, service, payload, now_utc, appointment, customer=not manual,
         )
     elif service.booking_mode == BookingMode.BATCH:
         start_time, end_time, staff_id, schedule_id = await batch_values(
@@ -578,6 +600,10 @@ async def initiate_booking(
                     - datetime.combine(payload.booking_date, start_time)
                 ).total_seconds()
                 // 60
+            ),
+            "buffer_minutes": (
+                booking_rules(merchant).buffer_minutes
+                if service.booking_mode == "APPOINTMENT" else 0
             ),
             "advance_rule": rule if advance else None,
             "advance_refund_hours": refund_hours if advance else None,

@@ -14,6 +14,8 @@ const merchant = { id: merchantId, business_name: 'Synthetic Studio', owner_name
   onboarding_status: 'complete', business_vertical: 'SALON', city: 'Chennai',
   upi_id: 'synthetic@upi', upi_payee_name: 'Synthetic Studio', upi_button_enabled: false,
   advance_rule: 'REFUND_UNTIL', advance_refund_hours: 0,
+  slot_interval_minutes: 30, min_notice_minutes: 60, buffer_minutes: 0, booking_window_days: 90,
+  booking_window_end: '2030-04-07',
   billing: { effective_status: 'trialing', days_left: 14, locked: false } };
 const common = { description: 'Synthetic local browser fixture', category: 'Services',
   duration_minutes: 60, max_capacity: null, prep_lead_time_hours: null, custom_fields: [],
@@ -53,6 +55,7 @@ function booking() {
     business_vertical: merchant.business_vertical, customer_name: ownerBooking.customer_name,
     timezone: merchant.timezone, change_cutoff_hours: 24,
     advance_rule: merchant.advance_rule, advance_refund_hours: merchant.advance_refund_hours,
+    booking_window_end: merchant.booking_window_end,
     can_cancel: status === 'CONFIRMED', can_reschedule: status === 'CONFIRMED',
     amount_to_pay: paymentAmount, amount_paid: '0.00', server_now: new Date().toISOString(),
     hold_expires_at: status === 'PENDING_PAYMENT' ? new Date(Date.now() + 15 * 60000).toISOString() : null,

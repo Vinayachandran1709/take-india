@@ -20,6 +20,7 @@ from app.services.availability_service import (
     local_datetime,
 )
 from app.services.booking_changes import move_booking
+from app.services.booking_rules import booking_window_end
 from app.services.booking_service import _COUNTED_BOOKING_STATUSES, PUBLIC_BOOKINGS_PER_PHONE_24H
 from app.services.calendar_export import booking_calendar
 from app.services.change_policy import cancel_booking, customer_permissions
@@ -174,6 +175,7 @@ async def get_managed_booking(
         amount_paid=getattr(booking, "amount_paid", 0),
         hold_expires_at=booking.hold_expires_at,
         server_now=clock(),
+        booking_window_end=booking_window_end(merchant, clock()),
         payment=payment_instructions(booking, merchant)
         if effective_booking_status(booking, clock()) == BookingStatus.PENDING_PAYMENT
         else None,
@@ -250,7 +252,7 @@ async def reschedule_managed_booking(
             detail="Rescheduling not permitted or cutoff time passed",
         )
 
-    await move_booking(db, booking, service, merchant, payload, now_utc)
+    await move_booking(db, booking, service, merchant, payload, now_utc, customer=True)
     alert_id = await queue_booking_alert(
         db, booking, MOVE, f"move:{booking.id}:{now_utc.isoformat()}", now_utc
     )

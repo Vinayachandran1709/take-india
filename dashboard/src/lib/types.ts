@@ -30,6 +30,10 @@ export type Merchant = {
   advance_rule?: "REFUND_UNTIL" | "KEEP" | null
   advance_refund_hours?: number | null
   upi_button_enabled?: boolean
+  slot_interval_minutes?: number | null
+  min_notice_minutes?: number | null
+  buffer_minutes?: number | null
+  booking_window_days?: number | null
   upi_id: string | null
   upi_payee_name: string | null
 }

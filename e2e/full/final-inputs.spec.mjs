@@ -15,7 +15,7 @@ test('blank booking date and one optional generic note require an explicit discl
   page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/available-slots')) calls.push(request); });
   await page.goto(`${STORE}/${owner.merchant.slug}/services/${owner.service.id}`);
   await expect(page.getByLabel('Booking date', { exact: true })).toHaveValue('');
-  await expect(page.getByText('No times are available on this date.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('No times left on this date. Please choose another date.', { exact: true })).toHaveCount(0);
   expect(calls.length).toBe(0);
   const note = page.getByLabel('Anything we should know? (optional)', { exact: true });
   await expect(note).toHaveCount(1); expect(await note.getAttribute('required')).toBeNull();

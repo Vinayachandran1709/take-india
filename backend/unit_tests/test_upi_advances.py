@@ -157,7 +157,8 @@ async def test_positive_advance_snapshots_payee_and_holds_exactly_fifteen_minute
     async def responses(*args):
         return {}
 
-    async def slot(*args):
+    async def slot(*args, customer):
+        assert customer is True
         return SimpleNamespace(), SimpleNamespace(), None, None
 
     async def upsert(*args):

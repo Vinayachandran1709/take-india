@@ -20,6 +20,7 @@ from app.schemas.appointments import AppointmentSelection
 from app.services.appointments import resolve_appointment
 from app.services.availability_service import appointment_availability, get_availability
 from app.services.billing_service import billing_summary
+from app.services.booking_rules import booking_rules, booking_window_end
 from app.services.custom_fields import generic_note
 from app.services.payment_policy import effective_advance_rule, effective_payment_mode
 
@@ -127,11 +128,15 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
         for service in services
     ]
     rule, refund_hours = effective_advance_rule(merchant)
+    times = booking_rules(merchant)
     merchant_view = PublicMerchantOut.model_validate(merchant, from_attributes=True).model_copy(
         update={
             "accepting_bookings": not billing_summary(merchant, clock())["locked"],
             "advance_rule": rule,
             "advance_refund_hours": refund_hours,
+            "min_notice_minutes": times.min_notice_minutes,
+            "booking_window_days": times.booking_window_days,
+            "booking_window_end": booking_window_end(merchant, clock()),
         },
     )
     return StorefrontResponse(
@@ -170,7 +175,7 @@ async def available_slots(
         booking_date,
         variant_id,
         add_on_ids,
-        additional_service_ids,
+        additional_service_ids, customer=True,
     )
     if getattr(merchant, "show_staff_to_customers", True) is False:
         for slot in response.available_slots:
@@ -188,6 +193,7 @@ async def service_availability(
     variant_id=None,
     add_on_ids=None,
     additional_service_ids=None,
+    *, customer: bool,
 ) -> AvailabilityResponse:
     """Unredacted calculation; callers enforce public redaction or authenticated ownership."""
     appointment_total = None
@@ -207,12 +213,15 @@ async def service_availability(
             service,
             booking_date,
             clock(),
+            customer=customer,
             duration_minutes=appointment.total.duration_minutes,
             permitted_staff=appointment.permitted_staff,
         )
         appointment_total, earliest = appointment.total, None
     else:
-        slots, earliest = await get_availability(db, merchant, service, booking_date, clock)
+        slots, earliest = await get_availability(
+            db, merchant, service, booking_date, clock, customer=customer,
+        )
     return AvailabilityResponse(
         service_id=service.id,
         booking_mode=service.booking_mode,

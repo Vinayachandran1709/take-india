@@ -82,7 +82,7 @@ async def owner_available_slots(
         booking_date,
         variant_id,
         add_on_ids,
-        additional_service_ids,
+        additional_service_ids, customer=False,
     )
 
 
@@ -225,7 +225,9 @@ async def owner_move_slots(
     if (booking.booking_status != BookingStatus.CONFIRMED or service is None
             or not service.is_active or service.booking_mode not in {"APPOINTMENT", "BATCH"}):
         raise AppError("SLOT_UNAVAILABLE", "This booking cannot be moved.", 409)
-    slots = await booking_move_availability(db, merchant, service, booking, date, clock())
+    slots = await booking_move_availability(
+        db, merchant, service, booking, date, clock(), customer=False,
+    )
     return AvailabilityResponse(
         service_id=service.id, booking_mode=service.booking_mode, date=date, available_slots=slots,
     )
@@ -427,7 +429,7 @@ async def reschedule_owner_booking(
     ):
         return {"booking_status": "CONFIRMED"}
     now = require_aware_utc(clock())
-    await move_booking(db, booking, service, merchant, payload, now)
+    await move_booking(db, booking, service, merchant, payload, now, customer=False)
     await add_message_task(db, booking, "MOVED", now)
     await db.commit()
     return {"booking_status": "CONFIRMED"}

@@ -16,6 +16,7 @@ from app.models import (
     StaffMember,
 )
 from app.models.enums import BookingMode, BookingStatus
+from app.services.booking_rules import appointments_overlap, booking_rules, booking_window_end
 from app.services.schedule_exceptions import (
     blocked,
     class_schedules,
@@ -61,10 +62,16 @@ async def appointment_availability(
     booking_date: date,
     now_utc: datetime,
     *,
+    customer: bool,
     duration_minutes: int | None = None,
+    buffer_minutes: int | None = None,
     permitted_staff: set[uuid.UUID] | None = None,
     exclude_booking_id: uuid.UUID | None = None,
 ) -> list[dict[str, Any]]:
+    rules = booking_rules(merchant)
+    if customer and booking_date > booking_window_end(merchant, now_utc):
+        return []
+    gap = rules.buffer_minutes if buffer_minutes is None else buffer_minutes
     exceptions = await exceptions_for(db, merchant.id, booking_date)
     classes = await daily_sessions(db, merchant.id, booking_date, exceptions)
     if any(item.kind == "BLOCK_DAY" for item in exceptions):
@@ -119,6 +126,7 @@ async def appointment_availability(
                     Booking.merchant_id == merchant.id,
                     Booking.booking_date == booking_date,
                     Booking.staff_member_id.in_([member.id for member in staff]),
+                    Booking.batch_schedule_id.is_(None),
                     occupying_booking(now_utc),
                 )
             )
@@ -152,13 +160,15 @@ async def appointment_availability(
     slots: list[dict[str, Any]] = []
     duration = timedelta(minutes=minutes)
     starts = []
+    notice = now_utc + timedelta(minutes=rules.min_notice_minutes if customer else 0)
+    interval = timedelta(minutes=rules.slot_interval_minutes)
     for opening, closing in windows:
         start = local_datetime(booking_date, opening, merchant.timezone)
         end = local_datetime(booking_date, closing, merchant.timezone)
         while start + duration <= end:
-            if start >= now_local:
+            if start > now_utc and start >= notice:
                 starts.append(start)
-            start += duration
+            start += interval
     for slot_start in starts:
         slot_end = slot_start + duration
         if slot_start >= now_local:
@@ -176,16 +186,15 @@ async def appointment_availability(
                     and not teacher_reserved(classes, member.id, slot_start.time(), slot_end.time())
                     and not any(
                         booking.staff_member_id == member.id
-                        and booking.start_time < slot_end.time()
-                        and booking.end_time > slot_start.time()
+                        and appointments_overlap(booking, slot_start.time(), slot_end.time(), gap)
                         for booking in staff_bookings
                     )
                 ]
                 available = bool(available_staff)
             else:
                 available_staff = []
-                available = not any(
-                    booking.start_time < slot_end.time() and booking.end_time > slot_start.time()
+                available = not blocked(exceptions, slot_start.time(), slot_end.time()) and not any(
+                    appointments_overlap(booking, slot_start.time(), slot_end.time(), gap)
                     for booking in merchant_resource_bookings
                 )
             slots.append(
@@ -328,20 +337,28 @@ async def get_availability(
     service: Service,
     booking_date: date,
     clock: Clock = utc_now,
+    *,
+    customer: bool = True,
 ) -> tuple[list[dict[str, Any]], datetime | None]:
     now_utc = require_aware_utc(clock())
+    if customer and booking_date > booking_window_end(merchant, now_utc):
+        return [], None
     day_exceptions = await exceptions_for(db, merchant.id, booking_date)
     if any(item.kind == "BLOCK_DAY" for item in day_exceptions):
         return [], None
     if service.booking_mode == BookingMode.APPOINTMENT:
-        return await appointment_availability(db, merchant, service, booking_date, now_utc), None
+        return await appointment_availability(
+            db, merchant, service, booking_date, now_utc, customer=customer,
+        ), None
     if service.booking_mode == BookingMode.BATCH:
         return await batch_availability(db, merchant, service, booking_date, now_utc), None
     return await custom_order_availability(db, merchant, service, booking_date, now_utc)
 
-async def booking_move_availability(db, merchant, service, booking, day, now, *, customer=False):
+async def booking_move_availability(db, merchant, service, booking, day, now, *, customer):
     from app.services.appointments import saved_appointment_staff
 
+    if customer and day > booking_window_end(merchant, now):
+        return []
     if service.booking_mode == BookingMode.BATCH:
         slots = await batch_availability(
             db, merchant, service, day, now, exclude_booking_id=booking.id,
@@ -351,8 +368,9 @@ async def booking_move_availability(db, merchant, service, booking, day, now, *,
                 slot["available"] = slot["available"] and bool(slot.get("demo_seats_remaining"))
     else:
         slots = await appointment_availability(
-            db, merchant, service, day, now,
+            db, merchant, service, day, now, customer=customer,
             duration_minutes=booking.duration_minutes,
+            buffer_minutes=getattr(booking, "buffer_minutes", 0) or 0,
             permitted_staff=await saved_appointment_staff(db, booking),
             exclude_booking_id=booking.id,
         )

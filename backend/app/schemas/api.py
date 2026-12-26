@@ -126,6 +126,10 @@ class MerchantOut(ApiModel):
     is_active: bool
     change_cutoff_hours: int | None = None
     upi_button_enabled: bool = False
+    slot_interval_minutes: int | None = 30
+    min_notice_minutes: int | None = 60
+    buffer_minutes: int | None = 0
+    booking_window_days: int | None = 90
     upi_id: str | None = None
     upi_payee_name: str | None = None
     created_at: datetime
@@ -213,6 +217,10 @@ class MerchantUpdate(ApiModel):
     timezone: str | None = None
     change_cutoff_hours: int | None = Field(default=None, ge=0, le=2_147_483_647)
     upi_button_enabled: bool = False
+    slot_interval_minutes: Literal[15, 30, 60] = 30
+    min_notice_minutes: Literal[0, 60, 120, 240, 720, 1440, 2880] = 60
+    buffer_minutes: Literal[0, 5, 10, 15, 20, 30, 45, 60] = 0
+    booking_window_days: Literal[14, 30, 60, 90, 180, 365] = 90
     upi_id: str | None = None
     upi_payee_name: str | None = Field(default=None, min_length=2, max_length=120)
 
@@ -570,6 +578,9 @@ class PublicMerchantOut(ApiModel):
     maps_url: str | None = None
     advance_rule: Literal["REFUND_UNTIL", "KEEP"] | None = None
     advance_refund_hours: int | None = None
+    min_notice_minutes: int | None = 60
+    booking_window_days: int | None = 90
+    booking_window_end: date | None = None
     business_name: str
     slug: str
     business_type: BusinessType

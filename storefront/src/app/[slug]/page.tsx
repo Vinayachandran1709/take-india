@@ -55,7 +55,7 @@ export default async function MerchantStorefront({ params }: PageProps<"/[slug]"
             ))}
           </div>
         )}
-        {storefront.merchant.accepting_bookings && <ClassTimetable slug={slug} services={storefront.services} today={merchantToday(storefront.merchant.timezone)} timezone={storefront.merchant.timezone} />}
+        {storefront.merchant.accepting_bookings && <ClassTimetable slug={slug} services={storefront.services} today={merchantToday(storefront.merchant.timezone)} lastDate={storefront.merchant.booking_window_end} timezone={storefront.merchant.timezone} />}
         <BusinessDetails storefront={storefront} />
       </section>
       <BusinessActions merchant={storefront.merchant} bookHref="#services" />

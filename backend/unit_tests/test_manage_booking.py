@@ -164,6 +164,7 @@ async def test_manage_get_exposes_only_booking_details_and_policy_flags():
         "amount_paid": "0",
         "hold_expires_at": None,
         "server_now": "2030-01-06T00:00:00Z",
+        "booking_window_end": "2030-04-06",
         "payment": None,
     }
     assert token not in response.text

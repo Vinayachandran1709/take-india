@@ -136,6 +136,7 @@ async def test_reschedule_preserves_explicit_and_legacy_staff(monkeypatch, prefe
         Row(id=1, timezone="Asia/Kolkata"),
         Row(new_booking_date=NOW.date() + timedelta(days=1), new_start_time=time(11)),
         NOW,
+        customer=True,
     )
     assert choose.await_args.kwargs["requested_staff_id"] == requested
     assert booking.staff_member_id == (requested or 8)

@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { apiBaseUrl } from "@/lib/api";
 import type { Availability, AvailabilitySlot, Service } from "@/lib/types";
 
-export function ClassTimetable({ slug, services, today, timezone }: { slug: string; services: Service[]; today: string; timezone: string }) {
+export function ClassTimetable({ slug, services, today, lastDate, timezone }: { slug: string; services: Service[]; today: string; lastDate?: string | null; timezone: string }) {
   const hydrated = useHydrated();
   const [date, setDate] = useState("");
   const [service, setService] = useState("");
@@ -33,7 +33,7 @@ export function ClassTimetable({ slug, services, today, timezone }: { slug: stri
   const teachers = [...new Set(rows.map(item => item.slot.teacher_name).filter((item): item is string => Boolean(item)))].sort();
   const visible = rows.filter(item => (!service || item.service.id === service) && (!teacher || item.slot.teacher_name === teacher));
   return <section className="mt-10 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-7"><h2 className="text-xl font-bold">Class timetable</h2><p className="mt-2 text-sm text-[var(--muted)]">Live times and seats in {timezone}.</p>
-    <div className="mt-5 grid gap-3 sm:grid-cols-3"><label className="text-sm font-semibold">Class date<input className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" disabled={!hydrated || state === "loading"} type="date" min={today} value={date} onChange={event => { setDate(event.target.value); setRows([]); setState(event.target.value ? "loading" : "ready"); setTeacher(""); }} /></label>
+    <div className="mt-5 grid gap-3 sm:grid-cols-3"><label className="text-sm font-semibold">Class date<input className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" disabled={!hydrated || state === "loading"} type="date" min={today} max={lastDate ?? undefined} value={date} onChange={event => { setDate(event.target.value); setRows([]); setState(event.target.value ? "loading" : "ready"); setTeacher(""); }} /></label>
       <label className="text-sm font-semibold">Class filter<select disabled={state === "loading"} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" value={service} onChange={event => setService(event.target.value)}><option value="">All classes</option>{classes.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
       <label className="text-sm font-semibold">Teacher filter<select disabled={state === "loading"} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" value={teacher} onChange={event => setTeacher(event.target.value)}><option value="">All teachers</option>{teachers.map(name => <option key={name}>{name}</option>)}</select></label></div>
     {state === "loading" && <p className="mt-4" role="status">Checking classes…</p>}{state === "error" && <p className="mt-4" role="alert">The timetable could not be loaded. Choose another date to try again.</p>}

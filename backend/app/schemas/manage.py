@@ -44,6 +44,7 @@ class ManageBookingResponse(BaseModel):
     amount_paid: Decimal = Decimal("0")
     hold_expires_at: datetime | None = None
     server_now: datetime | None = None
+    booking_window_end: date | None = None
     payment: dict[str, str | None] | None = None
 
 

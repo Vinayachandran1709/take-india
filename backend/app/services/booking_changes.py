@@ -15,6 +15,11 @@ from app.services.availability_service import (
     occupying_booking,
     operating_hour_for,
 )
+from app.services.booking_rules import (
+    booking_rules,
+    require_appointment_notice,
+    require_booking_window,
+)
 from app.services.booking_service import appointment_resource
 from app.services.schedule_exceptions import (
     class_schedules,
@@ -26,12 +31,16 @@ from app.services.schedule_exceptions import (
 from app.services.working_hours import fitting_window, on_slot_grid, staff_works
 
 
-async def move_booking(db, booking, service, merchant, payload, now_utc):
+async def move_booking(db, booking, service, merchant, payload, now_utc, *, customer: bool):
     if not service.is_active:
         raise HTTPException(status_code=409, detail="This service is not accepting new times")
     new_start = local_datetime(payload.new_booking_date, payload.new_start_time, merchant.timezone)
     if new_start <= now_utc:
         raise HTTPException(status_code=400, detail="Choose a future booking time")
+    if customer:
+        require_booking_window(merchant, payload.new_booking_date, now_utc)
+        if service.booking_mode == BookingMode.APPOINTMENT:
+            require_appointment_notice(merchant, new_start, now_utc)
     await require_open_day(db, merchant.id, payload.new_booking_date)
 
     if service.booking_mode == BookingMode.BATCH:
@@ -128,7 +137,9 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
                 raise HTTPException(
                     status_code=409, detail="This service has no valid appointment duration"
                 )
-            if not on_slot_grid(window[0], payload.new_start_time, minutes):
+            if not on_slot_grid(
+                window[0], payload.new_start_time, booking_rules(merchant).slot_interval_minutes,
+            ):
                 raise HTTPException(status_code=409, detail="Choose an available appointment time")
             booking.staff_member_id = await appointment_resource(
                 db,
@@ -143,6 +154,7 @@ async def move_booking(db, booking, service, merchant, payload, now_utc):
                 now_utc=now_utc,
                 exclude_booking_id=booking.id,
                 permitted_staff=await saved_appointment_staff(db, booking),
+                buffer_minutes=getattr(booking, "buffer_minutes", 0) or 0,
             )
         elif new_start < now_utc.astimezone(ZoneInfo(merchant.timezone)) + timedelta(
             hours=service.prep_lead_time_hours or 0

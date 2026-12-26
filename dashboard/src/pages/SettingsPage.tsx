@@ -1,6 +1,7 @@
 import { TimeInput } from '../components/TimeInput'
 import { SharePage } from '../components/SharePage'
 import { UpiSettings } from '../components/UpiSettings'
+import { BookingRules } from '../components/BookingRules'
 import { Save } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { ContactChecks } from '../components/ContactChecks'
@@ -62,7 +63,7 @@ export function SettingsPage() {
   }
   return <div className="mx-auto max-w-5xl"><h1 className="text-3xl font-bold tracking-tight">Business settings</h1><p className="mt-2 text-[#68756e]">Merchant-local times use {merchant.timezone}.</p>
     <ContactChecks merchant={merchant} onChecked={() => { setMerchant(null); profile.reload(); void session.reload() }} />
-    <ChangePolicySettings /><UpiSettings merchant={merchant} onSaved={setMerchant} /><SharePage key={merchant.slug} />
+    <ChangePolicySettings /><BookingRules merchant={merchant} onSaved={setMerchant} /><UpiSettings merchant={merchant} onSaved={setMerchant} /><SharePage key={merchant.slug} />
     <div className="mt-8 grid gap-7 xl:grid-cols-2"><section className="panel"><h2>Profile</h2>
       <form onSubmit={saveProfile} className="mt-5 grid gap-4"><fieldset disabled={busy} className="contents">
         <label>Business name<input required name="business_name" minLength={2} maxLength={160} defaultValue={merchant.business_name} /></label>

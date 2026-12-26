@@ -51,6 +51,9 @@ export type Storefront = {
   merchant: {
     advance_rule?: "REFUND_UNTIL" | "KEEP" | null;
     advance_refund_hours?: number | null;
+    min_notice_minutes?: number | null;
+    booking_window_days?: number | null;
+    booking_window_end?: string | null;
     business_name: string;
     slug: string;
     business_type: string;
@@ -147,6 +150,7 @@ export type ManagedBooking = {
   advance_status?: string;
   advance_rule?: "REFUND_UNTIL" | "KEEP";
   advance_refund_hours?: number;
+  booking_window_end?: string | null;
   amount_to_pay: string;
   amount_paid: string;
   hold_expires_at: string | null;

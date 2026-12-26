@@ -29,7 +29,7 @@ function shortTime(value: string): string {
   return displayTime(value);
 }
 
-export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllowed, slug, service, otherServices = [], businessName, businessPhone, businessVertical, minDate, initialDate, initialSession }: { advanceRule?: "KEEP" | "REFUND_UNTIL" | null; refundHours?: number | null; cutoff?: number | null; cancellationAllowed?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; businessPhone?: string | null; businessVertical?: string | null; minDate: string; initialDate: string; initialSession: string }) {
+export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllowed, slug, service, otherServices = [], businessName, businessPhone, businessVertical, minDate, maxDate, initialDate, initialSession }: { advanceRule?: "KEEP" | "REFUND_UNTIL" | null; refundHours?: number | null; cutoff?: number | null; cancellationAllowed?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; businessPhone?: string | null; businessVertical?: string | null; minDate: string; maxDate?: string | null; initialDate: string; initialSession: string }) {
   const hydrated = useHydrated();
   const [copyStatus, setCopyStatus] = useState("");
   const [selection, setSelection] = useState<AppointmentSelection>({ variant_id: null, add_on_ids: [], additional_service_ids: [] });
@@ -228,14 +228,14 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
               setUseDemo(event.target.checked); setSelectedSlot(null); setAgreed(false);
             }} /> Book a free trial seat · one per person at this business
           </label>}
-          <label className="mt-4 block text-sm font-semibold">Booking date<input type="date" min={minDate} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4 outline-none focus:border-[var(--brand)]" /></label>
+          <label className="mt-4 block text-sm font-semibold">Booking date<input type="date" min={minDate} max={maxDate ?? undefined} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4 outline-none focus:border-[var(--brand)]" /></label>
           <div className="mt-5">
             {availabilityState === "loading" && <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><LoaderCircle className="animate-spin" size={17} /> Checking live availability…</p>}
             {availabilityState === "error" && <p className="text-sm text-red-700">Availability could not be loaded. Try another date.</p>}
             {bookingDate && availabilityState === "ready" && service.booking_mode !== "CUSTOM_ORDER" &&
               !slots.some(slot => slot.available && (!useDemo || slot.demo_seats_remaining)) &&
               <p className="rounded-xl bg-[#fff7e8] p-4 text-sm text-[#7b5717]">
-                {useDemo ? "No free trial seats are available on this date." : "No times are available on this date."}
+                {useDemo ? "No free trial seats are available on this date." : "No times left on this date. Please choose another date."}
               </p>}
             {service.booking_mode === "APPOINTMENT" && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

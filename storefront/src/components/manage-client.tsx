@@ -170,11 +170,11 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
         <form onSubmit={reschedule} className="mt-7 rounded-3xl border border-[var(--border)] bg-white p-6 shadow-sm">
           <h2 className="flex items-center gap-2 text-xl font-bold"><CalendarDays size={20} />Choose a new time</h2>
           <label className="mt-5 block text-sm font-semibold">Date
-            <input type="date" required value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
+            <input type="date" required max={booking.booking_window_end ?? undefined} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
           </label>
           {availabilityState === "loading" && <p className="mt-4 flex items-center gap-2 text-sm text-[var(--muted)]"><LoaderCircle size={17} className="animate-spin" />Checking availability…</p>}
           {availabilityState === "error" && <p role="alert" className="mt-4 text-sm text-red-700">Availability could not be loaded. Try another date.</p>}
-          {availabilityState === "ready" && slots.length === 0 && <p className="mt-4 text-sm text-[var(--muted)]">No times available on this date.</p>}
+          {availabilityState === "ready" && slots.length === 0 && <p className="mt-4 text-sm text-[var(--muted)]">No times left on this date. Please choose another date.</p>}
           {availabilityState === "ready" && booking.booking_mode === "CUSTOM_ORDER" && slots.length > 0 ? (
             <label className="mt-5 block text-sm font-semibold">New start time
               <TimeInput required min={slots[0].start_time.slice(0, 5)} max={slots[0].end_time.slice(0, 5)} value={selectedStart} onChange={(event) => setSelectedStart(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
