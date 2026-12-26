@@ -180,8 +180,9 @@ async def get_managed_booking(
         appointment_items=getattr(booking, "appointment_items", None),
         refund_resolution=getattr(booking, "refund_resolution", None),
         amount_paid=getattr(booking, "amount_paid", 0),
-        refund_message=refund_text(booking, can_retain(booking, merchant.timezone))
-        if getattr(booking, "refund_due", False) else None,
+        refund_message=refund_text(
+            booking, can_retain(booking, merchant.timezone, include_pending_claim=True),
+        ) if getattr(booking, "refund_due", False) else None,
         hold_expires_at=booking.hold_expires_at,
         server_now=clock(),
         booking_window_end=booking_window_end(merchant, clock()),

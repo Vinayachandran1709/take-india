@@ -202,9 +202,11 @@ async def test_cancel_and_payment_claim_race_can_record_late_verified_receipt(
     assert reread["booking_status"] == "CANCELLED" and reread["amount_paid"] == "25.00"
     assert reread["refund_message"] == "We will return your ₹25."
 
-@pytest.mark.parametrize("timely_claim", (False, True))
+@pytest.mark.parametrize(("timely_claim", "reject_after_cancel"), [
+    (False, False), (True, False), (True, True),
+])
 async def test_owner_customer_requested_cancellation_refunds_unclaimed_late_receipt(
-    v1_client, db, monkeypatch, timely_claim,
+    v1_client, db, monkeypatch, timely_claim, reject_after_cancel,
 ):
     owner = await merchant(db)
     owner.upi_id = "studio@upi"
@@ -234,22 +236,31 @@ async def test_owner_customer_requested_cancellation_refunds_unclaimed_late_rece
     now += timedelta(minutes=1)
     response = await v1_client.post(owned + "/cancel", json={"reason": "CUSTOMER_REQUEST"})
     assert response.status_code == 200
+    if timely_claim:
+        owner_review = (await v1_client.get(owned)).json()
+        assert owner_review["review_may_retain"] is True and owner_review["can_retain"] is False
+        review = (await v1_client.get(private)).json()
+        assert "the cancellation rule you accepted applies." in review["refund_message"]
+    if reject_after_cancel:
+        rejected = await v1_client.post(owned + "/payment/not-received")
+        assert rejected.status_code == 200
+    retain = timely_claim and not reject_after_cancel
     now += timedelta(minutes=1)
     response = await v1_client.post(owned + "/payment/received", json={"received": True})
     assert response.status_code == 200 and response.json()["refund_due"] is True
     owner_view = (await v1_client.get(owned)).json()
     customer_view = (await v1_client.get(private)).json()
     assert owner_view["booking_status"] == customer_view["booking_status"] == "CANCELLED"
-    assert owner_view["can_retain"] is timely_claim
+    assert owner_view["can_retain"] is retain
     message = (
-        "As per the rule you accepted, the payment is not returned." if timely_claim
+        "As per the rule you accepted, the payment is not returned." if retain
         else "We will return your ₹25."
     )
     assert customer_view["refund_message"] == message
     resolved = await v1_client.post(owned + "/refund-resolution", json={
         "outcome": "retained", "owner_attested": True,
     })
-    assert resolved.status_code == (200 if timely_claim else 409)
+    assert resolved.status_code == (200 if retain else 409)
 
 
 async def test_legacy_request_split_windows_match_both_move_routes(v1_client, db, monkeypatch):
@@ -278,7 +289,7 @@ async def test_legacy_request_split_windows_match_both_move_routes(v1_client, db
     await db.flush()
     identifier, booking_id = owner.id, booking.id
     await db.commit()
-    now = NOW + timedelta(hours=4, seconds=20)
+    now = NOW + timedelta(hours=4)
     monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: now)
 
     async def current(session: DatabaseSession):
@@ -292,12 +303,18 @@ async def test_legacy_request_split_windows_match_both_move_routes(v1_client, db
         assert response.status_code == 200
         data = response.json()
         assert data["booking_mode"] == "CUSTOM_ORDER"
-        slot_bounds = [(row["start_time"], row["latest_start_time"]) for row in data["available_slots"]]
+        slot_bounds = [
+            (row["start_time"], row["latest_start_time"]) for row in data["available_slots"]
+        ]
         assert slot_bounds == [("09:31", "11:00"), ("14:00", "17:00")]
+    now += timedelta(seconds=20)
+    fractional = await v1_client.get(customer_url + "/available-slots", params={"date": str(day)})
+    assert fractional.status_code == 200
+    assert fractional.json()["available_slots"][0]["start_time"] == "09:31"
     bad = await v1_client.post(customer_url + "/reschedule", json={
         "new_booking_date": str(day), "new_start_time": "09:30",
     })
-    assert bad.status_code == 409
+    assert bad.status_code == 400
     good = await v1_client.post(customer_url + "/reschedule", json={
         "new_booking_date": str(day), "new_start_time": "15:00",
     })

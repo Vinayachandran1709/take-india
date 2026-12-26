@@ -162,6 +162,9 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
         staff_name=staff[0] if staff else None,
         intake_responses=getattr(booking, "custom_field_responses", {}) or {},
         can_retain=can_retain(booking, merchant.timezone),
+        review_may_retain=booking.advance_status == "CLAIMED" and can_retain(
+            booking, merchant.timezone, include_pending_claim=True,
+        ),
         can_message=can_message,
         last_message_kind=last_kind if (
             can_message and last_kind and message_allowed(last_kind, booking, merchant, now)
@@ -224,7 +227,9 @@ async def owner_move_slots(
         Service.id == booking.service_id, Service.merchant_id == merchant.id,
     ))
     if (
-        booking.booking_status != BookingStatus.CONFIRMED or service is None or not service.is_active
+        booking.booking_status != BookingStatus.CONFIRMED
+        or service is None
+        or not service.is_active
     ):
         raise AppError("SLOT_UNAVAILABLE", "This booking cannot be moved.", 409)
     slots = await booking_move_availability(
@@ -540,6 +545,8 @@ async def record_not_received(
     now = clock()
     cancel_booking(booking, now=now, payment_not_received=True)
     booking.payment_review_required = False
+    if already_closed:
+        booking.refund_resolution = "not_received"
     if not already_closed:
         await add_message_task(db, booking, "PAYMENT_NOT_RECEIVED", now)
     await db.commit()
@@ -850,7 +857,7 @@ async def preview_booking_message(
     ))
     data = preview(
         db, payload.kind, booking, merchant, service.title, customer, task,
-        can_retain=can_retain(booking, merchant.timezone),
+        can_retain=can_retain(booking, merchant.timezone, include_pending_claim=True),
     )
     await db.commit()
     return data

@@ -61,7 +61,7 @@ export function OwnerReschedule({ booking, onDone, onClose }: {
       <select aria-label={slots.request && !loading ? 'Available time window' : 'Available time'} required
         disabled={loading || busy} value={chosen ? slotKey(chosen) : start}
         onChange={(event) => { setStart(event.target.value); setRequestTime('') }}>
-        <option value="">{loading ? 'Loading availability…' : 'Choose a time'}</option>
+        {(!slots.request || loading) && <option value="">{loading ? 'Loading availability…' : 'Choose a time'}</option>}
         {!loading && slots.items.map((slot) => <option key={slotKey(slot)} value={slotKey(slot)}>
           {displayTime(slot.start_time)}{slots.request && slot.latest_start_time ? '–' + displayTime(slot.latest_start_time) :
             slot.teacher_name ? ' · ' + slot.teacher_name : slot.available_staff?.length

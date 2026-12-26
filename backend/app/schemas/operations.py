@@ -24,6 +24,7 @@ class OwnerBooking(BaseModel):
     staff_name: str | None = None
     intake_responses: dict[str, object] = Field(default_factory=dict)
     can_retain: bool = False
+    review_may_retain: bool = False
     can_message: bool = False
     last_message_kind: str | None = None
     pending_message_kind: str | None = None

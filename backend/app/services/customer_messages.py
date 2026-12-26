@@ -93,6 +93,11 @@ def refund_text(booking, can_retain):
     if not booking.refund_due:
         return ""
     if booking.advance_status == "CLAIMED":
+        if can_retain:
+            return (
+                "We will check your payment. If we received it, "
+                "the cancellation rule you accepted applies."
+            )
         return "We will check your payment and return it if we received it."
     if booking.advance_status == "RECEIVED":
         if can_retain:

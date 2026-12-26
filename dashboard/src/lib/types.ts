@@ -160,6 +160,7 @@ export type OwnerBooking = {
   staff_requested?: boolean | null
   can_correct?: boolean
   can_retain?: boolean
+  review_may_retain?: boolean
   can_message?: boolean
   refund_resolution?: string
   booking_status: string

@@ -35,19 +35,26 @@ def effective_advance_rule(merchant):
     return rule, hours if rule == "REFUND_UNTIL" else 0
 
 
-def can_retain(booking, timezone):
+def can_retain(booking, timezone, *, include_pending_claim=False):
+    status = getattr(booking, "advance_status", None)
+    cancelled = getattr(booking, "cancelled_at", None)
+    claimed = getattr(booking, "payment_claimed_at", None)
+    pending_claim = (
+        include_pending_claim and status == "CLAIMED" and claimed is not None
+        and cancelled is not None and claimed <= cancelled
+    )
     if not (
         getattr(booking, "refund_due", False)
         and booking.booking_status == BookingStatus.CANCELLED
         and getattr(booking, "cancelled_by_customer", False)
         and getattr(booking, "retention_disclosed", False)
-        and booking.advance_status == "RECEIVED"
-        and 0 < booking.amount_paid <= booking.amount_to_pay
+        and (
+            (pending_claim and booking.amount_to_pay > 0)
+            or (status == "RECEIVED" and 0 < booking.amount_paid <= booking.amount_to_pay)
+        )
     ):
         return False
-    cancelled = getattr(booking, "cancelled_at", None)
     received = getattr(booking, "payment_received_at", None)
-    claimed = getattr(booking, "payment_claimed_at", None)
     # A transfer recorded after an unclaimed hold closed must be returned.
     # Previously resolved missing payments also cannot be retained on late receipt.
     if getattr(booking, "refund_resolution", None) == "not_received" or (

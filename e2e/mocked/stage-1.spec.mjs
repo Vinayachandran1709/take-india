@@ -192,6 +192,7 @@ test('owner adds private-storage photos and customers see the gallery', async ({
   await page.goto('/synthetic-studio');
   await expect(page.getByRole('img', { name: 'Synthetic appointment, photo 1', exact: true })).toBeVisible();
   await page.getByRole('link', { name: /Synthetic appointment/ }).click();
+  await expect(page.getByRole('heading', { name: 'Synthetic appointment', exact: true })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Synthetic appointment, photo 1', exact: true })).toBeVisible();
   const fourth = page.getByRole('button', { name: 'Show photo 4', exact: true });
   for (const width of [360, 390]) {
@@ -278,7 +279,7 @@ test('payment cards show the agreed wording for each payment and refund state', 
     { name: 'pay-at-visit', data: { booking_status: 'CONFIRMED', advance_status: 'PAY_AT_VENUE' },
       text: ['₹100 to pay at the visit'] },
     { name: 'free', data: { booking_status: 'CONFIRMED', advance_status: 'PAY_AT_VENUE', total_amount: '0' },
-      text: ['Free'] },
+      text: ['Free'], hide: ['Payment received (₹0)'] },
     { name: 'duplicate-reference', data: { payment_txn_ref: 'SYNTHETIC012', reference_used_before: true },
       text: ['Customer says they paid ₹25', 'Check your bank or UPI app before you accept this payment.',
         'This UPI reference was also used on another booking. Check carefully.',
@@ -289,6 +290,10 @@ test('payment cards show the agreed wording for each payment and refund state', 
     { name: 'late-claim', data: { booking_status: 'CANCELLED', advance_status: 'CLAIMED', refund_due: true },
       text: ['Did this payment arrive? If yes, return it. If not, close this.'],
       buttons: ['Payment received (₹25). Booking stays closed, return the money', 'Money returned', 'Payment never arrived'] },
+    { name: 'claim-agreed-rule', data: { booking_status: 'CANCELLED', advance_status: 'CLAIMED', refund_due: true, review_may_retain: true },
+      text: ['Did this payment arrive? If yes, apply the rule the customer accepted. If not, close this.'],
+      buttons: ['Payment received (₹25). Booking stays closed, apply the agreed cancellation rule'],
+      hide: ['Keep the money (customer accepted this rule)'] },
     { name: 'refund-due', data: { booking_status: 'CANCELLED', advance_status: 'RECEIVED', amount_paid: '25', refund_due: true, can_retain: true },
       text: ['Return ₹25 to the customer.'],
       buttons: ['Money returned', 'Keep the money (customer accepted this rule)'] },
@@ -304,6 +309,7 @@ test('payment cards show the agreed wording for each payment and refund state', 
     else await page.reload();
     for (const message of sample.text) await expect(page.getByText(message, { exact: true })).toBeVisible();
     for (const button of sample.buttons ?? []) await expect(page.getByRole('button', { name: button, exact: true })).toBeVisible();
+    for (const button of sample.hide ?? []) await expect(page.getByRole('button', { name: button, exact: true })).toHaveCount(0);
     await expect(page.getByText(/receipt unverified|offline refund review|Payment needs owner verification/)).toHaveCount(0);
     if (sample.name === 'duplicate-reference') {
       const shown = page.waitForEvent('dialog').then(async dialog => {
@@ -341,7 +347,7 @@ test('both private views can move a legacy request inside a later time window', 
   expect(fixture.ok()).toBe(true);
   const { management_token: token } = await fixture.json();
   await page.goto('/manage/' + token);
-  await page.getByRole('combobox', { name: 'Available time window', exact: true }).selectOption({ index: 1 });
+  await page.getByRole('combobox', { name: 'Available time window', exact: true }).selectOption({ label: '2:00 PM–5:00 PM' });
   await fillTime(page, 'New start time', '15:15');
   await capture390(page, 'manage-request-split-hours');
   await page.getByRole('button', { name: 'Reschedule booking', exact: true }).click();
@@ -351,7 +357,7 @@ test('both private views can move a legacy request inside a later time window', 
   await login(page, '/dashboard/bookings/' + id);
   await page.getByRole('button', { name: 'Reschedule', exact: true }).click();
   const form = page.getByRole('form', { name: 'Reschedule booking', exact: true });
-  await form.getByRole('combobox', { name: 'Available time window', exact: true }).selectOption({ index: 1 });
+  await form.getByRole('combobox', { name: 'Available time window', exact: true }).selectOption({ label: '2:00 PM–5:00 PM' });
   await fillTime(form, 'New start time', '16:15');
   await form.getByRole('checkbox', { name: 'The customer agreed to this new time.', exact: true }).check();
   await capture390(page, 'owner-request-split-hours');

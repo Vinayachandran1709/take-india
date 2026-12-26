@@ -27,7 +27,7 @@ const p=spawnSync(python,['../e2e/isolated-backend.py'],{cwd:root+'/backend',env
 for(const line of (p.stdout??'').split(/\r?\n/)){
  const summary=line.match(/^(?:=+\s+)?(\d+ (?:passed|failed|errors?|skipped)(?:, \d+ (?:passed|failed|errors?|skipped|warnings?))* in [\d.]+s)(?: \([0-9:]+\))?(?:\s+=+)?$/);
  const failure=line.match(/^(?:FAILED|ERROR) tests[\\/](test_\w+\.py::\w+)/);
- const where=line.match(/(?:^|[\\/])(\w+\.py:\d+): (\w+Error|assert)/);
+ const where=line.match(/\b(test_\w+\.py:\d+): (\w+Error|assert)/);
  if(summary)console.log(summary[1]);
  if(failure)console.log(failure[1]);
  if(where)console.log(where[1],where[2],line.match(/assert [0-9]+ == [0-9]+/)?.[0]??'');

@@ -22,7 +22,7 @@ export function ServicePhotos({ title, photos }: { title: string; photos: Photo[
         return thumb && <button type="button" key={item.id} aria-pressed={index === position}
           onClick={() => setActive(position)} aria-label={"Show photo " + (position + 1)}
           className="min-h-11 shrink-0 rounded-xl border p-1">
-          <Image src={thumb} alt={title + ", photo " + (position + 1)} width={80} height={64}
+          <Image src={thumb} alt="" width={80} height={64}
             unoptimized className="aspect-[4/3] w-20 rounded-lg object-cover" />
         </button>;
       })}
