@@ -1,3 +1,4 @@
+import { CommonQuestions } from "@/components/common-questions";
 import { ArrowLeft, BadgeIndianRupee, Clock3 } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -52,6 +53,7 @@ export default async function ServicePage({
           </section>
           {storefront.merchant.accepting_bookings ? <BookingForm otherServices={storefront.services} advanceRule={storefront.merchant.advance_rule} refundHours={storefront.merchant.advance_refund_hours} cutoff={storefront.merchant.change_cutoff_hours} cancellationAllowed={storefront.merchant.customer_cancellations_allowed} slug={slug} service={service} businessName={storefront.merchant.business_name} businessPhone={storefront.merchant.phone_number} businessVertical={storefront.merchant.business_vertical} minDate={today} maxDate={storefront.merchant.booking_window_end} initialDate={date} initialSession={typeof query.session === "string" ? query.session : ""} /> : <p role="status" className="rounded-3xl border border-[#e6cf9b] bg-[#fff8e9] p-6 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}
         </div>
+        <CommonQuestions questions={storefront.faqs} />
       </div>
       <BusinessActions merchant={storefront.merchant} bookHref="#booking-form" />
     </main>

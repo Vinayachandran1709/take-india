@@ -1,3 +1,4 @@
+import { CommonQuestions } from "@/components/common-questions";
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
@@ -61,6 +62,7 @@ export default async function MerchantStorefront({ params }: PageProps<"/[slug]"
           </div>
         )}
         {storefront.merchant.accepting_bookings && <ClassTimetable slug={slug} services={storefront.services} today={merchantToday(storefront.merchant.timezone)} lastDate={storefront.merchant.booking_window_end} timezone={storefront.merchant.timezone} />}
+        <CommonQuestions questions={storefront.faqs} />
         <BusinessDetails storefront={storefront} />
       </section>
       <BusinessActions merchant={storefront.merchant} bookHref="#services" />

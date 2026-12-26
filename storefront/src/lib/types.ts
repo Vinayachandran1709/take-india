@@ -50,7 +50,10 @@ export type Service = {
   reschedule_cutoff_hours: number | null;
 };
 
+export type PublicFaq = { question: string; answer: string };
+
 export type Storefront = {
+  faqs?: PublicFaq[];
   merchant: {
     advance_rule?: "REFUND_UNTIL" | "KEEP" | null;
     advance_refund_hours?: number | null;

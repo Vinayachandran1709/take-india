@@ -1,4 +1,4 @@
-import { CalendarRange, CreditCard, LayoutDashboard, LogOut, Settings, Sparkles, Store, Users, List } from 'lucide-react'
+import { CircleHelp, CalendarRange, CreditCard, LayoutDashboard, LogOut, Settings, Sparkles, Store, Users, List } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
@@ -11,6 +11,7 @@ const links = [
   { to: '/dashboard/customers', label: 'Customers', icon: Users },
   { to: '/dashboard/services', label: 'Services', icon: Store },
   { to: '/dashboard/schedules', label: 'Schedules', icon: CalendarRange },
+  { to: '/dashboard/questions', label: 'Questions', icon: CircleHelp },
   { to: '/dashboard/settings', label: 'Settings', icon: Settings },
   { to: '/dashboard/billing', label: 'Billing', icon: CreditCard },
 ]

@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.api.dependencies import CurrentClock, DatabaseSession
 from app.core.exceptions import AppError
-from app.models import Merchant, OperatingHour, Service, ServiceCustomField
+from app.models import Merchant, MerchantFaq, OperatingHour, Service, ServiceCustomField
 from app.schemas.api import (
     AvailabilityResponse,
     CustomFieldOut,
@@ -18,6 +18,7 @@ from app.schemas.api import (
     StorefrontResponse,
 )
 from app.schemas.appointments import AppointmentSelection
+from app.schemas.faqs import PublicFaq
 from app.services.appointments import resolve_appointment
 from app.services.availability_service import appointment_availability, get_availability
 from app.services.billing_service import billing_summary
@@ -145,6 +146,11 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
     )
     return StorefrontResponse(
         merchant=merchant_view,
+        faqs=[PublicFaq.model_validate(item) for item in await db.scalars(
+            select(MerchantFaq)
+            .where(MerchantFaq.merchant_id == merchant.id, MerchantFaq.is_active.is_(True))
+            .order_by(MerchantFaq.sort_order, MerchantFaq.id)
+        )],
         categories=sorted({service.category for service in services}),
         services=public_services,
         hours=[

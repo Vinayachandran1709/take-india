@@ -32,12 +32,13 @@ const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1H
 const taskId = '00000000-0000-4000-8000-000000000005';
 let token, status, ownerBooking, exceptions, confirmations, session, csrf, task, paymentAmount;
 let photos = [];
+let faqs = [];
 function reset() {
   Object.assign(merchant, baselineMerchant);
   merchant.onboarding_status = 'complete'; merchant.slug = 'synthetic-studio';
   session = null; csrf = randomBytes(32).toString('hex');
   token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT'; paymentAmount = '25.00';
-  exceptions = []; confirmations = 0; task = null; photos = [];
+  exceptions = []; confirmations = 0; task = null; photos = []; faqs = [];
   ownerBooking = { id: bookingId, service_id: serviceId, service_title: services[0].title,
     booking_reference: 'TI-SYNTHETIC-1', customer_name: 'Synthetic Customer', customer_phone: '+919000000002',
     booking_date: '2030-01-07', start_time: '10:00:00', end_time: '11:00:00',
@@ -153,6 +154,10 @@ http.createServer(async (request, response) => {
   if (path === '/api/v1/onboarding/identity') { Object.assign(merchant, input, { onboarding_status: 'service' }); return reply({ merchant, first_service: null }); }
   if (path === '/api/v1/onboarding/first-service') { merchant.onboarding_status = 'policy'; return reply({ merchant, first_service: services[0] }); }
   if (path === '/api/v1/onboarding/finish') { Object.assign(merchant, input, { onboarding_status: 'complete' }); return reply({ merchant, first_service: services[0] }); }
+  if (path === '/api/v1/merchants/me/faqs' && signedIn) {
+    if (request.method === 'PUT') faqs = input;
+    return reply(faqs);
+  }
   if (path === '/api/v1/merchants/me/share') return reply({ url: `http://127.0.0.1:3300/${merchant.slug}`, qr_image: tinyPng });
   if (path === '/api/v1/auth/slug-available') return reply({ available: true });
   if (path === '/api/v1/storefront') return reply({ slugs: ['synthetic-studio'] });
@@ -162,7 +167,7 @@ http.createServer(async (request, response) => {
   if (path.endsWith('/custom-fields')) return reply([]);
   if (path === '/api/v1/storefront/synthetic-studio') return reply({
     merchant, services: services.map(service => ({ ...service, photos: photos.filter(photo => photo.service_id === service.id) })),
-    hours, categories: ['Services'],
+    hours, categories: ['Services'], faqs: faqs.filter(item => item.is_active),
   });
   if (path.startsWith('/api/v1/storefront/synthetic-type-')) {
     const type = Number(path.split('-').at(-1));

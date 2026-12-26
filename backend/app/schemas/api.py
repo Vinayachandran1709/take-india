@@ -20,6 +20,7 @@ from app.core.verticals import VERTICAL_TYPES
 from app.models.enums import BookingMode, BusinessType, CustomFieldType
 from app.schemas.appointments import AppointmentOptions, AppointmentSelection, AppointmentTotal
 from app.schemas.billing import BillingSummary
+from app.schemas.faqs import PublicFaq
 from app.services.payment_policy import effective_payment_mode
 from app.services.upi import validate_upi_id
 
@@ -634,6 +635,7 @@ class PublicServiceOut(ApiModel):
 
 class StorefrontResponse(ApiModel):
     merchant: PublicMerchantOut
+    faqs: list[PublicFaq] = Field(default_factory=list)
     categories: list[str]
     services: list[PublicServiceOut]
     hours: list[OperatingHourIn] = Field(default_factory=list)

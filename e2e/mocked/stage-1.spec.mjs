@@ -153,3 +153,37 @@ test('owner adds private-storage photos and customers see the gallery', async ({
   await expect(page.getByRole('img', { name: 'Synthetic appointment, photo 1', exact: true })).toBeVisible();
   await capture390(page, 'service-photos-storefront');
 });
+
+test('questions can be drafted, reordered, copied and read as plain text', async ({ page }) => {
+  await login(page, '/dashboard/questions');
+  await page.getByRole('button', { name: 'How do I pay?', exact: true }).click();
+  await expect(page.getByLabel('Answer', { exact: true })).toHaveValue('');
+  await page.getByLabel('Answer', { exact: true }).fill('<b>Pay at the visit</b>');
+  await page.getByRole('button', { name: 'How early should I come?', exact: true }).click();
+  await page.getByLabel('Answer', { exact: true }).nth(1).fill('Come five minutes early.');
+  await page.getByRole('checkbox', { name: 'Show on store', exact: true }).nth(1).uncheck();
+  await page.getByRole('button', { name: 'Move up', exact: true }).nth(1).click();
+  await expect(page.getByLabel('Question', { exact: true }).first()).toHaveValue('How early should I come?');
+  page.once('dialog', async dialog => {
+    expect(dialog.message()).toContain('unsaved');
+    await dialog.dismiss();
+  });
+  await page.getByRole('link', { name: 'Services', exact: true }).click();
+  await expect(page).toHaveURL(DASH + '/dashboard/questions');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: text => { window.mockFaqCopy = text; return Promise.resolve(); } },
+  }));
+  await page.getByRole('button', { name: 'Copy reply', exact: true }).nth(1).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Reply copied.' })).toBeVisible();
+  expect(await page.evaluate(() => window.mockFaqCopy)).toBe(
+    '<b>Pay at the visit</b>\n\nBook here: http://127.0.0.1:3300/synthetic-studio',
+  );
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Questions saved.' })).toBeVisible();
+  await capture390(page, 'common-questions-dashboard');
+  await page.goto('/synthetic-studio');
+  await page.getByText('How do I pay?', { exact: true }).click();
+  await expect(page.getByText('<b>Pay at the visit</b>', { exact: true })).toBeVisible();
+  await expect(page.getByText('How early should I come?', { exact: true })).toHaveCount(0);
+  await capture390(page, 'common-questions-storefront');
+});
