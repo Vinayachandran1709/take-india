@@ -13,6 +13,7 @@ import { apiBaseUrl } from "@/lib/api";
 import { PaymentChecking } from "@/components/payment-checking";
 import { PaymentPanel } from "@/components/payment-panel";
 import { PaymentTerms } from "@/components/payment-terms";
+import { useHydrated } from "@/lib/use-hydrated";
 import type { Availability, AvailabilitySlot, ManagedBooking } from "@/lib/types";
 
 function requestError(error: unknown): string {
@@ -30,6 +31,7 @@ const bookingStatusLabels = {
 };
 
 export function ManageClient({ token, initialBooking }: { token: string; initialBooking: ManagedBooking }) {
+  const hydrated = useHydrated();
   const [booking, setBooking] = useState(initialBooking);
   const [bookingDate, setBookingDate] = useState(initialBooking.booking_date);
   const [availability, setAvailability] = useState<Availability | null>(null);
@@ -166,7 +168,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       {booking.refund_resolution === "retained" && <p>Advance retained under the cancellation policy you accepted.</p>}
       {booking.booking_status === "EXPIRED" && <p className="mt-4">This hold expired. Do not pay; contact the business if you already paid.</p>}
 
-      {booking.whatsapp_updates_enabled && <button type="button" disabled={busy} onClick={() => void stopUpdates()} className="mt-5 rounded-xl border border-[var(--border)] px-4 py-3 font-semibold">Stop WhatsApp messages from {booking.business_name}</button>}
+      {booking.whatsapp_updates_enabled && <button type="button" disabled={!hydrated || busy} onClick={() => void stopUpdates()} className="mt-5 rounded-xl border border-[var(--border)] px-4 py-3 font-semibold">Stop WhatsApp messages from {booking.business_name}</button>}
       {message && <p role="status" className="mt-5 rounded-2xl border border-[#b8dbc8] bg-[#f3fbf6] p-4 text-[var(--brand)]">{message}</p>}
       {error && <p role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</p>}
 
@@ -179,25 +181,25 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
         <form onSubmit={reschedule} className="mt-7 rounded-3xl border border-[var(--border)] bg-white p-6 shadow-sm">
           <h2 className="flex items-center gap-2 text-xl font-bold"><CalendarDays size={20} />Choose a new time</h2>
           <label className="mt-5 block text-sm font-semibold">Date
-            <input type="date" required max={booking.booking_window_end ?? undefined} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
+            <input type="date" required disabled={!hydrated} max={booking.booking_window_end ?? undefined} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
           </label>
           {availabilityState === "loading" && <p className="mt-4 flex items-center gap-2 text-sm text-[var(--muted)]"><LoaderCircle size={17} className="animate-spin" />Checking availability…</p>}
           {availabilityState === "error" && <p role="alert" className="mt-4 text-sm text-red-700">Availability could not be loaded. Try another date.</p>}
           {availabilityState === "ready" && slots.length === 0 && <p className="mt-4 text-sm text-[var(--muted)]">No times left on this date. Please choose another date.</p>}
           {availabilityState === "ready" && booking.booking_mode === "CUSTOM_ORDER" && slots.length > 0 ? (
             <label className="mt-5 block text-sm font-semibold">New start time
-              <TimeInput required min={slots[0].start_time.slice(0, 5)} max={slots[0].end_time.slice(0, 5)} value={selectedStart} onChange={(event) => setSelectedStart(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
+              <TimeInput required disabled={!hydrated} min={slots[0].start_time.slice(0, 5)} max={(slots[0].latest_start_time ?? slots[0].end_time).slice(0, 5)} value={selectedStart} onChange={(event) => setSelectedStart(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
             </label>
           ) : availabilityState === "ready" && slots.length > 0 ? (
             <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Available times">
               {slots.map((slot) => (
-                <button key={`${slot.start_time}-${slot.batch_schedule_id ?? ""}`} type="button" aria-pressed={selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "")} onClick={() => { setSelectedStart(slot.start_time.slice(0, 5)); setSelectedBatch(slot.batch_schedule_id ?? ""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "") ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
+                <button key={`${slot.start_time}-${slot.batch_schedule_id ?? ""}`} type="button" disabled={!hydrated} aria-pressed={selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "")} onClick={() => { setSelectedStart(slot.start_time.slice(0, 5)); setSelectedBatch(slot.batch_schedule_id ?? ""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "") ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
                   {displayTime(slot.start_time)}{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}
                 </button>
               ))}
             </div>
           ) : null}
-          <button type="submit" disabled={!selectedStart || busy || availabilityState !== "ready"} className="mt-5 w-full rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white disabled:opacity-50">
+          <button type="submit" disabled={!hydrated || !selectedStart || busy || availabilityState !== "ready"} className="mt-5 w-full rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white disabled:opacity-50">
             {busy ? "Saving…" : "Reschedule booking"}
           </button>
         </form>
@@ -206,7 +208,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       {booking.can_cancel && (
         <section className="mt-7 rounded-3xl border border-[var(--border)] bg-white p-6 shadow-sm">
           <h2 className="text-xl font-bold">Need to cancel?</h2>
-          <button type="button" onClick={() => void cancel()} disabled={busy} className="mt-4 rounded-xl border border-red-300 px-5 py-3 font-semibold text-red-700 disabled:opacity-50">
+          <button type="button" onClick={() => void cancel()} disabled={!hydrated || busy} className="mt-4 rounded-xl border border-red-300 px-5 py-3 font-semibold text-red-700 disabled:opacity-50">
             {busy ? "Please wait…" : "Cancel booking"}
           </button>
         </section>

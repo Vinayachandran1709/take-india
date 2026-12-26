@@ -157,4 +157,7 @@ async def test_legacy_custom_order_manage_slots_preserve_saved_duration(monkeypa
     rows = await availability.booking_move_availability(
         None, merchant, Row(booking_mode="CUSTOM_ORDER"), booking, NOW.date(), NOW, customer=True,
     )
-    assert rows == [{"start_time": "13:00", "end_time": "14:00", "available": True}]
+    assert rows == [{
+        "start_time": "13:00", "end_time": "16:00", "available": True,
+        "latest_start_time": "15:00",
+    }]

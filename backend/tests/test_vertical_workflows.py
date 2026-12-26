@@ -297,3 +297,25 @@ async def test_customer_notice_across_midnight_and_window_owner_bypass(v1_client
         str(offering.id), booking_date=later["date"], start_time="00:30",
     ))
     assert outside.status_code == 409 and outside.json()["error"]["code"] == "TOO_FAR"
+
+async def test_class_listing_and_creation_both_exclude_its_exact_start(v1_client, db, monkeypatch):
+    owner = await merchant(db)
+    offering = await service(
+        db, owner.id, mode=BookingMode.BATCH, advance="0", duration=None, capacity=3,
+    )
+    schedule = BatchSchedule(
+        merchant_id=owner.id, service_id=offering.id, day_of_week=1,
+        start_time=time(10), end_time=time(11), max_capacity=3,
+    )
+    db.add_all([schedule, monday_hours(owner.id)])
+    await db.commit()
+    now = datetime(2030, 1, 7, 4, 30, tzinfo=UTC)
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: now)
+    listed = await v1_client.get(lookup(owner), params={
+        "service_id": str(offering.id), "date": "2030-01-07",
+    })
+    assert listed.status_code == 200 and listed.json()["available_slots"] == []
+    denied = await v1_client.post("/api/v1/bookings/initiate", json=booking_payload(
+        str(offering.id), start_time=None, batch_schedule_id=str(schedule.id),
+    ))
+    assert denied.status_code == 409 and denied.json()["error"]["code"] == "BATCH_UNAVAILABLE"

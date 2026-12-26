@@ -92,6 +92,7 @@ export type Storefront = {
 export type AvailabilitySlot = {
   demo_seats_remaining?: number;
   start_time: string;
+  latest_start_time?: string;
   end_time: string;
   available: boolean;
   available_staff?: { id: string; name: string }[];

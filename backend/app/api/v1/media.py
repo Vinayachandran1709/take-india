@@ -1,12 +1,15 @@
 """Owner photo management and a public read-only proxy into private storage."""
 
-from typing import Annotated, Literal
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
+from python_multipart.exceptions import MultipartParseError
 from sqlalchemy import or_, select
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 from app.api.dependencies import CurrentMerchant, DatabaseSession, require_billing_access
 from app.api.v1.services import lock_merchant_policy, scoped_service
@@ -85,21 +88,63 @@ async def owner_photos(merchant: CurrentMerchant, db: DatabaseSession, response:
     ))
 
 
-@router.post("/media", response_model=MediaOut, status_code=201)
-async def upload_photo(
-    merchant: CurrentMerchant,
-    db: DatabaseSession,
-    file: Annotated[UploadFile, File()],
-    purpose: Annotated[Literal["LOGO", "COVER", "SERVICE"], Form()],
-    service_id: Annotated[UUID | None, Form()] = None,
-):
-    if (purpose == "SERVICE") != (service_id is not None):
-        raise AppError("VALIDATION_ERROR", "Choose the service for this photo.", 400)
+async def bounded_photo_form(request: Request):
+    limit = media.MAX_UPLOAD + 64 * 1024
+    size = 0
+
+    async def bounded_stream():
+        nonlocal size
+        async for block in request.stream():
+            size += len(block)
+            if size > limit:
+                raise MultiPartException(media.INVALID)
+            yield block
+
+    if request.headers.get("content-type", "").split(";", 1)[0] != "multipart/form-data":
+        raise media.invalid_image()
+    try:
+        return await MultiPartParser(
+            request.headers, bounded_stream(), max_files=1, max_fields=2, max_part_size=1024,
+        ).parse()
+    except (MultiPartException, MultipartParseError) as exc:
+        raise media.invalid_image() from exc
+
+
+@router.post("/media", response_model=MediaOut, status_code=201, openapi_extra={
+    "requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
+        "type": "object", "required": ["file", "purpose"],
+        "properties": {
+            "file": {"type": "string", "format": "binary"},
+            "purpose": {"type": "string", "enum": ["LOGO", "COVER", "SERVICE"]},
+            "service_id": {"type": "string", "format": "uuid"},
+        },
+    }}}},
+})
+async def upload_photo(merchant: CurrentMerchant, db: DatabaseSession, request: Request):
     await upload_limit.check(f"media:{merchant.id}", max_requests=60, window_seconds=3600)
-    if service_id is not None:
-        await scoped_service(service_id, merchant.id, db)
-    storage = await run_in_threadpool(media.get_storage)
-    raw = await file.read(media.MAX_UPLOAD + 1)
+    form = await bounded_photo_form(request)
+    try:
+        file = form.get("file")
+        if not isinstance(file, UploadFile):
+            raise media.invalid_image()
+        purpose = form.get("purpose")
+        if not isinstance(purpose, str) or purpose not in {"LOGO", "COVER", "SERVICE"}:
+            raise AppError("VALIDATION_ERROR", "Choose where this photo will appear.", 400)
+        submitted_service = form.get("service_id")
+        if submitted_service is not None and not isinstance(submitted_service, str):
+            raise AppError("VALIDATION_ERROR", "Choose the service for this photo.", 400)
+        try:
+            service_id = UUID(submitted_service) if submitted_service else None
+        except ValueError as exc:
+            raise AppError("VALIDATION_ERROR", "Choose the service for this photo.", 400) from exc
+        if (purpose == "SERVICE") != (service_id is not None):
+            raise AppError("VALIDATION_ERROR", "Choose the service for this photo.", 400)
+        if service_id is not None:
+            await scoped_service(service_id, merchant.id, db)
+        storage = await run_in_threadpool(media.get_storage)
+        raw = await file.read(media.MAX_UPLOAD + 1)
+    finally:
+        await form.close()
     image = await run_in_threadpool(media.encode_image, raw)
     identifier, large, small = media.photo_keys(merchant.id)
     url = media.photo_address(merchant.id, identifier, "large")

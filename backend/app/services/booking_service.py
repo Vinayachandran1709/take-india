@@ -394,7 +394,7 @@ async def batch_values(
     if session is None:
         raise AppError("BATCH_UNAVAILABLE", "This class is unavailable on that date", 409)
     session_start = local_datetime(payload.booking_date, session.start_time, merchant.timezone)
-    if session_start < require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone)):
+    if session_start <= require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone)):
         raise AppError("BATCH_UNAVAILABLE", "This batch is unavailable on the selected date", 409)
     if session.staff_member_id is not None:
         teacher = await db.scalar(

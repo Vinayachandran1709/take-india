@@ -2,12 +2,15 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn } from '../acceptance/fixtures.mjs';
-import { API, DASH, STORE, DAY, createOwner, result, book, bookingId, claim, clock, control, snapshot, verifyAlertPhone } from './helpers.mjs';
+import { API, DASH, STORE, DAY, createOwner, result, book, bookingId, claim, clock, control, snapshot, verifyAlertPhone, ownerSession, providerRoutes } from './helpers.mjs';
 
 const shotDir = resolve('..', 'work', 'stage-1-screens');
 async function capture(page, name) {
   if ((page.viewportSize()?.width ?? 500) >= 500) return;
+  await page.setViewportSize({ width: 360, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await mkdir(shotDir, { recursive: true });
   await page.screenshot({ path: resolve(shotDir, name + '.png'), fullPage: true, scale: 'css' });
 }
@@ -26,7 +29,41 @@ async function allowCopy(page) {
 }
 
 test('Stage 1 journey 1: full-payment setup, both contact checks, photos, questions and store', async ({ page }) => {
-  const owner = await createOwner(page.request, { full: true });
+  const slug = 'synthetic-' + randomUUID().slice(0, 8);
+  const email = slug + '@example.com';
+  const password = randomUUID() + randomUUID();
+  await page.goto(DASH + '/signup');
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  await capture(page, 'onboarding-create-account');
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password', {exact:true}).fill(password);
+  await page.getByRole('button', {name:'Create account',exact:true}).click();
+  await expect(page.getByRole('heading', {name:/Step 2 of 4/})).toBeVisible();
+  await page.getByLabel('Business name',{exact:true}).fill('Synthetic Studio');
+  await page.getByLabel('Owner name',{exact:true}).fill('Synthetic Owner');
+  await page.getByLabel('Business type',{exact:true}).selectOption('SALON');
+  await page.getByLabel('Business WhatsApp number (customers message this number)').fill('9000000001');
+  await page.getByLabel('City',{exact:true}).fill('Chennai');
+  await page.getByLabel('Booking link name').fill(slug);
+  await capture(page, 'onboarding-business');
+  await page.getByRole('button',{name:'Save business details'}).click();
+  await expect(page.getByRole('heading',{name:/Step 3 of 4/})).toBeVisible();
+  await page.getByLabel('First service name').fill('Synthetic service');
+  await page.getByLabel('Do you personally provide services?').selectOption('yes');
+  await page.getByLabel('Price (₹)',{exact:true}).fill('100');
+  await page.getByLabel('How do customers pay?').selectOption('FULL');
+  await page.getByLabel('UPI ID',{exact:true}).fill('synthetic@upi');
+  await page.getByLabel('Payee name',{exact:true}).fill('Synthetic Studio');
+  await capture(page, 'onboarding-full-payment-service');
+  await page.getByRole('button',{name:'Save first service'}).click();
+  await expect(page.getByRole('heading',{name:/Step 4 of 4/})).toBeVisible();
+  await capture(page, 'onboarding-booking-changes');
+  await page.getByRole('button',{name:'Finish setup'}).click();
+  await expect(page.getByRole('heading',{name:'Setup saved',exact:true})).toBeVisible();
+  await capture(page, 'onboarding-ready-to-share');
+  const merchant = await result(await page.request.get(API + '/auth/me', {headers:{Origin:DASH}}));
+  const nonce = await result(await page.request.get(API + '/auth/csrf', {headers:{Origin:DASH}}));
+  const owner = await ownerSession(page.request,merchant,email,password,nonce.csrf_token);
   expect(owner.service.payment_mode).toBe('FULL');
   await result(await owner.call('POST', '/merchants/me/contact-check/email', {}));
   const inbox = await control(page.request, 'inbox');
@@ -44,9 +81,12 @@ test('Stage 1 journey 1: full-payment setup, both contact checks, photos, questi
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAaUlEQVR4nNXOQREAIAzAsFITWEIK/hUgYg+uUZC176FM4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iTO34GpBw7OASew96KfAAAAAElFTkSuQmCC', 'base64'),
   });
   await expect(form.getByRole('heading', { name: 'Photos (1 of 4)' })).toBeVisible();
-  await result(await owner.call('PUT', '/merchants/me/faqs', [
-    { question: 'Can I arrive early?', answer: 'Yes, five minutes is enough.', is_active: true },
-  ]));
+  await page.getByRole('link',{name:'Questions',exact:true}).click();
+  await page.getByRole('button',{name:'Add question',exact:true}).click();
+  await page.getByLabel('Question',{exact:true}).fill('Can I arrive early?');
+  await page.getByLabel('Answer',{exact:true}).fill('Yes, five minutes is enough.');
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(page.getByText('Questions saved.',{exact:true})).toBeVisible();
   await page.goto(storefront(owner));
   await expect(page.getByRole('img', {name:'Synthetic service, photo 1',exact:true})).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Common questions', exact: true })).toBeVisible();
@@ -54,6 +94,9 @@ test('Stage 1 journey 1: full-payment setup, both contact checks, photos, questi
   await page.goto(servicePage(owner));
   await expect(page.getByText('Pay the full amount now to confirm', {exact:true})).toBeVisible();
   await capture(page, 'booking-form-full-payment');
+  await page.goto(DASH + '/dashboard/settings');
+  await expect(page.getByRole('heading',{name:'Booking times',exact:true})).toBeVisible();
+  await capture(page, 'settings-all-sections');
 });
 
 test('Stage 1 journey 2: no payment and customer/owner messages open their own WhatsApp', async ({ page }) => {
@@ -97,6 +140,17 @@ test('Stage 1 journey 3: advance copy, claim, timed owner reminder and confirmat
   const booking = await book(owner, { whatsapp_consent:true });
   const id = await bookingId(owner, booking.booking_reference);
   await page.goto(customerPath(booking));
+  await expect(page.getByRole('heading',{name:'Pay ₹25 to confirm',exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Pay with UPI app',exact:true})).toHaveCount(0);
+  await capture(page, 'payment-without-app-button');
+  await result(await owner.call('PATCH','/merchant/me',{upi_button_enabled:true}));
+  await page.reload();
+  const payByApp = page.getByRole('link',{name:'Pay with UPI app',exact:true});
+  await expect(payByApp).toHaveAttribute('href', /[?&]tr=TI/);
+  await capture(page, 'payment-with-app-button');
+  await payByApp.evaluate(element => element.addEventListener('click', event => event.preventDefault()));
+  await payByApp.click();
+  await expect(page.getByText('Nothing opened, or the payment failed? Copy the UPI ID and pay in your UPI app.', {exact:true})).toBeVisible();
   await allowCopy(page);
   await page.getByRole('button', {name:'Copy UPI ID',exact:true}).click();
   await expect(page.getByText('UPI ID copied.',{exact:true})).toBeVisible();
@@ -112,9 +166,12 @@ test('Stage 1 journey 3: advance copy, claim, timed owner reminder and confirmat
   await expect(page.getByRole('heading', {name:'Payments to check (1)',exact:true})).toBeVisible();
   await capture(page, 'agenda-payments-and-messages');
   await card(page,id);
+  await expect(page.getByText('Customer says they paid ₹25',{exact:true})).toBeVisible();
+  await capture(page, 'booking-payment-claimed');
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', {name:'Payment received (₹25)',exact:true}).click();
   await expect(page.getByText('₹25 received',{exact:true})).toBeVisible();
+  await capture(page, 'booking-payment-received');
   await page.getByRole('button', {name:'Send message',exact:true}).click();
   await expect(page.getByRole('dialog')).toContainText('We received ₹25.');
 });
@@ -123,11 +180,15 @@ test('Stage 1 journey 4: rejecting the claim reopens the booking time', async ({
   const owner = await createOwner(page.request, {advance:'25'});
   const booking = await book(owner, {whatsapp_consent:true});
   const id = await bookingId(owner,booking.booking_reference);
-  await claim(owner,booking);
   await card(page,id);
+  await expect(page.getByText('Waiting for payment of ₹25',{exact:true})).toBeVisible();
+  await capture(page, 'booking-payment-awaiting');
+  await claim(owner,booking);
+  await page.reload();
   page.once('dialog',dialog=>dialog.accept());
   await page.getByRole('button',{name:'Payment not received',exact:true}).click();
   await expect(page.getByText('Payment of ₹25 not received',{exact:true})).toBeVisible();
+  await capture(page, 'booking-payment-not-received');
   await page.getByRole('button',{name:'Send message',exact:true}).click();
   await expect(page.getByRole('dialog')).toContainText('we could not find your payment of ₹25');
   const reopened = await book(owner,{customer_phone:'9000000003'});
@@ -144,11 +205,15 @@ test('Stage 1 journey 5: customer moves and cancels on both sides of the refund 
   await receive(owner,firstId); await receive(owner,secondId);
   await page.goto(customerPath(first));
   await expect(page.getByText(/cancel more than 12 hours before/)).toBeVisible();
-  const moved = await page.request.post(API + '/manage/' + first.management_token + '/reschedule',{data:{new_booking_date:DAY,new_start_time:'11:00'}});
-  await result(moved);
-  await result(await page.request.post(API + '/manage/' + first.management_token + '/cancel'));
+  await page.getByRole('button',{name:'11:00 AM',exact:true}).click();
+  await page.getByRole('button',{name:'Reschedule booking',exact:true}).click();
+  await expect(page.getByText('Your booking has been rescheduled.',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Cancel booking',exact:true}).click();
+  await expect(page.getByText('We will return your ₹25.',{exact:true})).toBeVisible();
   await clock(page.request,'2030-01-07T02:00:00Z');
-  await result(await page.request.post(API + '/manage/' + second.management_token + '/cancel'));
+  await page.goto(customerPath(second));
+  await page.getByRole('button',{name:'Cancel booking',exact:true}).click();
+  await expect(page.getByText('As per the rule you accepted, the payment is not returned.',{exact:true})).toBeVisible();
   const preview = id => owner.call('POST','/merchants/me/bookings/' + id + '/message-preview',{kind:'CANCELLED_AS_ASKED'});
   expect((await result(await preview(firstId))).text).toContain('We will return your ₹25.');
   expect((await result(await preview(secondId))).text).toContain('As per the rule you accepted, the payment is not returned.');
@@ -213,8 +278,9 @@ test('Stage 1 journey 9: owner can move a combined booking with hidden staff', a
   const choices = await result(await owner.call('GET','/merchants/me/bookings/' + id + '/available-slots?date=' + DAY));
   expect(choices.available_slots.find(slot=>slot.start_time==='10:00')).toMatchObject({available:true,end_time:'11:30'});
   expect(choices.available_slots.some(slot=>slot.available_staff.some(member=>member.name==='Synthetic Owner'))).toBe(true);
-  await result(await owner.call('POST','/merchants/me/bookings/' + id + '/reschedule',{new_booking_date:DAY,new_start_time:'12:00',customer_agreed:true}));
-  await page.reload();
+  await page.getByRole('combobox',{name:/^Available time/}).selectOption({label:'12:00 PM · Synthetic Owner'});
+  await page.getByRole('checkbox',{name:'The customer agreed to this new time.',exact:true}).check();
+  await page.getByRole('button',{name:'Confirm reschedule',exact:true}).click();
   await expect(page.getByText(/12:00 PM.*1:30 PM/)).toBeVisible();
 });
 
@@ -261,6 +327,7 @@ test('Stage 1 journey 12: owner alert opens one booking after sign-in', async ({
   const context = await browser.newContext();
   try {
     const pastSignIn = await context.newPage();
+    await providerRoutes(pastSignIn);
     await pastSignIn.goto(DASH + '/dashboard/bookings/' + id);
     await signIn(pastSignIn,owner,false);
     await expect(pastSignIn).toHaveURL(DASH + '/dashboard/bookings/' + id);

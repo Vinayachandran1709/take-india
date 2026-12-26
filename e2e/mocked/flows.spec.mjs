@@ -415,3 +415,29 @@ for (const { path, label, available } of [
     await expect(available(page)).toBeVisible();
   });
 }
+
+test('payment and manage controls are disabled until the page can handle input', async ({ page }) => {
+  const booking = await (await page.request.post(API + '/bookings/initiate', { data: {} })).json();
+  let release;
+  const paused = new Promise(resolve => { release = resolve; });
+  await page.route('**/_next/static/**/*.js', async route => {
+    await paused;
+    await route.continue();
+  });
+  const claim = page.getByRole('button', { name: "I've paid", exact: true });
+  const reference = page.getByLabel('UPI Ref No or UTR (optional)', {exact:true});
+  const copy = page.getByRole('button', { name:'Copy UPI ID',exact:true });
+  const stop = page.getByRole('button', { name: 'Stop WhatsApp messages from Synthetic Studio', exact: true });
+  try {
+    const response = await page.goto('/manage/' + booking.management_token, { waitUntil:'commit' });
+    expect((await response.allHeaders())['referrer-policy']).toBe('no-referrer');
+    await expect(claim).toBeDisabled();
+    await expect(reference).toBeDisabled();
+    await expect(copy).toBeDisabled();
+    await expect(stop).toBeDisabled();
+  } finally { release(); }
+  await expect(claim).toBeEnabled();
+  await expect(reference).toBeEnabled();
+  await expect(copy).toBeEnabled();
+  await expect(stop).toBeEnabled();
+});

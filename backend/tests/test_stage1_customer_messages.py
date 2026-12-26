@@ -1,14 +1,15 @@
 """Message tasks and preview authorization through the guarded PostgreSQL API."""
 
+import asyncio
 import hashlib
 from datetime import time
 from uuid import uuid4
 
 from sqlalchemy import select
 
-from app.api.dependencies import get_clock, get_current_merchant
+from app.api.dependencies import DatabaseSession, get_clock, get_current_merchant
 from app.api.v1.operations import owner_booking_query
-from app.models import Booking, BookingManagementLink, Customer, CustomerMessageTask
+from app.models import Booking, BookingManagementLink, Customer, CustomerMessageTask, Merchant
 from app.services.customer_messages import add_message_task
 from app.v1_main import app
 from tests.helpers import merchant, monday_hours, service
@@ -156,3 +157,39 @@ async def test_booking_keeps_agreed_payment_rule_after_owner_changes_it(v1_clien
     data = (await v1_client.get(f"/api/v1/manage/{token}")).json()
     assert data["advance_rule"] == "REFUND_UNTIL" and data["advance_refund_hours"] == 12
     assert data["amount_to_pay"] == "100.00"
+
+async def test_cancel_and_payment_claim_race_can_record_late_verified_receipt(
+    v1_client, db, monkeypatch,
+):
+    owner = await merchant(db)
+    owner.upi_id = "studio@upi"
+    owner.upi_payee_name = "Example Studio"
+    offering = await service(db, owner.id, price="100", advance="25")
+    db.add(monday_hours(owner.id))
+    await db.commit()
+    identifier = owner.id
+
+    async def current(session: DatabaseSession):
+        return await session.get(Merchant, identifier)
+
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, current)
+    held = await v1_client.post(
+        "/api/v1/bookings/initiate", json=booking_payload(str(offering.id)),
+    )
+    assert held.status_code == 201
+    token = held.json()["management_token"]
+    booking = await db.scalar(select(Booking).where(Booking.merchant_id == owner.id))
+    private = f"/api/v1/manage/{token}"
+    owned = f"/api/v1/merchants/me/bookings/{booking.id}"
+    cancelled, claimed = await asyncio.gather(
+        v1_client.post(owned + "/cancel", json={"reason": "BUSINESS"}),
+        v1_client.post(private + "/payment-claim", json={"transaction_reference": "REF7654321"}),
+    )
+    assert cancelled.status_code == 200
+    assert claimed.status_code in {200, 409}
+    assert (await v1_client.post(owned + "/payment/not-received")).status_code == 200
+    late = await v1_client.post(owned + "/payment/received", json={"received": True})
+    assert late.status_code == 200 and late.json()["refund_due"] is True
+    reread = (await v1_client.get(private)).json()
+    assert reread["booking_status"] == "CANCELLED" and reread["amount_paid"] == "25.00"
+    assert reread["refund_message"] == "We will return your ₹25."

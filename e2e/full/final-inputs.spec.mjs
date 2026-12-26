@@ -20,7 +20,9 @@ test('blank booking date and one optional generic note require an explicit discl
   const note = page.getByLabel('Anything we should know? (optional)', { exact: true });
   await expect(note).toHaveCount(1); expect(await note.getAttribute('required')).toBeNull();
   await expect(page.getByLabel('Note for the business (optional)')).toHaveCount(0);
-  await expect(page.getByRole('checkbox', { name: /WhatsApp/ })).toHaveCount(0);
+  const offers = page.getByRole('checkbox', { name: /reminders and offers on WhatsApp/ });
+  await expect(page.getByRole('checkbox', { name: /WhatsApp/ })).toHaveCount(1);
+  await expect(offers).not.toBeChecked();
   await expect(page.getByText(/can message you on WhatsApp about this booking/)).toBeVisible();
   await page.getByLabel('Booking date', { exact: true }).fill(DAY);
   await page.getByRole('button', { name: '10:00 AM', exact: true }).click();
@@ -108,8 +110,8 @@ test('owner and private-link withdrawals are tenant-scoped idempotent and stop f
     owner_booking_changed_v1: (before.owner_booking_changed_v1 ?? 0) + 1 });
   expect((await page.request.post(`${API}/manage/${'a'.repeat(64)}/whatsapp/stop`)).status()).toBe(404);
   await page.goto(`${STORE}/manage/${saved.management_token}`);
-  await page.getByRole('button', { name: 'Stop WhatsApp messages from ' + owner.merchant.business_name, exact: true }).click();
-  await expect(page.getByRole('status')).toContainText(owner.merchant.business_name + ' has been asked not to message you on WhatsApp.');
+  await expect(page.getByRole('button', { name: 'Stop WhatsApp messages from ' + owner.merchant.business_name, exact: true })).toHaveCount(0);
+  expect((await result(await page.request.get(API + '/manage/' + saved.management_token))).whatsapp_updates_enabled).toBe(false);
   for (let n = 0; n < 2; n++) await result(await page.request.post(`${API}/manage/${saved.management_token}/whatsapp/stop`));
   await result(await page.request.post(`${API}/manage/${saved.management_token}/cancel`));
   await control(page.request, 'idle', {});

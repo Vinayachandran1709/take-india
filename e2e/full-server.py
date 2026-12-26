@@ -429,7 +429,7 @@ async def stage_1_forget_customer(request: Request):
         merchant = await db.scalar(select(Merchant).where(Merchant.id == identifier).with_for_update())
         if (not merchant or not merchant.slug.startswith("synthetic-")
                 or not merchant.email.endswith("@example.com")
-                or not re.fullmatch(r"\\+9190000000[0-9]{2}", phone)):
+                or not re.fullmatch(r"[+]9190000000[0-9]{2}", phone)):
             return JSONResponse({"error": "Synthetic merchant and customer required"}, status_code=400)
         return await data_deletion.erase_customer(db, merchant, phone, apply=True)
 

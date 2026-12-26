@@ -87,6 +87,7 @@ def test_optional_copy_uses_paid_refund_policy_and_directions():
 async def test_private_booking_link_expiry_respects_open_payment_review(open_review):
     token, booking, service, merchant = booking_data()
     booking.refund_due = open_review
+    booking.advance_status = "CLAIMED" if open_review else "PAY_AT_VENUE"
     db = FakeDatabase(booking, service, merchant)
     expires = datetime(2030, 1, 14, 5, 30, tzinfo=UTC)
     async with client_for(db, now=expires - timedelta(seconds=1)) as client:

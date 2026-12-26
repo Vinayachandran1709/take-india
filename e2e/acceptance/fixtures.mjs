@@ -4,7 +4,7 @@ import { control, providerRoutes, DASH } from '../full/helpers.mjs';
 const routeName = page => {
   const path = new URL(page.url()).pathname;
   if (path === '/dashboard') return 'agenda';
-  for (const name of ['bookings', 'customers', 'services', 'schedules', 'settings', 'billing']) if (path === `/dashboard/${name}`) return name;
+  for (const name of ['bookings', 'customers', 'services', 'schedules', 'settings', 'billing', 'questions']) if (path === `/dashboard/${name}`) return name;
   return ['/login', '/signup', '/forgot-password', '/reset-password'].includes(path) ? 'auth' : 'public';
 };
 export const test = base.extend({

@@ -379,7 +379,8 @@ async def booking_move_availability(db, merchant, service, booking, day, now, *,
             end = start + duration
             closing = datetime.combine(day, time.fromisoformat(window["end_time"]))
             if duration > timedelta(0) and end <= closing:
-                slots.append({**window, "end_time": end.strftime("%H:%M")})
+                latest_start = (closing - duration).strftime("%H:%M")
+                slots.append({**window, "latest_start_time": latest_start})
     else:
         slots = await appointment_availability(
             db, merchant, service, day, now, customer=customer,

@@ -4,7 +4,9 @@ from uuid import UUID, uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 from PIL import Image
+from starlette.requests import Request
 
+from app.api.v1.media import bounded_photo_form
 from app.core.database import get_db
 from app.core.exceptions import AppError
 from app.services import media
@@ -127,3 +129,62 @@ async def test_public_proxy_validates_keys_cache_headers_and_storage_errors(monk
         failure = await client.get(valid)
         assert failure.status_code == 503 and failure.headers["cache-control"] == "no-store"
         assert failure.json()["error"]["code"] == "MEDIA_UNAVAILABLE"
+
+async def test_multipart_read_stops_at_limit(monkeypatch):
+    monkeypatch.setattr(media, "MAX_UPLOAD", 8)
+    blocks = iter([
+        b'--example\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\n\r\n',
+        b"a" * (64 * 1024),
+    ])
+    delivered = 0
+
+    async def receive():
+        nonlocal delivered
+        delivered += 1
+        assert delivered <= 2
+        return {"type": "http.request", "body": next(blocks), "more_body": True}
+
+    req = Request({
+        "type": "http", "method": "POST",
+        "headers": [(b"content-type", b"multipart/form-data; boundary=example")],
+    }, receive)
+    with pytest.raises(AppError) as exc:
+        await bounded_photo_form(req)
+    assert exc.value.code == "INVALID_IMAGE" and delivered == 2
+
+def test_storage_operator_checks_configuration_and_refuses_wrong_bucket(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from app.core import config
+    from app.jobs.check_media import main
+
+    settings = SimpleNamespace(
+        media_s3_endpoint_url="http://127.0.0.1",
+        media_s3_bucket="unit-test-bucket",
+        media_s3_access_key_id=True,
+        media_s3_secret_access_key=True,
+    )
+    monkeypatch.setattr(config, "get_settings", lambda: settings)
+    monkeypatch.setenv("TAKE_INDIA_ENV_FILE", "")
+    operations = []
+
+    class Storage:
+        def put(self, key, content, *, content_type):
+            operations.append(("put", key))
+            self.content = content
+
+        def read(self, key):
+            operations.append(("read", key))
+            return SimpleNamespace(content=self.content)
+
+        def delete(self, key):
+            operations.append(("delete", key))
+
+    monkeypatch.setattr(media, "get_storage", Storage)
+    assert main(["--check-config"]) == 0 and not operations
+    assert main(["--round-trip", "--confirm-bucket", "wrong-bucket"]) == 2 and not operations
+    assert main(["--round-trip", "--confirm-bucket", settings.media_s3_bucket]) == 0
+    assert [operation for operation, _ in operations] == ["put", "read", "delete"]
+    assert len({key for _, key in operations}) == 1
+    output = capsys.readouterr().out
+    assert "MEDIA_ROUND_TRIP=PASS" in output and settings.media_s3_bucket not in output

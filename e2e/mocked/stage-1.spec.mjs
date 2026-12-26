@@ -7,7 +7,10 @@ const id = '00000000-0000-4000-8000-000000000004';
 
 async function capture390(page, name) {
   if (page.viewportSize()?.width >= 500) return;
+  await page.setViewportSize({ width: 360, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const dir = resolve('..', 'work', 'stage-1-screens');
   await mkdir(dir, { recursive: true });
   await page.screenshot({ path: resolve(dir, name + '.png'), fullPage: true, scale: 'css' });

@@ -45,16 +45,24 @@ async def run_operator(settings, args):
         return 2, {"mode": "refused", "ready": False}
     try:
         now = utc_now()
-        async with SessionLocal() as db, db.begin():
-            if not args.deliver_due:
-                await db.execute(text("SET TRANSACTION READ ONLY"))
-            if args.deliver_due:
+        if args.deliver_due:
+            # Finish the queue sweep before taking merchant and booking locks.
+            async with SessionLocal() as db, db.begin():
                 await db.execute(update(MessageLog).where(
                     MessageLog.kind.is_not(None), MessageLog.status == "queued",
                     MessageLog.attempts == 5, MessageLog.locked_until < now,
                 ).values(status="failed", error_code="attempts_exhausted", payload=None,
                          locked_until=None, next_attempt_at=None))
-            reminders = await create_payment_reminders(db, now, dry_run=not args.deliver_due)
+                await db.execute(update(MessageLog).where(
+                    MessageLog.kind.is_not(None), MessageLog.payload.is_not(None),
+                    MessageLog.created_at < now - timedelta(days=7),
+                ).values(payload=None))
+            async with SessionLocal() as db, db.begin():
+                reminders = await create_payment_reminders(db, now)
+        async with SessionLocal() as db, db.begin():
+            if not args.deliver_due:
+                await db.execute(text("SET TRANSACTION READ ONLY"))
+                reminders = await create_payment_reminders(db, now, dry_run=True)
             due = select(MessageLog.id).where(*can_claim(now)).order_by(
                 MessageLog.created_at, MessageLog.id
             ).limit(100)
@@ -66,11 +74,6 @@ async def run_operator(settings, args):
                 failures = failures.with_for_update(skip_locked=True)
             ids = list(await db.scalars(due))
             fallback = list(await db.scalars(failures))
-            if args.deliver_due:
-                await db.execute(update(MessageLog).where(
-                    MessageLog.kind.is_not(None), MessageLog.payload.is_not(None),
-                    MessageLog.created_at < now - timedelta(days=7),
-                ).values(payload=None))
         if not args.deliver_due:
             return 0, {
                 "mode": "dry_run", "due": len(ids), "email_due": len(fallback),

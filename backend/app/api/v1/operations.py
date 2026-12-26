@@ -469,7 +469,8 @@ async def record_received(
     )
     is_late_receipt = (
         effective_booking_status(booking, now) in {BookingStatus.EXPIRED, BookingStatus.CANCELLED}
-        and booking.advance_status == "AWAITING"
+        and booking.advance_status in {"AWAITING", "NOT_RECEIVED"}
+        and booking.amount_to_pay > 0
     )
     if not (is_active_hold or is_confirmed or is_cancelled_claim or is_late_receipt):
         raise AppError(
@@ -559,7 +560,7 @@ async def resolve_refund_review(
         raise AppError("INVALID_STATE", "No closed-booking refund review is pending", 409)
     if payload.outcome == "retained":
         if not can_retain(booking, merchant.timezone):
-            raise AppError("INVALID_STATE", "This payment requires offline refund review.", 409)
+            raise AppError("INVALID_STATE", "Return the payment to the customer.", 409)
         booking.refund_note = payload.note
     if payload.outcome == "not_received" and booking.advance_status != "CLAIMED":
         raise AppError("INVALID_STATE", "A recorded receipt requires an offline refund", 409)
