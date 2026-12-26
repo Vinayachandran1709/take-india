@@ -166,6 +166,7 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
             can_message and last_kind and message_allowed(last_kind, booking, merchant, now)
         ) else None,
         pending_message_kind=staff[1] if len(staff) > 1 else None,
+        payment_claimed_at=getattr(booking, "payment_claimed_at", None),
         can_send_reminder=message_allowed("REMINDER", booking, merchant, now),
         can_send_payment_link=message_allowed("PAYMENT_LINK", booking, merchant, now),
         refund_resolution=getattr(booking, "refund_resolution", None),

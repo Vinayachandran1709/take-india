@@ -35,6 +35,7 @@ async def run_operator(settings, args):
     from app.models import MessageLog
     from app.services.owner_alerts import (
         can_claim,
+        create_payment_reminders,
         deliver_owner_alert,
         fallback_eligible,
         fallback_outcome,
@@ -53,6 +54,7 @@ async def run_operator(settings, args):
                     MessageLog.attempts == 5, MessageLog.locked_until < now,
                 ).values(status="failed", error_code="attempts_exhausted", payload=None,
                          locked_until=None, next_attempt_at=None))
+            reminders = await create_payment_reminders(db, now, dry_run=not args.deliver_due)
             due = select(MessageLog.id).where(*can_claim(now)).order_by(
                 MessageLog.created_at, MessageLog.id
             ).limit(100)
@@ -70,11 +72,15 @@ async def run_operator(settings, args):
                     MessageLog.created_at < now - timedelta(days=7),
                 ).values(payload=None))
         if not args.deliver_due:
-            return 0, {"mode": "dry_run", "due": len(ids), "email_due": len(fallback)}
+            return 0, {
+                "mode": "dry_run", "due": len(ids), "email_due": len(fallback),
+                "reminders_created": reminders,
+            }
         counts = dict.fromkeys((
             "sent", "queued", "emailed", "resolved", "email_unconfirmed", "skipped",
             "reminders_created",
         ), 0)
+        counts["reminders_created"] = reminders
         for identifier in ids:
             counts[await deliver_owner_alert(identifier)] += 1
         for identifier in fallback:

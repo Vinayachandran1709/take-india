@@ -40,7 +40,8 @@ function reset() {
     booking_date: '2030-01-07', start_time: '10:00:00', end_time: '11:00:00',
     booking_status: 'PAYMENT_UNDER_REVIEW', advance_status: 'CLAIMED', can_message: true, is_demo: false,
     payment_status: 'PENDING', total_amount: '100.00', amount_paid: '0.00',
-    amount_to_pay: '25.00', payment_review_required: true, refund_due: false, payment_txn_ref: null };
+    amount_to_pay: '25.00', payment_claimed_at: new Date(Date.now() - 30 * 60000).toISOString(),
+    payment_review_required: true, refund_due: false, payment_txn_ref: null };
 }
 reset();
 function booking() {

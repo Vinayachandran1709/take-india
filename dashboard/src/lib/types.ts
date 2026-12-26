@@ -132,6 +132,7 @@ export type OwnerBooking = {
   reference_used_before?: boolean
   pending_message_kind?: MessageKind | null
   can_send_reminder?: boolean
+  payment_claimed_at?: string | null
   can_send_payment_link?: boolean
   appointment_items?: { label: string; price: string; minutes: number }[] | null
   is_demo: boolean

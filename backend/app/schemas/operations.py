@@ -28,6 +28,7 @@ class OwnerBooking(BaseModel):
     last_message_kind: str | None = None
     pending_message_kind: str | None = None
     can_send_reminder: bool = False
+    payment_claimed_at: datetime | None = None
     can_send_payment_link: bool = False
     refund_resolution: str | None = None
     staff_member_id: UUID | None = None

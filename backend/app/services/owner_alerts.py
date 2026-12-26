@@ -2,9 +2,10 @@
 
 import logging
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, time, timedelta
 from html import escape
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -13,6 +14,7 @@ from app.core.clock import utc_now
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.models import Booking, Customer, Merchant, MessageLog, Service
+from app.services.availability_service import local_datetime
 from app.services.contact_checks import alert_phone, phone_verified
 from app.services.display import one_line, rupee_text, service_words, when_text
 from app.services.email_service import send_email
@@ -107,6 +109,102 @@ async def queue_booking_alert(db, booking, kind, dedupe_key, now) -> UUID | None
     }, now)
 
 
+def reminder_delivery_time(now, timezone):
+    local = now.astimezone(ZoneInfo(timezone))
+    if time(8) <= local.time() < time(21):
+        return now
+    day = local.date() + timedelta(days=int(local.time() >= time(21)))
+    return datetime.combine(day, time(8), local.tzinfo).astimezone(UTC)
+
+
+def reminder_unanswered(booking, timezone, now):
+    return (
+        booking is not None
+        and booking.booking_status == "PAYMENT_UNDER_REVIEW"
+        and booking.advance_status == "CLAIMED"
+        and local_datetime(booking.booking_date, booking.start_time, timezone) > now
+    )
+
+
+def reminder_step(claimed, first, second, now):
+    if claimed is None or second is not None or now < claimed + timedelta(minutes=30):
+        return None
+    if first is None:
+        return 1
+    if now >= max(claimed + timedelta(hours=3), first + timedelta(minutes=150)):
+        return 2
+    return None
+
+
+def reminder_key(booking_id, step):
+    return f"payment-reminder:{booking_id}:{step}"
+
+
+def reminder_history():
+    return tuple(
+        select(MessageLog.created_at).where(
+            MessageLog.merchant_id == Booking.merchant_id,
+            MessageLog.booking_id == Booking.id, MessageLog.kind == REMINDER,
+            MessageLog.dedupe_key == ("payment-reminder:" + Booking.id.cast(
+                MessageLog.dedupe_key.type
+            ) + f":{step}"),
+        ).correlate(Booking).scalar_subquery()
+        for step in (1, 2)
+    )
+
+
+async def create_payment_reminders(db, now, *, dry_run=False):
+    first, second = reminder_history()
+    candidates = (await db.execute(
+        select(Booking, Merchant.timezone, first, second)
+        .join(Merchant, Merchant.id == Booking.merchant_id)
+        .where(
+            Booking.booking_status == "PAYMENT_UNDER_REVIEW", Booking.advance_status == "CLAIMED",
+            Booking.payment_claimed_at <= now - timedelta(minutes=30),
+            Booking.booking_date >= now.date() - timedelta(days=1),
+            second.is_(None),
+        )
+        .order_by(Booking.merchant_id, Booking.id)
+    )).all()
+    created = 0
+    locked_merchant = None
+    for booking, timezone, first_at, second_at in candidates:
+        step = reminder_step(booking.payment_claimed_at, first_at, second_at, now)
+        if (
+            not step or reminder_delivery_time(now, timezone) != now
+            or not reminder_unanswered(booking, timezone, now)
+        ):
+            continue
+        if dry_run:
+            created += 1
+            continue
+        if locked_merchant is None or locked_merchant.id != booking.merchant_id:
+            locked_merchant = await db.scalar(
+                select(Merchant)
+                .where(Merchant.id == booking.merchant_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        if locked_merchant is None or reminder_delivery_time(now, locked_merchant.timezone) != now:
+            continue
+        row = (await db.execute(
+            select(Booking, first, second)
+            .where(Booking.id == booking.id, Booking.merchant_id == booking.merchant_id)
+            .with_for_update(of=Booking)
+            .execution_options(populate_existing=True)
+        )).one_or_none()
+        if row is None:
+            continue
+        booking, first_at, second_at = row
+        step = reminder_step(booking.payment_claimed_at, first_at, second_at, now)
+        if step and reminder_unanswered(booking, locked_merchant.timezone, now):
+            queued = await queue_booking_alert(
+                db, booking, REMINDER, reminder_key(booking.id, step), now,
+            )
+            created += int(queued is not None)
+    return created
+
+
 def can_claim(now):
     return (
         MessageLog.status == "queued",
@@ -141,10 +239,19 @@ def result_values(result, attempts, now):
 async def deliver_owner_alert(alert_id):
     """A provider or queue error never undoes a committed booking."""
     if SessionLocal is None:
-        return "failed"
+        return "skipped"
     try:
         now = utc_now()
         async with SessionLocal() as db, db.begin():
+            timezone = await db.scalar(
+                select(Merchant.timezone).join(MessageLog, MessageLog.merchant_id == Merchant.id)
+                .where(MessageLog.id == alert_id, MessageLog.kind == REMINDER, *can_claim(now))
+            )
+            if timezone and reminder_delivery_time(now, timezone) != now:
+                await db.execute(update(MessageLog).where(
+                    MessageLog.id == alert_id, *can_claim(now)
+                ).values(next_attempt_at=reminder_delivery_time(now, timezone)))
+                return "skipped"
             alert = await claim_alert(db, alert_id, now)
             if alert is None:
                 return "skipped"
@@ -156,8 +263,7 @@ async def deliver_owner_alert(alert_id):
             else:
                 booking = None
         if alert.kind == REMINDER and (
-            booking is None or booking.booking_status != "PAYMENT_UNDER_REVIEW"
-            or booking.advance_status != "CLAIMED"
+            merchant is None or not reminder_unanswered(booking, merchant.timezone, now)
         ):
             result = SendResult(False, error_code="resolved")
         elif now - alert.created_at > timedelta(hours=12) or alert.payload is None:
@@ -171,6 +277,10 @@ async def deliver_owner_alert(alert_id):
                 button_value=alert.payload.get("button"),
             )
         values = result_values(result, alert.attempts, utc_now())
+        if alert.kind == REMINDER and merchant and values["next_attempt_at"] is not None:
+            values["next_attempt_at"] = reminder_delivery_time(
+                values["next_attempt_at"], merchant.timezone
+            )
         async with SessionLocal() as db, db.begin():
             finished = await db.scalar(update(MessageLog).where(
                 MessageLog.id == alert_id, MessageLog.status == "queued",
@@ -215,6 +325,17 @@ async def send_fallback(alert_id) -> bool | None:
             if alert is None:
                 return None
             merchant = await db.get(Merchant, alert.merchant_id)
+            if alert.kind == REMINDER and merchant:
+                booking = await db.scalar(select(Booking).where(
+                    Booking.id == alert.booking_id, Booking.merchant_id == alert.merchant_id
+                ))
+                if not reminder_unanswered(booking, merchant.timezone, now):
+                    alert.error_code = "resolved"
+                    alert.locked_until = None
+                    return None
+                if reminder_delivery_time(now, merchant.timezone) != now:
+                    alert.locked_until = None
+                    return None
             recipient = merchant.email if merchant is not None else None
             brand = one_line(merchant.business_name) if merchant is not None else ""
             label = LABELS[alert.kind]

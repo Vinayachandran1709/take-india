@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom'
 import { MessagesToSend } from '../components/MessagesToSend'
-import { displayTime } from '../lib/time'
+import { displayTime, whenText } from '../lib/time'
+import { rupees } from '../lib/money'
 import { CalendarDays, RefreshCw } from 'lucide-react'
 import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
-import type { AgendaBooking, AgendaResponse } from '../lib/types'
+import type { AgendaBooking, AgendaResponse, OwnerBookingPage } from '../lib/types'
 
 function dayLabel(value: string): string {
   return new Date(`${value}T12:00:00`).toLocaleDateString('en-IN', {
@@ -12,13 +13,33 @@ function dayLabel(value: string): string {
   })
 }
 
+function claimAge(value?: string | null) {
+  if (!value) return 'Claim time unavailable'
+  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60000))
+  if (minutes < 60) return minutes + ' min ago'
+  const hours = Math.floor(minutes / 60)
+  return hours < 24 ? hours + ' hr ago' : Math.floor(hours / 24) + ' days ago'
+}
+
 export function AgendaPage() {
   const { merchant } = useSession()
-  const { data: reviews, reload: reloadReviews } = useDashboardQuery<{total:number}>('/merchants/me/bookings', { period:'all', booking_status:'PAYMENT_UNDER_REVIEW', limit:1 })
+  const { data: reviews, reload: reloadReviews } = useDashboardQuery<OwnerBookingPage>('/merchants/me/bookings', { period: 'all', booking_status: 'PAYMENT_UNDER_REVIEW', needs_verification: true, limit: 100 })
   const { data: agenda, refreshing, error, reload: refresh } = useDashboardQuery<AgendaResponse>('/merchants/me/agenda')
 
   return (
     <div className="mx-auto max-w-5xl">
+      {!!reviews?.total && <section className="panel mb-5" aria-labelledby="payments-to-check">
+        <h2 id="payments-to-check" className="text-xl font-bold">Payments to check ({reviews.total})</h2>
+        <ol className="mt-3 divide-y divide-[#dce4df]">
+          {reviews.items.map(booking => <li key={booking.id}>
+            <Link className="block min-h-11 py-3" to={"/dashboard/bookings/" + booking.id}>
+              <p className="font-semibold underline">{booking.customer_name} · {rupees(booking.amount_to_pay)}</p>
+              <p className="mt-1 text-sm">{booking.service_title} · {whenText(booking.booking_date, booking.start_time)} · {claimAge(booking.payment_claimed_at)}</p>
+            </Link>
+          </li>)}
+        </ol>
+        {reviews.total > reviews.items.length && <Link className="secondary mt-3" to="/dashboard/bookings?review=1">View all payments to check</Link>}
+      </section>}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#176848]">Bookings</p>
@@ -34,7 +55,6 @@ export function AgendaPage() {
         <p>Booking alerts are going to your email. Confirm your WhatsApp number to get them on WhatsApp.</p>
         <Link className="inline-flex min-h-11 items-center underline" to="/dashboard/settings#alerts">Confirm now</Link>
       </div>}
-      {!!reviews?.total && <Link className="mt-5 block rounded-xl bg-amber-100 p-4 font-bold text-amber-950" to="/dashboard/bookings?review=1">Unverified UPI · {reviews.total} awaiting verification across all dates. Review now</Link>}
       {!agenda && !error && <div role="status" aria-label="Loading bookings" className="panel mt-8 h-48 animate-pulse" />}
       {error && <p role="alert" className="mt-8 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
 
@@ -55,7 +75,6 @@ export function AgendaPage() {
                     <time className="font-bold text-[#176848]">{displayTime(booking.start_time)}–{displayTime(booking.end_time)}</time>
                     <div>
                       {booking.staff_name && <p>Staff · {booking.staff_name}</p>}
-                      {booking.advance_status === 'CLAIMED' && <Link className="block bg-amber-100 p-2 font-bold" to={"/dashboard/bookings/" + booking.id}>Unverified UPI · Review in Bookings</Link>}
                       {booking.has_answers && <Link className="underline" to={"/dashboard/bookings/" + booking.id}>View intake answers in Bookings</Link>}
                       <Link className="font-semibold underline" to={"/dashboard/bookings/" + booking.id}>{booking.service_title}</Link>
                       <p className="mt-1 text-sm">{booking.customer_name} · {booking.customer_phone}</p>

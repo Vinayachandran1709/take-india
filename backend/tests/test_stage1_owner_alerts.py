@@ -129,3 +129,72 @@ async def test_late_webhook_failure_still_has_idempotent_fallback(db, session_ma
     assert [first, second].count(True) == 1
     assert [first, second].count(None) == 1
     assert calls == [f"owner-alert/{identifier}"]
+
+async def test_reminders_apply_both_timers_and_dedupe_at_the_job(db, session_maker):
+    owner, booking = await fixture(db)
+    booking.booking_status = BookingStatus.PAYMENT_UNDER_REVIEW
+    booking.advance_status = "CLAIMED"
+    booking.start_time = time(19)
+    booking.end_time = time(20)
+    # Merchant-local 10 PM the previous evening. At 08:00 the first is due.
+    claim = datetime(2030, 1, 6, 16, 30, tzinfo=UTC)
+    booking.payment_claimed_at = claim
+    identifier = booking.id
+    await db.commit()
+
+    async def run(now, dry_run=False):
+        async with session_maker() as target, target.begin():
+            return await owner_alerts.create_payment_reminders(target, now, dry_run=dry_run)
+
+    opening = datetime(2030, 1, 7, 2, 30, tzinfo=UTC)
+    assert await run(claim + timedelta(hours=3)) == 0
+    assert await run(opening - timedelta(minutes=1)) == 0
+    assert await run(opening, dry_run=True) == 1
+    assert await db.scalar(select(MessageLog.id)) is None
+    assert sum(await asyncio.gather(run(opening), run(opening))) == 1
+    assert await run(opening + timedelta(minutes=149)) == 0
+    assert await run(opening + timedelta(minutes=150)) == 1
+    assert await run(opening + timedelta(hours=5)) == 0
+    logs = list(await db.scalars(select(MessageLog).where(MessageLog.merchant_id == owner.id)))
+    assert {log.dedupe_key for log in logs} == {
+        owner_alerts.reminder_key(identifier, 1), owner_alerts.reminder_key(identifier, 2),
+    }
+
+
+async def test_resolved_payment_reminder_never_sends_or_falls_back(db, session_maker, monkeypatch):
+    _, booking = await fixture(db)
+    booking.booking_status = BookingStatus.PAYMENT_UNDER_REVIEW
+    booking.advance_status = "CLAIMED"
+    now = datetime(2030, 1, 7, 3, 30, tzinfo=UTC)
+    booking.payment_claimed_at = now - timedelta(minutes=30)
+    await db.commit()
+    assert await owner_alerts.create_payment_reminders(db, now) == 1
+    await db.commit()
+    identifier = await db.scalar(select(MessageLog.id))
+    booking.booking_status = BookingStatus.CONFIRMED
+    booking.advance_status = "RECEIVED"
+    await db.commit()
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail("A resolved reminder must not call a sender")
+
+    monkeypatch.setattr(owner_alerts, "SessionLocal", session_maker)
+    monkeypatch.setattr(owner_alerts, "utc_now", lambda: now)
+    monkeypatch.setattr(owner_alerts, "_send_template", unexpected)
+    monkeypatch.setattr(owner_alerts, "send_email", unexpected)
+    assert await owner_alerts.deliver_owner_alert(identifier) == "resolved"
+    log = await db.get(MessageLog, identifier, populate_existing=True)
+    assert (log.status, log.error_code, log.email_sent_at) == ("failed", "resolved", None)
+
+
+def test_payment_reminder_minute_boundaries_and_local_retry_time():
+    claim = datetime(2030, 1, 7, 3, 30, tzinfo=UTC)
+    first = claim + timedelta(minutes=30)
+    assert owner_alerts.reminder_step(claim, None, None, claim + timedelta(minutes=29)) is None
+    assert owner_alerts.reminder_step(claim, None, None, first) == 1
+    assert owner_alerts.reminder_step(claim, first, None, claim + timedelta(minutes=179)) is None
+    assert owner_alerts.reminder_step(claim, first, None, claim + timedelta(hours=3)) == 2
+    night = datetime(2030, 1, 7, 15, 30, tzinfo=UTC)
+    assert owner_alerts.reminder_delivery_time(night, "Asia/Kolkata") == datetime(
+        2030, 1, 8, 2, 30, tzinfo=UTC,
+    )
