@@ -51,7 +51,7 @@ export function OwnerReschedule({ booking, onDone, onClose }: {
   return <form onSubmit={save} className="mt-4 grid gap-4 rounded-xl bg-[#f4f7f5] p-4" aria-label="Reschedule booking">
     <p className="text-sm">Agree the new time with your customer first. Availability is checked again when you save.</p>
     <label>New date<input type="date" required value={date} onChange={(event) => { setDate(event.target.value); setStart('') }} /></label>
-    <label>Available time<select required disabled={loading || busy} value={start} onChange={(event) => setStart(event.target.value)}>
+    <label>Available time<select aria-label="Available time" required disabled={loading || busy} value={start} onChange={(event) => setStart(event.target.value)}>
       <option value="">{loading ? 'Loading availability…' : 'Choose a time'}</option>
       {!loading && slots.items.map((slot) => <option key={slotKey(slot)} value={slotKey(slot)}>{displayTime(slot.start_time)}{slot.teacher_name ? ' · ' + slot.teacher_name : slot.available_staff?.length
         ? ' · ' + slot.available_staff.map(member => member.name).join(', ') : ''}</option>)}
@@ -59,6 +59,6 @@ export function OwnerReschedule({ booking, onDone, onClose }: {
     {!loading && !slots.error && slots.items.length === 0 && <p role="status">No available times on this date. Choose another day.</p>}
     <label className="flex items-center gap-2"><input type="checkbox" required checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />The customer agreed to this new time.</label>
     {(error || slots.error) && <p role="alert" className="text-red-700">{error || slots.error}</p>}
-    <div className="flex gap-2"><button className="primary" disabled={busy || !start || !agreed || loading}>{busy ? 'Saving…' : 'Confirm reschedule'}</button><button type="button" className="secondary" disabled={busy} onClick={onClose}>Keep current booking</button></div>
+    <div className="flex flex-wrap gap-2"><button className="primary" disabled={busy || !start || !agreed || loading}>{busy ? 'Saving…' : 'Confirm reschedule'}</button><button type="button" className="secondary" disabled={busy} onClick={onClose}>Keep current booking</button></div>
   </form>
 }

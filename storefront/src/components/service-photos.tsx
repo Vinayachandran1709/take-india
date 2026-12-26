@@ -16,7 +16,7 @@ export function ServicePhotos({ title, photos }: { title: string; photos: Photo[
   return <div className="mt-5 min-w-0">
     <Image src={main} alt={title + ", photo " + (index + 1)} width={photo.width} height={photo.height}
       unoptimized className="h-auto w-full rounded-2xl" />
-    {available.length > 1 && <div className="mt-3 flex max-w-full gap-2 overflow-x-auto">
+    {available.length > 1 && <div className="mt-3 flex max-w-full flex-wrap gap-2">
       {available.map((item, position) => {
         const thumb = publicImage(item.thumb_url) || publicImage(item.url);
         return thumb && <button type="button" key={item.id} aria-pressed={index === position}

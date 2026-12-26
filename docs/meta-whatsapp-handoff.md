@@ -41,4 +41,10 @@ The unrelated `testing_2` (`en_US`, pending Utility) and `testing_one` (`en`, pe
 
 Meta's [version schedule](https://developers.facebook.com/docs/graph-api/changelog/versions) shows `v25.0` supported until 29 July 2028; it is not the latest Graph API version. Meta's [error codes](https://developers.facebook.com/documentation/business-messaging/whatsapp/support/error-codes) and [signature guidance](https://developers.facebook.com/docs/graph-api/webhooks/getting-started) informed the retry and webhook handling.
 Meta's [WhatsApp webhook overview](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview) confirms the inbound envelope, `messages` field, 3 MB payload allowance, and duplicate deliveries.
-\n\n## 27 December 2026, Asia/Calcutta — Stage 1\n\nKeep the owner alert template selection on v1 during staging. Review the four submitted templates and the environment callback before enabling real alerts. The application prepares customer drafts for the business to send. The local tests do not send WhatsApp messages.\n\nSee [Stage 1 founder setup](stage-1-founder-setup.md).\n
+
+
+## 27 December 2026, Asia/Calcutta — Stage 1
+
+Keep the owner alert template selection on v1 during staging. Review the four submitted templates and the environment callback before enabling real alerts. The application prepares customer drafts for the business to send. The local tests do not send WhatsApp messages.
+
+See [Stage 1 founder setup](stage-1-founder-setup.md).

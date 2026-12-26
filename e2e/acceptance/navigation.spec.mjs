@@ -96,10 +96,10 @@ test('late GETs cannot undo mutations or expose another merchant after logout an
   await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await oldCaptured.done;
   await page.getByRole('button', { name: 'Cancel booking', exact: true }).click();
   await page.getByRole('button', { name: 'We need to cancel', exact: true }).click();
-  await expect(page.getByRole('list').getByText('cancelled', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list').getByText('Cancelled', { exact: true })).toBeVisible();
   oldRead.release();
   await control(a.request, 'idle', {});
-  await expect(page.getByRole('list').getByText('cancelled', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list').getByText('Cancelled', { exact: true })).toBeVisible();
   await page.unroute(`${API}/merchants/me/bookings?*`);
   const stale = barrier(), staleCaptured = barrier();
   hold = true;

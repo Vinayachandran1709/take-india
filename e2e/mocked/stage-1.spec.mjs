@@ -8,9 +8,17 @@ const id = '00000000-0000-4000-8000-000000000004';
 async function capture390(page, name) {
   if (page.viewportSize()?.width >= 500) return;
   await page.setViewportSize({ width: 360, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Dashboard"]');
+    return document.documentElement.scrollWidth <= window.innerWidth &&
+      (!nav || nav.scrollWidth <= nav.clientWidth);
+  })).toBe(true);
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Dashboard"]');
+    return document.documentElement.scrollWidth <= window.innerWidth &&
+      (!nav || nav.scrollWidth <= nav.clientWidth);
+  })).toBe(true);
   const dir = resolve('..', 'work', 'stage-1-screens');
   await mkdir(dir, { recursive: true });
   await page.screenshot({ path: resolve(dir, name + '.png'), fullPage: true, scale: 'css' });
@@ -73,7 +81,7 @@ test('owner alert contact checks support email and WhatsApp', async ({ page }) =
   await expect(page.getByRole('link', { name: 'Open dashboard' })).toBeVisible();
 });
 
-test('customer opens business WhatsApp and owner opens the draft without an automatic send', async ({ page, context }) => {
+test('customer opens business WhatsApp and owner opens the draft without an automatic send', async ({ page, context, request }) => {
   const store = 'http://127.0.0.1:3300';
   const opened = [];
   await context.route('https://wa.me/**', route => {
@@ -123,6 +131,13 @@ test('customer opens business WhatsApp and owner opens the draft without an auto
   await expect(draft.getByText(/tap send/)).toBeVisible();
   expect(await draft.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await capture390(page, 'message-sheet');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async () => {} },
+  }));
+  await draft.getByRole('button', { name: 'Copy message', exact: true }).click();
+  await expect(draft.getByRole('status')).toHaveText('Message copied.');
+  await expect(page.getByRole('heading', { name: /Messages to send/ })).toHaveCount(0);
+  await expect(draft).toBeVisible();
   const ownerPopup = page.waitForEvent('popup');
   await draft.getByRole('link', { name: 'Open WhatsApp' }).click();
   const openedDraft = await ownerPopup;
@@ -131,6 +146,27 @@ test('customer opens business WhatsApp and owner opens the draft without an auto
   expect(opened).toHaveLength(2);
   await expect(page.getByRole('heading', { name: /Messages to send/ })).toHaveCount(0);
   await expect(page.getByText(/Delivered|Message sent/)).toHaveCount(0);
+  await page.goto(DASH + '/dashboard/bookings/' + id);
+  await page.getByRole('button', { name: 'Send reminder', exact: true }).click();
+  await expect(draft.getByRole('button', { name: 'Copy message', exact: true })).toBeVisible();
+  await expect(draft.getByRole('button', { name: 'Not needed', exact: true })).toHaveCount(0);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async () => {} },
+  }));
+  await draft.getByRole('button', { name: 'Copy message', exact: true }).click();
+  await expect(draft.getByRole('status')).toHaveText('Message copied.');
+  await expect(draft).toBeVisible();
+  await draft.getByRole('button', { name: 'Close', exact: true }).click();
+
+  const syntheticBooking = await request.post('http://127.0.0.1:3999/api/v1/bookings/initiate', {
+    data: { service_id: '00000000-0000-4000-8000-000000000003', customer_name: 'Synthetic Customer', whatsapp_consent: true },
+  });
+  expect(syntheticBooking.status()).toBe(201);
+  await page.goto(DASH + '/dashboard');
+  await messages.getByRole('button', { name: 'Send', exact: true }).click();
+  await draft.getByRole('button', { name: 'Not needed', exact: true }).click();
+  await expect(draft).toHaveCount(0);
+  await expect(messages).toHaveCount(0);
 });
 
 test('owner adds private-storage photos and customers see the gallery', async ({ page }) => {
@@ -147,13 +183,23 @@ test('owner adds private-storage photos and customers see the gallery', async ({
   await capture390(page, 'photo-settings');
   await page.getByRole('link', { name: 'Services', exact: true }).click();
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Synthetic appointment', exact: true }) });
-  await card.getByLabel('Synthetic appointment, new photo file', { exact: true }).setInputFiles(image);
-  await expect(card.getByRole('heading', { name: 'Photos (1 of 4)' })).toBeVisible();
+  for (let count = 1; count <= 4; count++) {
+    await card.getByLabel('Synthetic appointment, new photo file', { exact: true }).setInputFiles(image);
+    await expect(card.getByRole('heading', { name: 'Photos (' + count + ' of 4)' })).toBeVisible();
+  }
   await capture390(page, 'service-photos-dashboard');
   await page.goto('/synthetic-studio');
   await expect(page.getByRole('img', { name: 'Synthetic appointment, photo 1', exact: true })).toBeVisible();
   await page.getByRole('link', { name: /Synthetic appointment/ }).click();
   await expect(page.getByRole('img', { name: 'Synthetic appointment, photo 1', exact: true })).toBeVisible();
+  const fourth = page.getByRole('button', { name: 'Show photo 4', exact: true });
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(fourth).toBeVisible();
+    expect(await fourth.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
+  }
+  await fourth.click();
+  await expect(fourth).toHaveAttribute('aria-pressed', 'true');
   await capture390(page, 'service-photos-storefront');
 });
 
@@ -218,4 +264,73 @@ test('owner can replace a private link and the earlier link stops working', asyn
   await expect(page.getByRole('heading', { name: 'Invalid or expired link', exact: true })).toBeVisible();
   await page.goto(replacement);
   await expect(page.getByRole('heading', { name: 'Manage your booking', exact: true })).toBeVisible();
+});
+
+test('payment cards show the agreed wording for each payment and refund state', async ({ page }) => {
+  const detail = '/dashboard/bookings/' + id;
+  let booking = {};
+  await page.route('**/api/v1/merchants/me/bookings/' + id, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), ...booking } });
+  });
+  const samples = [
+    { name: 'pay-at-visit', data: { booking_status: 'CONFIRMED', advance_status: 'PAY_AT_VENUE' },
+      text: ['₹100 to pay at the visit'] },
+    { name: 'free', data: { booking_status: 'CONFIRMED', advance_status: 'PAY_AT_VENUE', total_amount: '0' },
+      text: ['Free'] },
+    { name: 'duplicate-reference', data: { payment_txn_ref: 'SYNTHETIC012', reference_used_before: true },
+      text: ['Customer says they paid ₹25', 'Check your bank or UPI app before you accept this payment.',
+        'This UPI reference was also used on another booking. Check carefully.',
+        'UPI reference given by customer: SYNTHETIC012'],
+      buttons: ['Payment received (₹25)', 'Payment not received', 'Customer does not want messages'] },
+    { name: 'part-payment', data: { booking_status: 'CONFIRMED', advance_status: 'RECEIVED', amount_paid: '25' },
+      text: ['₹25 received'], buttons: ['Remaining ₹75 received'] },
+    { name: 'late-claim', data: { booking_status: 'CANCELLED', advance_status: 'CLAIMED', refund_due: true },
+      text: ['Did this payment arrive? If yes, return it. If not, close this.'],
+      buttons: ['Payment received (₹25). Booking stays closed, return the money', 'Money returned', 'Payment never arrived'] },
+    { name: 'refund-due', data: { booking_status: 'CANCELLED', advance_status: 'RECEIVED', amount_paid: '25', refund_due: true, can_retain: true },
+      text: ['Return ₹25 to the customer.'],
+      buttons: ['Money returned', 'Keep the money (customer accepted this rule)'] },
+    { name: 'retained', data: { booking_status: 'CANCELLED', advance_status: 'RECEIVED', amount_paid: '25', refund_resolution: 'retained' },
+      text: ['Money kept, as per the rule the customer accepted'] },
+    { name: 'expired', data: { booking_status: 'EXPIRED', advance_status: 'NOT_RECEIVED' },
+      text: ['Payment of ₹25 not received', 'Expired'],
+      buttons: ['Payment received (₹25). Booking stays closed, return the money'] },
+  ];
+  for (const [index, sample] of samples.entries()) {
+    booking = sample.data;
+    if (!index) await login(page, detail);
+    else await page.reload();
+    for (const message of sample.text) await expect(page.getByText(message, { exact: true })).toBeVisible();
+    for (const button of sample.buttons ?? []) await expect(page.getByRole('button', { name: button, exact: true })).toBeVisible();
+    await expect(page.getByText(/receipt unverified|offline refund review|Payment needs owner verification/)).toHaveCount(0);
+    if (sample.name === 'duplicate-reference') {
+      const shown = page.waitForEvent('dialog').then(async dialog => {
+        const message = dialog.message();
+        await dialog.dismiss();
+        return message;
+      });
+      await page.getByRole('button', { name: 'Customer does not want messages', exact: true }).click();
+      expect(await shown).toBe('Stop preparing WhatsApp messages for this booking?');
+    }
+    await capture390(page, 'booking-card-' + sample.name);
+  }
+});
+
+test('public policy screens describe direct payment and business messaging', async ({ page }) => {
+  await page.goto('/privacy');
+  await expect(page.getByRole('heading', { name: 'Privacy policy', exact: true })).toBeVisible();
+  await expect(page.getByText(/Businesses contact their customers from their own WhatsApp number/)).toBeVisible();
+  await capture390(page, 'privacy');
+  await page.goto('/terms');
+  await expect(page.getByRole('heading', { name: 'Terms of service', exact: true })).toBeVisible();
+  await expect(page.getByText(/customers pay the business directly by UPI/)).toBeVisible();
+  await capture390(page, 'terms');
+  await page.goto('/refund-policy');
+  await expect(page.getByRole('heading', { name: 'Refund & Cancellation', exact: true })).toBeVisible();
+  await expect(page.getByText(/customers pay the business directly by UPI/)).toBeVisible();
+  await capture390(page, 'refund-policy');
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await capture390(page, 'marketing-home');
 });

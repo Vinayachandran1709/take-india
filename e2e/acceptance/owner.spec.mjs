@@ -75,7 +75,9 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await page.getByRole('button', { name: mode === 'BATCH' ? /12:00 PM–1:00 PM/ : '12:00 PM', exact: mode !== 'BATCH' }).click();
     await page.getByLabel('Full name').fill('Synthetic Browser Customer');
     await page.getByLabel('Mobile number').fill('9000000002');
-    await expect(page.getByRole('checkbox', { name: /WhatsApp/ })).toHaveCount(0);
+    const offers = page.getByRole('checkbox', { name: /reminders and offers on WhatsApp/ });
+    await expect(offers).toHaveCount(1);
+    await expect(offers).not.toBeChecked();
     await expect(page.getByText(/can message you on WhatsApp about this booking/)).toBeVisible();
     const confirmed = page.waitForResponse(response => response.url() === `${API}/bookings/initiate` && response.request().method() === 'POST');
     await page.getByRole('button', { name: mode === 'BATCH' ? 'Hold my time and pay' : 'Confirm booking', exact: true }).click();
