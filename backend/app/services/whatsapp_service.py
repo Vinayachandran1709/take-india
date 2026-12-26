@@ -30,7 +30,9 @@ def classify_error(status_code: int, code: str | None) -> bool:
     return status_code in {408, 429} or status_code >= 500 or code in _TRANSIENT_CODES
 
 
-async def _send_template(template_name: str, phone_number: str, *parameters: str) -> SendResult:
+async def _send_template(
+    template_name: str, phone_number: str, *parameters: str, button_value: str | None = None
+) -> SendResult:
     settings = get_settings()
     if not settings.whatsapp_phone_number_id or not settings.whatsapp_api_token:
         logger.info("WhatsApp delivery skipped: sender is not configured")
@@ -50,6 +52,11 @@ async def _send_template(template_name: str, phone_number: str, *parameters: str
             ],
         },
     }
+    if button_value is not None:
+        payload["template"]["components"].append({
+            "type": "button", "sub_type": "url", "index": "0",
+            "parameters": [{"type": "text", "text": button_value}],
+        })
     return await send_payload(settings, payload)
 
 

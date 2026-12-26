@@ -11,7 +11,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentClock, DatabaseSession
-from app.api.v1.confirmed_bookings import enqueue_confirmation
 from app.core.clock import require_aware_utc
 from app.core.config import get_settings
 from app.core.exceptions import AppError
@@ -28,6 +27,7 @@ from app.services.booking_changes import move_booking
 from app.services.booking_service import _COUNTED_BOOKING_STATUSES, PUBLIC_BOOKINGS_PER_PHONE_24H
 from app.services.calendar_export import booking_calendar
 from app.services.change_policy import cancel_booking, customer_permissions
+from app.services.owner_alerts import CANCEL, CHECK, MOVE, deliver_owner_alert, queue_booking_alert
 from app.services.upi import effective_booking_status, payment_instructions
 from app.services.whatsapp_service import dispatch_booking_message
 
@@ -218,14 +218,18 @@ async def cancel_managed_booking(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cancellation not permitted or cutoff time passed",
         )
+    now = clock()
     booking.cancelled_by_customer = True
-    cancel_booking(booking, now=clock())
+    cancel_booking(booking, now=now)
+    alert_id = await queue_booking_alert(db, booking, CANCEL, f"cancel:{booking.id}", now)
     when = local_datetime(booking.booking_date, booking.start_time, merchant.timezone).strftime(
         "%d %b %Y, %I:%M %p"
     )
     await db.commit()
     customer = await notification_customer(db, booking, merchant)
     settings = get_settings()
+    if alert_id is not None:
+        background_tasks.add_task(deliver_owner_alert, alert_id)
     booking_url = f"{settings.public_storefront_url.rstrip('/')}/{merchant.slug}"
     if customer is not None:
         if booking.whatsapp_consent_at is not None:
@@ -242,20 +246,6 @@ async def cancel_managed_booking(
                     booking_url,
                 ),
             )
-        background_tasks.add_task(
-            dispatch_booking_message,
-            merchant.id,
-            booking.id,
-            getattr(merchant, "owner_alert_phone", None) or merchant.phone_number,
-            settings.whatsapp_owner_booking_changed_template,
-            (
-                getattr(booking, "customer_display_name", None) or customer.full_name,
-                (getattr(booking, "service_title", None) or service.title),
-                "Cancelled by customer",
-                "https://app.typein.co/",
-            ),
-            owner_email=merchant.email,
-        )
     return {"message": "Booking cancelled"}
 
 
@@ -279,12 +269,17 @@ async def reschedule_managed_booking(
         )
 
     new_start = await move_booking(db, booking, service, merchant, payload, now_utc)
+    alert_id = await queue_booking_alert(
+        db, booking, MOVE, f"move:{booking.id}:{now_utc.isoformat()}", now_utc
+    )
     service_title = getattr(booking, "service_title", None) or service.title
     business_name = merchant.business_name
     new_datetime_str = new_start.strftime("%d %b %Y, %I:%M %p")
     settings = get_settings()
     manage_url = f"{settings.public_storefront_url.rstrip('/')}/manage/{token}"
     await db.commit()
+    if alert_id is not None:
+        background_tasks.add_task(deliver_owner_alert, alert_id)
     customer = await notification_customer(db, booking, merchant)
     if customer is not None:
         if booking.whatsapp_consent_at is not None:
@@ -296,20 +291,6 @@ async def reschedule_managed_booking(
                 settings.whatsapp_reschedule_confirmation_template,
                 (service_title, business_name, new_datetime_str, manage_url),
             )
-        background_tasks.add_task(
-            dispatch_booking_message,
-            merchant.id,
-            booking.id,
-            getattr(merchant, "owner_alert_phone", None) or merchant.phone_number,
-            settings.whatsapp_owner_booking_changed_template,
-            (
-                getattr(booking, "customer_display_name", None) or customer.full_name,
-                service_title,
-                f"Rescheduled to {new_datetime_str}",
-                "https://app.typein.co/",
-            ),
-            owner_email=merchant.email,
-        )
     else:
         logger.warning("WhatsApp reschedule confirmation skipped: customer phone was not found")
     return {"message": "Booking rescheduled"}
@@ -396,6 +377,8 @@ async def claim_payment(
     booking.payment_txn_ref = payload.transaction_reference
     booking.payment_review_required = True
     booking.hold_expires_at = None
+    alert_id = await queue_booking_alert(db, booking, CHECK, f"claim:{booking.id}", now)
     await db.commit()
-    await enqueue_confirmation(db, booking, token, background_tasks)
+    if alert_id is not None:
+        background_tasks.add_task(deliver_owner_alert, alert_id)
     return {"booking_status": booking.booking_status, "advance_status": "CLAIMED"}

@@ -188,7 +188,7 @@ async def test_whatsapp_task_runs_only_after_booking_commit(
         return booking
 
     async def details(db, service_id, merchant_id, customer_id):
-        assert events[-1] == "commit"
+        assert "commit" in events
         assert (service_id, merchant_id, customer_id) == (
             booking.service_id,
             booking.merchant_id,
@@ -210,6 +210,17 @@ async def test_whatsapp_task_runs_only_after_booking_commit(
         events.append("send")
         assert args[0:2] == (booking.merchant_id, booking.id)
 
+    async def queue(db, item, kind, key, now):
+        assert events[-1] == "confirm" and kind == "OWNER_NEW_BOOKING"
+        events.append("queued")
+        return item.id
+
+    async def owner_alert(identifier):
+        assert identifier == booking.id and "commit" in events
+        events.append("owner")
+
+    monkeypatch.setattr(confirmed_bookings, "queue_booking_alert", queue)
+    monkeypatch.setattr(confirmed_bookings, "deliver_owner_alert", owner_alert)
     monkeypatch.setattr(confirmed_bookings, "confirm_booking_without_payment", confirm)
     monkeypatch.setattr(confirmed_bookings, "get_notification_details", details)
     monkeypatch.setattr(confirmed_bookings, "dispatch_booking_message", send)
@@ -237,5 +248,10 @@ async def test_whatsapp_task_runs_only_after_booking_commit(
         app.dependency_overrides.pop(get_db, None)
 
     assert response.status_code == 201
-    sends = (2 if consent else 1) if details_available else 0
-    assert events == ["begin", "confirm", "commit", "details"] + ["send"] * sends
+    expected = ["begin", "confirm", "queued", "commit"]
+    if consent:
+        expected.append("details")
+    expected.append("owner")
+    if consent and details_available:
+        expected.append("send")
+    assert events == expected

@@ -57,15 +57,23 @@ async def test_claim_is_unverified_committed_once_and_duplicate_sends_nothing(mo
     notifications = []
 
     async def enqueue(*args):
-        assert db.commits == 1
+        assert db.commits == 0
+        assert args[2:4] == ("OWNER_PAYMENT_CHECK", f"claim:{booking.id}")
         notifications.append(booking.id)
+        return booking.id
 
-    monkeypatch.setattr(manage, "enqueue_confirmation", enqueue)
+    async def delivered(alert_id):
+        assert db.commits == 1 and alert_id == booking.id
+
+    monkeypatch.setattr(manage, "queue_booking_alert", enqueue)
+    monkeypatch.setattr(manage, "deliver_owner_alert", delivered)
     payload = PaymentClaimRequest(transaction_reference="owner-test-ref")
     for _ in range(2):
+        tasks = BackgroundTasks()
         result = await manage.claim_payment(
-            token, payload, db, lambda: NOW, Response(), BackgroundTasks()
+            token, payload, db, lambda: NOW, Response(), tasks
         )
+        await tasks()
         assert result == {"booking_status": "PAYMENT_UNDER_REVIEW", "advance_status": "CLAIMED"}
     assert db.commits == len(notifications) == 1
     assert db.customer.total_bookings_count == 0
@@ -84,7 +92,7 @@ async def test_claim_at_expiry_never_confirms_or_sends(monkeypatch):
     async def forbidden(*args):
         pytest.fail("Expired hold must not send")
 
-    monkeypatch.setattr(manage, "enqueue_confirmation", forbidden)
+    monkeypatch.setattr(manage, "queue_booking_alert", forbidden)
     with pytest.raises(AppError) as error:
         await manage.claim_payment(
             token, PaymentClaimRequest(), db, lambda: NOW, Response(), BackgroundTasks()

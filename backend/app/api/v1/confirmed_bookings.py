@@ -24,6 +24,7 @@ from app.models import Booking, Customer, Merchant, Service
 from app.schemas.api import BookingInitiateRequest, BookingInitiateResponse
 from app.services.billing_service import billing_summary
 from app.services.booking_service import confirm_booking_without_payment
+from app.services.owner_alerts import NEW, deliver_owner_alert, queue_booking_alert
 from app.services.turnstile import verify_public_booking
 from app.services.upi import payment_instructions
 from app.services.whatsapp_service import dispatch_booking_message
@@ -142,6 +143,11 @@ async def create_confirmed_booking(
         booking = await confirm_booking_without_payment(db, payload, clock=clock)
         booking.captcha_token_hash = verification
         token, booking.management_token_hash = new_management_token()
+        alert_id = await queue_booking_alert(
+            db, booking, NEW, f"new:{booking.id}", clock()
+        ) if booking.booking_status == "CONFIRMED" else None
+    if alert_id is not None:
+        background_tasks.add_task(deliver_owner_alert, alert_id)
     booking_response = BookingInitiateResponse.model_validate(booking).model_copy(
         update={
             "management_token": token,
@@ -155,7 +161,7 @@ async def create_confirmed_booking(
 
 async def enqueue_confirmation(db, booking, token, background_tasks, *, owner_alert=True):
     reviewing = booking.booking_status == "PAYMENT_UNDER_REVIEW"
-    if not reviewing and booking.booking_status != "CONFIRMED":
+    if reviewing or booking.booking_status != "CONFIRMED" or booking.whatsapp_consent_at is None:
         return
     try:
         details = await get_notification_details(
@@ -184,27 +190,6 @@ async def enqueue_confirmation(db, booking, token, background_tasks, *, owner_al
                 phone_number,
                 settings.whatsapp_booking_confirmation_template,
                 (service_title, business_name, datetime_str, manage_url),
-            )
-        if owner_alert:
-            payment_label = (
-                "Verify UPI receipt (unverified claim)"
-                if getattr(booking, "advance_status", "") == "CLAIMED"
-                else "Pay at venue"
-            )
-            background_tasks.add_task(
-                dispatch_booking_message,
-                booking.merchant_id,
-                booking.id,
-                owner_phone,
-                settings.whatsapp_owner_new_booking_template,
-                (
-                    customer_name,
-                    service_title,
-                    datetime_str,
-                    payment_label,
-                    "https://app.typein.co/",
-                ),
-                owner_email=owner_email,
             )
     else:
         logger.warning("WhatsApp confirmation skipped: booking details were not found")

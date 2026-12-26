@@ -238,7 +238,9 @@ async def test_v1_http_response_issues_a_hashed_management_token(monkeypatch):
     from app.services.turnstile import get_turnstile_verifier
 
     booking = SimpleNamespace(
+        id=uuid4(),
         booking_reference="TI-20300107-TESTTOKEN1",
+        whatsapp_consent_at=None,
         booking_status=BookingStatus.CONFIRMED,
         payment_status=PaymentStatus.PENDING,
         booking_date=date(2030, 1, 7),
@@ -278,6 +280,7 @@ async def test_v1_http_response_issues_a_hashed_management_token(monkeypatch):
 
     monkeypatch.setattr(confirmed_bookings, "confirm_booking_without_payment", confirm)
     monkeypatch.setattr(confirmed_bookings, "get_notification_details", no_notification_details)
+    monkeypatch.setattr(confirmed_bookings, "queue_booking_alert", no_notification_details)
     monkeypatch.setattr(confirmed_bookings, "require_booking_access", allow_booking)
     monkeypatch.setitem(v1_app.dependency_overrides, get_turnstile_verifier, lambda: allow_booking)
     v1_app.dependency_overrides[get_db] = override_db

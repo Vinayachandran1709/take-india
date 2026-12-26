@@ -250,9 +250,8 @@ async def test_manage_notifications_respect_consent_after_commit(monkeypatch, ac
             if action == "reschedule" else None,
         )
     assert response.status_code == 200
-    assert len(sent) == (2 if consent else 1)
-    assert sent[-1][0][2:4] == (merchant.phone_number, "owner_booking_changed_v1")
-    assert sent[-1][1]["owner_email"] == merchant.email
+    assert db.owner_alert[0] == ("OWNER_CANCELLED" if action == "cancel" else "OWNER_MOVED")
+    assert len(sent) == int(consent)
     if consent:
         assert sent[0][0][2] == db.customer.phone_number
 
@@ -289,14 +288,13 @@ async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
     assert "FROM merchants" in str(db.statements[1])
     assert db.statements[2]._for_update_arg is not None
     assert "FROM bookings" in str(db.statements[2])
-    assert len(sent) == 2
+    assert db.owner_alert[0] == "OWNER_MOVED"
+    assert len(sent) == 1
     assert sent[0][0][2:5] == (
         "+919876543210",
         "reschedule_confirmation_v1",
         ("Yoga", "Example Studio", "08 Jan 2030, 11:00 AM", f"https://typein.co/manage/{token}"),
     )
-    assert sent[1][0][2:4] == ("+919999999999", "owner_booking_changed_v1")
-    assert sent[1][1]["owner_email"] == "owner@example.test"
 
     service.reschedule_cutoff_hours = None
     async with client_for(db) as client:
@@ -306,7 +304,7 @@ async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
         )
     assert denied.status_code == 400
     assert db.commits == 1
-    assert len(sent) == 2
+    assert len(sent) == 1
 
 
 async def test_batch_reschedule_reassigns_matching_schedule():
@@ -372,3 +370,16 @@ async def test_reschedule_rejects_past_and_offset_times_without_commit():
     assert past.status_code == 400
     assert offset.status_code == 400
     assert db.commits == 0
+
+@pytest.fixture(autouse=True)
+def fake_owner_alert_queue(monkeypatch):
+    async def prepare(db, booking, kind, key, now):
+        assert db.commits == 0
+        db.owner_alert = (kind, key, now)
+        return booking.id
+
+    async def deliver(alert_id):
+        assert alert_id is not None
+
+    monkeypatch.setattr(manage_module, "queue_booking_alert", prepare)
+    monkeypatch.setattr(manage_module, "deliver_owner_alert", deliver)
