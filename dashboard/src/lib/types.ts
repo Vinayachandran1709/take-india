@@ -95,6 +95,7 @@ export type CustomField = {
 }
 
 export type AgendaBooking = {
+  id: string
   booking_reference: string
   booking_date: string
   start_time: string

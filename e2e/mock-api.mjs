@@ -112,6 +112,15 @@ http.createServer(async (request, response) => {
   if (path === `/api/v1/manage/${token}`) return reply(booking());
   if (path === `/api/v1/manage/${token}/payment-claim`) { status = 'PAYMENT_UNDER_REVIEW'; return reply({ booking_status: status, advance_status: 'CLAIMED' }); }
   if (path === '/api/v1/merchants/me/bookings') return reply({ items: [ownerBooking], total: 1, offset: 0, limit: 25, timezone: merchant.timezone, merchant_slug: merchant.slug });
+  if (path === "/api/v1/merchants/me/agenda") return reply({
+    today: ownerBooking.booking_date, tomorrow: '2030-01-08', timezone: merchant.timezone,
+    bookings: [ownerBooking],
+  });
+  if (path === "/api/v1/merchants/me/bookings/" + bookingId) return reply(ownerBooking);
+  if (path === "/api/v1/merchants/me/bookings/" + bookingId + "/cancel") {
+    ownerBooking.booking_status = 'CANCELLED';
+    return reply({ booking_status: 'CANCELLED', refund_due: false });
+  }
   if (path === '/api/v1/merchants/me/schedule-exceptions') return reply(exceptions);
   if (path === '/api/v1/merchants/me/schedule-exceptions/preview') return reply({ operation: input,
     change: input.draft, preview_hash: randomBytes(32).toString('hex'), affected: [{ id: bookingId,

@@ -75,6 +75,10 @@ class AttendanceRequest(BaseModel):
     attended: bool
 
 
+class OwnerCancelRequest(BaseModel):
+    reason: Literal["BUSINESS", "CUSTOMER_REQUEST"] = "BUSINESS"
+
+
 class OwnerRescheduleRequest(ManageRescheduleRequest):
     customer_agreed: Literal[True]
 

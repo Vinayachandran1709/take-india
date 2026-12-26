@@ -468,7 +468,7 @@ async def confirm_exception(
                 else batch.staff_member_id
             )
         else:
-            cancel_booking(booking)
+            cancel_booking(booking, now=now)
     await persist(db)
     await persist(db, commit=True)
     if kept:

@@ -46,9 +46,9 @@ export function AgendaPage() {
                     <time className="font-bold text-[#176848]">{displayTime(booking.start_time)}–{displayTime(booking.end_time)}</time>
                     <div>
                       {booking.staff_name && <p>Staff · {booking.staff_name}</p>}
-                      {booking.advance_status === 'CLAIMED' && <a className="block bg-amber-100 p-2 font-bold" href="/dashboard/bookings?review=1">Unverified UPI · Review in Bookings</a>}
+                      {booking.advance_status === 'CLAIMED' && <a className="block bg-amber-100 p-2 font-bold" href={"/dashboard/bookings/" + booking.id}>Unverified UPI · Review in Bookings</a>}
                       {booking.has_answers && <a className="underline" href="/dashboard/bookings">View intake answers in Bookings</a>}
-                      <p className="font-semibold">{booking.service_title}</p>
+                      <a className="font-semibold underline" href={"/dashboard/bookings/" + booking.id}>{booking.service_title}</a>
                       <p className="mt-1 text-sm">{booking.customer_name} · {booking.customer_phone}</p>
                       <p className="mt-1 text-xs text-[#68756e]">{booking.booking_reference}</p>
                     </div>

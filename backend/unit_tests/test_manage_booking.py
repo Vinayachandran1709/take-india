@@ -213,6 +213,7 @@ async def test_cancel_locks_booking_and_commits_only_when_permitted():
     assert response.status_code == 200
     assert response.json() == {"message": "Booking cancelled"}
     assert booking.booking_status == BookingStatus.CANCELLED
+    assert booking.cancelled_at == NOW
     assert db.commits == 1
     assert db.statements[1]._for_update_arg is not None
     assert "FROM merchants" in str(db.statements[1])

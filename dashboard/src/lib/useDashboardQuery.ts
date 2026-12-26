@@ -1,10 +1,11 @@
+import { isAxiosError } from 'axios'
 import { useCallback, useEffect, useState } from 'react'
 
 import { api, errorMessage } from './api'
 import { fetchDashboardQuery, queryGeneration, queryTenant, readDashboardQuery, subscribeDashboardQueries } from './dashboard-cache'
 import { useSession } from './session'
 
-type View<T> = { key: string; data: T | undefined; error: string; refreshing: boolean }
+type View<T> = { key: string; data: T | undefined; error: string; errorStatus?: number; refreshing: boolean }
 
 export function useDashboardQuery<T>(url: string, params?: Record<string, unknown>, enabled = true) {
   const { merchant } = useSession()
@@ -30,7 +31,8 @@ export function useDashboardQuery<T>(url: string, params?: Record<string, unknow
         if (active && queryGeneration() === stamp && owner === queryTenant()) setView({ key, data: value, error: '', refreshing: false })
       } catch (error) {
         if (active && queryGeneration() === stamp && owner === queryTenant()) setView(previous => ({ key,
-          data: previous.key === key ? previous.data : undefined, error: errorMessage(error), refreshing: false }))
+          data: previous.key === key ? previous.data : undefined, error: errorMessage(error),
+          errorStatus: isAxiosError(error) ? error.response?.status : undefined, refreshing: false }))
       }
     }
     void refresh()
@@ -40,5 +42,5 @@ export function useDashboardQuery<T>(url: string, params?: Record<string, unknow
     return () => { active = false; unsubscribe(); window.removeEventListener('focus', focus) }
   }, [owner, key, url, serialized, revision, enabled])
   return { data, loading: data === undefined && (current?.refreshing ?? true),
-    refreshing: current?.refreshing ?? true, error: current?.error ?? '', reload }
+    refreshing: current?.refreshing ?? true, error: current?.error ?? '', errorStatus: current?.errorStatus, reload }
 }

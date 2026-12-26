@@ -45,7 +45,8 @@ def test_legacy_conflict_keeps_existing_manage_behavior_until_explicit_choice():
 def test_cancellation_flags_review_only_for_claimed_or_received_advance(advance, refund):
     _, booking = synthetic()
     booking.advance_status, booking.refund_due = advance, False
-    cancel_booking(booking)
+    cancel_booking(booking, now=NOW)
+    assert booking.cancelled_at == NOW
     assert booking.refund_due is refund
     assert booking.booking_status == BookingStatus.CANCELLED
 
@@ -53,7 +54,9 @@ def test_cancellation_flags_review_only_for_claimed_or_received_advance(advance,
 def test_explicit_not_received_removes_review_without_creating_refund_obligation():
     _, booking = synthetic()
     booking.advance_status, booking.refund_due = "CLAIMED", True
-    cancel_booking(booking, payment_not_received=True)
+    cancel_booking(booking, now=NOW, payment_not_received=True)
+    cancel_booking(booking, now=NOW + timedelta(hours=1), payment_not_received=True)
+    assert booking.cancelled_at == NOW
     assert booking.advance_status == "NOT_RECEIVED"
     assert booking.refund_due is False
 
@@ -178,3 +181,22 @@ async def test_owner_cancel_absent_booking_and_consent_are_safe(monkeypatch):
         missing = await client.post(f"/api/v1/merchants/me/bookings/{uuid4()}/cancel")
     assert result.status_code == 200
     assert missing.status_code == 404
+
+@pytest.mark.parametrize("payload,customer", [
+    (None, False), ({"reason": "BUSINESS"}, False), ({"reason": "CUSTOMER_REQUEST"}, True),
+])
+async def test_owner_cancellation_reason_and_timestamp(payload, customer, monkeypatch):
+    db = OwnerDatabase()
+
+    async def notify(*args, **kwargs):
+        pass
+
+    monkeypatch.setattr(operations, "notify_owner_action", notify)
+    async with client_for(db) as client:
+        result = await client.post(
+            f"/api/v1/merchants/me/bookings/{db.booking.id}/cancel", json=payload,
+        )
+    assert result.status_code == 200
+    assert db.booking.cancelled_by_customer is customer
+    assert db.booking.cancelled_at == NOW
+    assert db.commits == 1

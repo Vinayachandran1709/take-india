@@ -174,6 +174,7 @@ async def test_changed_capacity_and_teacher_cancel_existing_bookings_without_mov
     assert response.status_code == 200
     assert db.booking.start_time == time(11)  # Original booking snapshot is never moved.
     assert db.booking.booking_status == BookingStatus.CANCELLED
+    assert db.booking.cancelled_at == NOW
     assert db.batch.start_time == time(11)  # Weekly template is never rewritten.
     session = resolve_session(db.batch, DAY, db.records)
     assert (session.start_time, session.max_capacity, session.staff_member_id) == (

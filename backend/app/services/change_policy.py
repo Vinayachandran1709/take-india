@@ -32,7 +32,9 @@ def customer_permissions(booking, service, merchant, now):
     )
 
 
-def cancel_booking(booking, *, payment_not_received=False):
+def cancel_booking(booking, *, now, payment_not_received=False):
+    if booking.booking_status != BookingStatus.CANCELLED:
+        booking.cancelled_at = require_aware_utc(now)
     booking.booking_status = BookingStatus.CANCELLED
     if payment_not_received:
         booking.advance_status = "NOT_RECEIVED"

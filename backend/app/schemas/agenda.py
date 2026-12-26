@@ -1,6 +1,7 @@
 """Merchant-facing upcoming booking agenda."""
 
 from datetime import date, time
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -8,6 +9,7 @@ from app.models.enums import BookingStatus
 
 
 class AgendaBooking(BaseModel):
+    id: UUID
     booking_reference: str
     booking_date: date
     start_time: time

@@ -10,3 +10,10 @@ export function canonicalTime(hour: string, minute: string, period: string): str
   if (!/^(?:0?[1-9]|1[0-2])$/.test(hour) || !/^\d{2}$/.test(minute) || Number(minute) > 59 || !['AM', 'PM'].includes(period)) return ''
   return `${String(Number(hour) % 12 + (period === 'PM' ? 12 : 0)).padStart(2, '0')}:${minute}`
 }
+
+export function whenText(day: string, start: string): string {
+  const date = new Date(day + 'T00:00:00Z')
+  const weekday = new Intl.DateTimeFormat('en-IN', { weekday: 'short', timeZone: 'UTC' }).format(date)
+  const month = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' }).format(date)
+  return [weekday, date.getUTCDate() + ' ' + month, displayTime(start)].join(', ')
+}

@@ -38,6 +38,9 @@ class Result:
         self.rows = rows
         self.closed = False
 
+    def one_or_none(self):
+        return self.rows[0] if self.rows else None
+
     def all(self):
         return self.rows
 
@@ -207,3 +210,22 @@ async def test_customer_statistics_count_only_agreed_statuses_and_attended_visit
 def test_spreadsheet_formulas_are_not_executable(value):
     assert csv_cell(value).startswith("'")
     assert literal_search("%_\\") == "%\\%\\_\\\\%"
+
+async def test_owner_booking_detail_requires_exact_tenant_and_booking():
+    db = Database(*synthetic())
+    async with client_for(db) as client:
+        url = f"/api/v1/merchants/me/bookings/{db.booking.id}"
+        detail = await client.get(url)
+        sql = db.queries[-1].compile(dialect=postgresql.dialect())
+        assert "bookings.merchant_id" in str(sql) and "bookings.id =" in str(sql)
+        assert db.merchant.id in sql.params.values() and db.booking.id in sql.params.values()
+        # The tenant-scoped query returns no row for a foreign booking.
+        async def empty(query):
+            db.queries.append(query)
+            return Result([])
+        db.execute = empty
+        foreign = await client.get(url)
+    assert detail.status_code == 200 and detail.json()["id"] == str(db.booking.id)
+    assert detail.headers["cache-control"] == "no-store"
+    assert foreign.status_code == 404 and foreign.json()["error"]["code"] == "NOT_FOUND"
+    assert foreign.headers["cache-control"] == "no-store"

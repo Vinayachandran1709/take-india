@@ -50,6 +50,7 @@ async def upcoming_agenda(
     )
     bookings = [
         AgendaBooking(
+            id=booking.id,
             booking_reference=booking.booking_reference,
             booking_date=booking.booking_date,
             start_time=booking.start_time,

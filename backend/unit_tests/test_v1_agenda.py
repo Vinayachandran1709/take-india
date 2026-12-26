@@ -39,6 +39,7 @@ async def test_agenda_requires_merchant_auth():
 async def test_agenda_returns_tenant_scoped_confirmed_bookings():
     merchant = SimpleNamespace(id=uuid4(), timezone="Asia/Kolkata")
     booking = SimpleNamespace(
+        id=uuid4(),
         booking_reference="TI-20300106-AGENDA01",
         booking_date=date(2030, 1, 6),
         start_time=time(10),
@@ -65,6 +66,7 @@ async def test_agenda_returns_tenant_scoped_confirmed_bookings():
         "timezone": "Asia/Kolkata",
         "bookings": [
             {
+                "id": str(booking.id),
                 "booking_reference": booking.booking_reference,
                 "booking_date": "2030-01-06",
                 "start_time": "10:00:00",

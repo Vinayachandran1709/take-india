@@ -41,3 +41,9 @@ Verified means local code review and applicable automated tests only. See [test 
 | 6 • Messaging | Six template tests, optional unchecked consent, duplicate/status/echo and rolling day rules |
 
 **Release status** • No pilot branch push, shared migration, provider change, live send, charge or deployment performed. Controlled verification and incident handling are in the two linked sheets. No real pilot has been counted. Final public admission requires owner sign-off.
+
+## 26 December 2026, Asia/Calcutta — Stage 1 Package 2
+
+- Added the tenant-scoped, no-store booking detail endpoint and dashboard page. Agenda links use the booking ID. The shared booking card asks who cancelled and retains the first cancellation timestamp.
+- Focused Python suite 58 passed, Ruff passed. Mocked detail and login journey passed on desktop and mobile. Dashboard types and lint passed after moving the action hook out of the component module.
+- Screenshots from the synthetic mobile run are in work/stage-1-screens. No deploy or shared schema change. Next package is 3.

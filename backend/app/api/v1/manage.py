@@ -219,7 +219,7 @@ async def cancel_managed_booking(
             detail="Cancellation not permitted or cutoff time passed",
         )
     booking.cancelled_by_customer = True
-    cancel_booking(booking)
+    cancel_booking(booking, now=clock())
     when = local_datetime(booking.booking_date, booking.start_time, merchant.timezone).strftime(
         "%d %b %Y, %I:%M %p"
     )

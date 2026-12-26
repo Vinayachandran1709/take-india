@@ -28,6 +28,7 @@ from app.schemas.operations import (
     CustomerItem,
     CustomerPage,
     OwnerBooking,
+    OwnerCancelRequest,
     OwnerRescheduleRequest,
     ReceiptRequest,
     RefundResolutionRequest,
@@ -148,6 +149,20 @@ def owner_booking(row, now) -> OwnerBooking:
         hold_expires_at=getattr(booking, "hold_expires_at", None),
         payment_txn_ref=getattr(booking, "payment_txn_ref", None),
     )
+
+
+@router.get("/bookings/{booking_id}", response_model=OwnerBooking)
+async def get_owner_booking(
+    booking_id: UUID, merchant: CurrentMerchant, db: DatabaseSession,
+    clock: CurrentClock, response: Response,
+) -> OwnerBooking:
+    response.headers["Cache-Control"] = "no-store"
+    row = (await db.execute(
+        owner_booking_query(merchant.id).where(Booking.id == booking_id)
+    )).one_or_none()
+    if row is None:
+        raise AppError("NOT_FOUND", "Booking not found", 404)
+    return owner_booking(row, clock())
 
 
 @router.get("/bookings", response_model=BookingPage)
@@ -348,7 +363,9 @@ async def cancel_owner_booking(
     booking_id: UUID,
     merchant: CurrentMerchant,
     db: DatabaseSession,
+    clock: CurrentClock,
     background_tasks: BackgroundTasks,
+    payload: OwnerCancelRequest | None = None,
 ):
     booking, service = await owned_booking(db, merchant, booking_id)
     if booking.booking_status == BookingStatus.CANCELLED:
@@ -359,7 +376,8 @@ async def cancel_owner_booking(
         BookingStatus.PENDING_PAYMENT,
     }:
         raise AppError("INVALID_STATE", "Only open bookings can be cancelled", 409)
-    cancel_booking(booking)
+    booking.cancelled_by_customer = payload is not None and payload.reason == "CUSTOMER_REQUEST"
+    cancel_booking(booking, now=clock())
     await db.commit()
     await notify_owner_action(db, merchant, booking, service, background_tasks)
     return {"booking_status": "CANCELLED", "refund_due": booking.refund_due}
@@ -489,6 +507,7 @@ async def record_not_received(
     booking_id: UUID,
     merchant: CurrentMerchant,
     db: DatabaseSession,
+    clock: CurrentClock,
     background_tasks: BackgroundTasks,
 ):
     booking, service = await owned_booking(db, merchant, booking_id)
@@ -503,7 +522,7 @@ async def record_not_received(
     }:
         raise AppError("INVALID_STATE", "This advance cannot be marked not received", 409)
     already_closed = booking.booking_status in {BookingStatus.CANCELLED, BookingStatus.EXPIRED}
-    cancel_booking(booking, payment_not_received=True)
+    cancel_booking(booking, now=clock(), payment_not_received=True)
     booking.payment_review_required = False
     await db.commit()
     if not already_closed:
