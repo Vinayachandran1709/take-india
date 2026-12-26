@@ -22,7 +22,10 @@ export type AppointmentChoice = {
 export type AppointmentItem = { service_id: string; label: string; price: string; minutes: number; kind: string };
 export type AppointmentTotal = { items: AppointmentItem[]; total_price: string; advance: string; duration_minutes: number };
 
+export type Photo = { id: string; url: string; thumb_url: string; width: number; height: number };
+
 export type Service = {
+  photos?: Photo[];
   demo_seats_per_session?: number | null;
   appointment_options?: {
     allow_combination: boolean;

@@ -7,7 +7,15 @@ from uuid import uuid4
 import pytest
 
 from app.core.slugs import is_reserved_slug
-from app.models import BatchSchedule, Merchant, OperatingHour, Service, ServiceStaff, StaffMember
+from app.models import (
+    BatchSchedule,
+    MediaAsset,
+    Merchant,
+    OperatingHour,
+    Service,
+    ServiceStaff,
+    StaffMember,
+)
 from app.schemas.api import SignupRequest
 from app.schemas.onboarding import BusinessIdentity, FirstService
 from unit_tests.test_owner_sessions import AuthDatabase, client_for_auth, login
@@ -18,7 +26,7 @@ class SetupDatabase(AuthDatabase):
     def __init__(self):
         super().__init__()
         self.merchant.onboarding_status = "profile"
-        for model in (Service, ServiceStaff, OperatingHour, BatchSchedule, StaffMember):
+        for model in (Service, ServiceStaff, OperatingHour, BatchSchedule, StaffMember, MediaAsset):
             self.rows[model] = []
 
     async def scalar(self, query):

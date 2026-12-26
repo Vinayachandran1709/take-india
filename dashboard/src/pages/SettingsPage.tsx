@@ -2,6 +2,7 @@ import { TimeInput } from '../components/TimeInput'
 import { SharePage } from '../components/SharePage'
 import { UpiSettings } from '../components/UpiSettings'
 import { BookingRules } from '../components/BookingRules'
+import { ProfilePhotos } from '../components/PhotoPicker'
 import { Save } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { ContactChecks } from '../components/ContactChecks'
@@ -35,7 +36,7 @@ export function SettingsPage() {
     const form = new FormData(event.currentTarget)
     const values: Record<string, unknown> = {}
     for (const name of ['business_name', 'owner_name', 'phone_number', 'timezone']) values[name] = form.get(name)
-    for (const name of ['address', 'city', 'logo_url', 'cover_image_url', 'maps_url','area','owner_alert_phone']) values[name] = form.get(name) || null
+    for (const name of ['address', 'city', 'maps_url','area','owner_alert_phone']) values[name] = form.get(name) || null
     if (form.get('slug') && form.get('slug') !== merchant?.slug) {
       if (!window.confirm('Changing your address breaks all previously shared links and QR codes. Continue?')) return
       values.slug = form.get('slug')
@@ -63,7 +64,7 @@ export function SettingsPage() {
   }
   return <div className="mx-auto max-w-5xl"><h1 className="text-3xl font-bold tracking-tight">Business settings</h1><p className="mt-2 text-[#68756e]">Merchant-local times use {merchant.timezone}.</p>
     <ContactChecks merchant={merchant} onChecked={() => { setMerchant(null); profile.reload(); void session.reload() }} />
-    <ChangePolicySettings /><BookingRules merchant={merchant} onSaved={setMerchant} /><UpiSettings merchant={merchant} onSaved={setMerchant} /><SharePage key={merchant.slug} />
+    <ChangePolicySettings /><BookingRules merchant={merchant} onSaved={setMerchant} /><UpiSettings merchant={merchant} onSaved={setMerchant} /><SharePage key={merchant.slug} /><ProfilePhotos merchant={merchant} onSaved={setMerchant} />
     <div className="mt-8 grid gap-7 xl:grid-cols-2"><section className="panel"><h2>Profile</h2>
       <form onSubmit={saveProfile} className="mt-5 grid gap-4"><fieldset disabled={busy} className="contents">
         <label>Business name<input required name="business_name" minLength={2} maxLength={160} defaultValue={merchant.business_name} /></label>
@@ -78,9 +79,6 @@ export function SettingsPage() {
         <label>Address<textarea name="address" rows={3} defaultValue={merchant.address ?? ''} /></label>
         <label>Google Maps share URL (optional)<input type="url" name="maps_url" maxLength={2048} defaultValue={merchant.maps_url ?? ''} /></label>
         <p>In Google Maps choose Share and Copy link. If blank, saved place details still apply.</p>
-        <details><summary>Optional logo and cover</summary><label>Logo image URL<input name="logo_url" type="url" maxLength={500} defaultValue={merchant.logo_url ?? ''} /></label>
-        <label>Cover image URL<input name="cover_image_url" type="url" maxLength={500} defaultValue={merchant.cover_image_url ?? ''} /></label>
-        <p className="text-sm text-[#68756e]">Use public HTTPS image links.</p></details>
         <label>Timezone<input required name="timezone" defaultValue={merchant.timezone} /></label>
         <button className="primary" disabled={busy}><Save size={17} /> Save profile</button>
       </fieldset></form></section>

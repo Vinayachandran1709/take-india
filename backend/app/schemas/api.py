@@ -426,7 +426,16 @@ def validate_service_money(value):
         raise ValueError("Enter prices and advances in whole rupees")
 
 
+class PhotoOut(ApiModel):
+    id: uuid.UUID
+    url: str
+    thumb_url: str
+    width: int
+    height: int
+
+
 class ServiceOut(ApiModel):
+    photos: list[PhotoOut] = Field(default_factory=list)
     demo_seats_per_session: int | None = None
     appointment_options: AppointmentOptions | None = None
     is_free_demo: bool = False
@@ -602,6 +611,7 @@ class PublicStaffOut(ApiModel):
 
 
 class PublicServiceOut(ApiModel):
+    photos: list[PhotoOut] = Field(default_factory=list)
     demo_seats_per_session: int | None = None
     appointment_options: AppointmentOptions | None = None
     is_free_demo: bool = False

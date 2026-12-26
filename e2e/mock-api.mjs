@@ -1,6 +1,6 @@
 // Explicit mocked-browser surface. In-memory synthetic data; never imports app/DB/providers.
 import http from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 const merchantId = '00000000-0000-4000-8000-000000000001';
 const serviceId = '00000000-0000-4000-8000-000000000002';
@@ -31,12 +31,13 @@ const verticals = ['SALON', 'BRIDAL_STUDIO', 'NAIL_STUDIO', 'YOGA_DANCE', 'BEAUT
 const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG3sAAAAASUVORK5CYII=';
 const taskId = '00000000-0000-4000-8000-000000000005';
 let token, status, ownerBooking, exceptions, confirmations, session, csrf, task, paymentAmount;
+let photos = [];
 function reset() {
   Object.assign(merchant, baselineMerchant);
   merchant.onboarding_status = 'complete'; merchant.slug = 'synthetic-studio';
   session = null; csrf = randomBytes(32).toString('hex');
   token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT'; paymentAmount = '25.00';
-  exceptions = []; confirmations = 0; task = null;
+  exceptions = []; confirmations = 0; task = null; photos = [];
   ownerBooking = { id: bookingId, service_id: serviceId, service_title: services[0].title,
     booking_reference: 'TI-SYNTHETIC-1', customer_name: 'Synthetic Customer', customer_phone: '+919000000002',
     booking_date: '2030-01-07', start_time: '10:00:00', end_time: '11:00:00',
@@ -74,9 +75,16 @@ http.createServer(async (request, response) => {
   response.setHeader('Cache-Control', 'no-store');
   if (request.method === 'OPTIONS') { response.writeHead(204).end(); return; }
   const path = new URL(request.url, 'http://127.0.0.1:3999').pathname;
-  let raw = '';
-  for await (const chunk of request) { raw += chunk; if (raw.length > 65536) { response.writeHead(413).end('{}'); return; } }
-  const input = raw ? JSON.parse(raw) : {};
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 65536) { response.writeHead(413).end('{}'); return; }
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks);
+  const type = request.headers['content-type'] ?? '';
+  const input = raw.length && type.includes('application/json') ? JSON.parse(raw.toString()) : {};
   const reply = (data, status = 200) => { response.writeHead(status).end(JSON.stringify(data)); };
   if (path === '/health') return reply({ mode: 'mocked-browser-no-db' });
   if (path === '/__reset') { reset(); return reply({ reset: true }); }
@@ -92,6 +100,29 @@ http.createServer(async (request, response) => {
     change_cutoff_hours: merchant.change_cutoff_hours, requires_owner_choice: false, legacy_service_policies: [],
   });
   if (path === '/api/v1/operating-hours') return reply(hours);
+  if (path.startsWith('/api/v1/media/') && photos.some(photo => new URL(photo.url).pathname === path)) {
+    response.setHeader('Content-Type', 'image/png');
+    response.writeHead(200).end(Buffer.from(tinyPng.split(',')[1], 'base64'));
+    return;
+  }
+  if (path === '/api/v1/merchants/me/media' && signedIn) {
+    if (request.method === 'GET') return reply(photos);
+    if (request.method === 'POST' && type.startsWith('multipart/form-data')) {
+      const form = await new Request('http://127.0.0.1:3999', {
+        method: 'POST', body: raw, headers: { 'Content-Type': type },
+      }).formData();
+      const purpose = form.get('purpose');
+      const id = randomUUID();
+      const url = 'http://127.0.0.1:3999/api/v1/media/' + merchantId + '/' + id + '-large.webp';
+      const photo = { id, purpose, url, thumb_url: url, width: 1, height: 1, service_id: form.get('service_id') };
+      if (purpose === 'LOGO' || purpose === 'COVER') {
+        photos = photos.filter(item => item.purpose !== purpose);
+        merchant[purpose === 'LOGO' ? 'logo_url' : 'cover_image_url'] = url;
+      }
+      photos.push(photo);
+      return reply(photo, 201);
+    }
+  }
   if (path === '/api/v1/merchant/me' && request.method === 'PATCH' && signedIn) {
     const changedVpa = Object.hasOwn(input, 'upi_id') && input.upi_id !== merchant.upi_id;
     Object.assign(merchant, input);
@@ -125,11 +156,14 @@ http.createServer(async (request, response) => {
   if (path === '/api/v1/merchants/me/share') return reply({ url: `http://127.0.0.1:3300/${merchant.slug}`, qr_image: tinyPng });
   if (path === '/api/v1/auth/slug-available') return reply({ available: true });
   if (path === '/api/v1/storefront') return reply({ slugs: ['synthetic-studio'] });
-  if (path === '/api/v1/services') return reply(services);
+  if (path === '/api/v1/services') return reply(services.map(service => ({ ...service, photos: photos.filter(photo => photo.service_id === service.id) })));
   if (path === '/api/v1/staff') return reply([]);
   if (path.endsWith('/batch-schedules')) return reply([]);
   if (path.endsWith('/custom-fields')) return reply([]);
-  if (path === '/api/v1/storefront/synthetic-studio') return reply({ merchant, services, hours, categories: ['Services'] });
+  if (path === '/api/v1/storefront/synthetic-studio') return reply({
+    merchant, services: services.map(service => ({ ...service, photos: photos.filter(photo => photo.service_id === service.id) })),
+    hours, categories: ['Services'],
+  });
   if (path.startsWith('/api/v1/storefront/synthetic-type-')) {
     const type = Number(path.split('-').at(-1));
     if (verticals[type]) return reply({ merchant: { ...merchant, slug: `synthetic-type-${type}`, business_vertical: verticals[type], address: 'Synthetic street', city: 'Chennai' }, services, hours, categories: ['Services'] });

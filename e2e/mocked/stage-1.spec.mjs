@@ -129,3 +129,27 @@ test('customer opens business WhatsApp and owner opens the draft without an auto
   await expect(page.getByRole('heading', { name: /Messages to send/ })).toHaveCount(0);
   await expect(page.getByText(/Delivered|Message sent/)).toHaveCount(0);
 });
+
+test('owner adds private-storage photos and customers see the gallery', async ({ page }) => {
+  const image = {
+    name: 'synthetic.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG3sAAAAASUVORK5CYII=', 'base64'),
+  };
+  await login(page, '/dashboard/settings');
+  await expect(page.getByRole('heading', { name: 'Logo and cover', exact: true })).toBeVisible();
+  await page.getByLabel('Logo file', { exact: true }).setInputFiles(image);
+  await expect(page.getByRole('img', { name: 'Logo', exact: true })).toBeVisible();
+  await page.getByText('Use an image link instead', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Save image links', exact: true })).toBeVisible();
+  await capture390(page, 'photo-settings');
+  await page.getByRole('link', { name: 'Services', exact: true }).click();
+  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Synthetic appointment', exact: true }) });
+  await card.getByLabel('Synthetic appointment, new photo file', { exact: true }).setInputFiles(image);
+  await expect(card.getByRole('heading', { name: 'Photos (1 of 4)' })).toBeVisible();
+  await capture390(page, 'service-photos-dashboard');
+  await page.goto('/synthetic-studio');
+  await expect(page.getByRole('img', { name: 'Synthetic appointment, photo 1', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: /Synthetic appointment/ }).click();
+  await expect(page.getByRole('img', { name: 'Synthetic appointment, photo 1', exact: true })).toBeVisible();
+  await capture390(page, 'service-photos-storefront');
+});

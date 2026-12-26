@@ -12,6 +12,7 @@ from app.schemas.api import (
     AvailabilityResponse,
     CustomFieldOut,
     OperatingHourIn,
+    PhotoOut,
     PublicMerchantOut,
     PublicServiceOut,
     StorefrontResponse,
@@ -22,6 +23,7 @@ from app.services.availability_service import appointment_availability, get_avai
 from app.services.billing_service import billing_summary
 from app.services.booking_rules import booking_rules, booking_window_end
 from app.services.custom_fields import generic_note
+from app.services.media import service_photos
 from app.services.payment_policy import effective_advance_rule, effective_payment_mode
 
 router = APIRouter(prefix="/storefront", tags=["storefront"])
@@ -104,9 +106,11 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
                 update={"is_required": False} if generic_note(field) else {},
             )
         )
+    photos = await service_photos(db, merchant.id, [service.id for service in services])
     public_services = [
         PublicServiceOut(
             is_free_demo=getattr(service, "is_free_demo", False),
+            photos=[PhotoOut.model_validate(photo) for photo in photos.get(service.id, [])],
             appointment_options=getattr(service, "appointment_options", None),
             demo_seats_per_session=getattr(service, "demo_seats_per_session", None),
             id=service.id,

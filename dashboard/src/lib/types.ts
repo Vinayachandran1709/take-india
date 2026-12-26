@@ -74,7 +74,11 @@ export type Staff = {
 export type PaymentMode = "NONE" | "ADVANCE" | "FULL"
 export type BookingMode = 'APPOINTMENT' | 'BATCH' | 'CUSTOM_ORDER'
 
+export type Photo = { id: string; url: string; thumb_url: string; width: number; height: number }
+export type MerchantPhoto = Photo & { purpose: 'LOGO' | 'COVER' | 'SERVICE'; service_id: string | null }
+
 export type Service = {
+  photos?: Photo[]
   appointment_options?: AppointmentOptions | null
   demo_seats_per_session?: number | null
   is_free_demo: boolean

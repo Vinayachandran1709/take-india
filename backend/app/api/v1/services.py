@@ -7,7 +7,8 @@ from sqlalchemy.exc import IntegrityError
 from app.api.dependencies import CurrentMerchant, DatabaseSession
 from app.core.exceptions import AppError
 from app.models import Merchant, Service, ServiceStaff, StaffMember
-from app.schemas.api import ServiceCreate, ServiceOut, ServiceUpdate, ServiceValues
+from app.schemas.api import PhotoOut, ServiceCreate, ServiceOut, ServiceUpdate, ServiceValues
+from app.services.media import service_photos
 from app.services.payment_policy import effective_payment_mode
 from app.services.upi import ensure_advance_ready
 
@@ -54,10 +55,13 @@ async def staff_ids_for(service_id: uuid.UUID, db: DatabaseSession) -> list[uuid
     )
 
 
-async def service_out(service: Service, db: DatabaseSession) -> ServiceOut:
+async def service_out(service: Service, db: DatabaseSession, photos=None) -> ServiceOut:
     result = ServiceOut.model_validate(service)
     result.payment_mode = effective_payment_mode(service)
     result.staff_member_ids = await staff_ids_for(service.id, db)
+    if photos is None:
+        photos = (await service_photos(db, service.merchant_id, [service.id])).get(service.id, [])
+    result.photos = [PhotoOut.model_validate(photo) for photo in photos]
     return result
 
 
@@ -103,7 +107,8 @@ async def list_services(merchant: CurrentMerchant, db: DatabaseSession) -> list[
             .order_by(Service.created_at, Service.id)
         )
     )
-    return [await service_out(service, db) for service in services]
+    photos = await service_photos(db, merchant.id, [service.id for service in services])
+    return [await service_out(service, db, photos.get(service.id, [])) for service in services]
 
 
 @router.post("", response_model=ServiceOut, status_code=status.HTTP_201_CREATED)

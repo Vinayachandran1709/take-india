@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
 
 from app.api.dependencies import (
     CurrentClock,
@@ -18,6 +19,7 @@ from app.schemas.api import MerchantOut, MerchantUpdate
 from app.schemas.billing import BillingSummary
 from app.services.billing_service import billing_summary
 from app.services.customer_messages import supersede_message_tasks
+from app.services.media import delete_objects, detach_replaced_profile_media
 from app.services.payment_policy import effective_advance_rule
 from app.services.upi import validate_upi_id
 
@@ -63,6 +65,7 @@ async def update_merchant(
         "change_cutoff_hours",
         "customer_cancellations_allowed",
         "show_staff_to_customers",
+        "logo_url", "cover_image_url",
         "upi_button_enabled",
         "slug",
         "retain_advance",
@@ -121,6 +124,7 @@ async def update_merchant(
             advance_rule=rule, advance_refund_hours=refund_hours,
             retain_advance=rule == "KEEP" or refund_hours > 0,
         )
+    photo_cleanup = await detach_replaced_profile_media(db, merchant, values)
     for field, value in values.items():
         setattr(merchant, field, value)
     if "business_vertical" in payload.model_fields_set:
@@ -145,6 +149,7 @@ async def update_merchant(
         await db.rollback()
         raise AppError("RESOURCE_CONFLICT", "Those profile details are unavailable.", 409) from exc
     await db.refresh(merchant)
+    await run_in_threadpool(delete_objects, photo_cleanup)
     return merchant
 
 

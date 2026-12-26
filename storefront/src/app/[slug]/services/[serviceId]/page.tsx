@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { BookingForm } from "@/components/booking-form";
+import { ServicePhotos } from "@/components/service-photos";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { getStorefront, servicePrice } from "@/lib/api";
 import { BusinessActions } from "@/components/business-details";
@@ -39,6 +40,7 @@ export default async function ServicePage({
         <div className="mt-6 grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-start">
           <section className="lg:sticky lg:top-8">
             <span className="rounded-full bg-[#fff1d7] px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[#80570f]">{service.booking_mode.replace("_", " ")}</span>
+            <ServicePhotos title={service.title} photos={service.photos ?? []} />
             <h1 className="mt-5 text-4xl font-bold tracking-[-0.04em]">{service.title}</h1>
             {service.is_free_demo && <p className="mt-3 font-bold text-[var(--brand)]">Free demo class · one per phone number at this business</p>}
             <p className="mt-4 leading-7 text-[var(--muted)]">{service.description ?? "Choose an available time and confirm your booking."}</p>

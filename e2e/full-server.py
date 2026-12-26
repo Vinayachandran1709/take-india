@@ -80,7 +80,7 @@ from app.core import auth_limits, booking_limits, observability
 from app.core.auth_limits import AuthRateLimiter
 from app.core.database import SessionLocal, engine
 from app.models import BillingPayment, Booking, Merchant, MessageLog, Service
-from app.services import owner_alerts
+from app.services import media, owner_alerts
 from app.services.trial_reminders import run_trial_reminders
 from app.v1_main import app
 from fastapi import FastAPI, Request
@@ -152,6 +152,28 @@ event.listen(engine.sync_engine, "handle_error", observe_database_error)
 logger = logging.getLogger(__name__)
 app.dependency_overrides[get_clock] = lambda: lambda: state.now
 owner_alerts.utc_now = lambda: state.now
+
+
+class PhotoStorage:
+    def __init__(self):
+        self.objects = {}
+
+    def put(self, key, content, *, content_type="image/webp"):
+        self.objects[key] = content
+
+    def delete(self, key):
+        self.objects.pop(key, None)
+
+    def read(self, key, *, head=False):
+        content = self.objects.get(key)
+        if content is None:
+            return None
+        etag = '"' + hashlib.sha256(content).hexdigest() + '"'
+        return media.StoredPhoto(b"" if head else content, len(content), etag)
+
+
+photo_storage = PhotoStorage()
+media.get_storage = lambda: photo_storage
 RealClient = httpx.AsyncClient
 
 

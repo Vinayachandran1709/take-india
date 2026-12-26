@@ -13,7 +13,11 @@ export function merchantToday(timezone: string) {
 }
 
 export function publicImage(value: string | null) {
-  try { const url = new URL(value ?? ""); return url.protocol === "https:" && !url.username && !url.password ? url.href : null; }
+  try {
+    const url = new URL(value ?? "");
+    const loopback = url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname);
+    return (url.protocol === "https:" || loopback) && !url.username && !url.password ? url.href : null;
+  }
   catch { return null; }
 }
 
