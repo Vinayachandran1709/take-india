@@ -151,6 +151,18 @@ class Merchant(TimestampMixin, Base):
     subscription_authenticated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     billing_delinquent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    @property
+    def email_verified(self) -> bool:
+        return self.email_verified_at is not None
+
+    @property
+    def alert_phone(self) -> str:
+        return self.owner_alert_phone or self.phone_number
+
+    @property
+    def alert_phone_is_verified(self) -> bool:
+        return bool(self.alert_phone and self.alert_phone_verified == self.alert_phone)
+
     services: Mapped[list["Service"]] = relationship(
         back_populates="merchant", foreign_keys="Service.merchant_id"
     )

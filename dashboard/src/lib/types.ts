@@ -12,6 +12,9 @@ export type Merchant = {
   id: string
   business_name: string
   slug: string
+  email_verified?: boolean
+  alert_phone?: string
+  alert_phone_verified?: boolean
   business_type: string
   owner_name: string
   phone_number: string

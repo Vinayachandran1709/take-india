@@ -1,5 +1,6 @@
 import { displayTime } from '../lib/time'
 import { CalendarDays, RefreshCw } from 'lucide-react'
+import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { AgendaBooking, AgendaResponse } from '../lib/types'
 
@@ -10,6 +11,7 @@ function dayLabel(value: string): string {
 }
 
 export function AgendaPage() {
+  const { merchant } = useSession()
   const { data: reviews, reload: reloadReviews } = useDashboardQuery<{total:number}>('/merchants/me/bookings', { period:'all', booking_status:'PAYMENT_UNDER_REVIEW', limit:1 })
   const { data: agenda, refreshing, error, reload: refresh } = useDashboardQuery<AgendaResponse>('/merchants/me/agenda')
 
@@ -26,6 +28,10 @@ export function AgendaPage() {
         </button>
       </div>
 
+      {merchant && !merchant.alert_phone_verified && <div className="mt-5 rounded-xl bg-[#fff8e9] p-4 text-sm text-[#614819]">
+        <p>Booking alerts are going to your email. Confirm your WhatsApp number to get them on WhatsApp.</p>
+        <a className="inline-flex min-h-11 items-center underline" href="/dashboard/settings#alerts">Confirm now</a>
+      </div>}
       {!!reviews?.total && <a className="mt-5 block rounded-xl bg-amber-100 p-4 font-bold text-amber-950" href="/dashboard/bookings?review=1">Unverified UPI · {reviews.total} awaiting verification across all dates. Review now</a>}
       {!agenda && !error && <div role="status" aria-label="Loading bookings" className="panel mt-8 h-48 animate-pulse" />}
       {error && <p role="alert" className="mt-8 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}

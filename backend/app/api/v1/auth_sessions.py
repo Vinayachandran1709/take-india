@@ -19,7 +19,8 @@ from app.core.auth_limits import limit_auth_request
 from app.core.exceptions import AppError
 from app.core.security import hash_password
 from app.models import AuthSession, Merchant, PasswordReset
-from app.schemas.api import ForgotPasswordRequest, ResetPasswordRequest
+from app.schemas.api import ForgotPasswordRequest, ResetPasswordRequest, VerifyEmailRequest
+from app.services.contact_checks import consume_email
 from app.services.email_service import send_email
 from app.services.session_service import (
     REFRESH_COOKIE,
@@ -188,3 +189,15 @@ async def reset_password(
     await db.commit()
     clear_session(response)
     return {"message": "Password updated. Sign in with your new password."}
+
+@router.post("/verify-email")
+async def verify_email(
+    payload: VerifyEmailRequest, request: Request, response: Response,
+    db: DatabaseSession, clock: CurrentClock,
+):
+    require_origin(request, required=bool(request.cookies))
+    await limit_auth_request(request, "verify-email")
+    response.headers["Cache-Control"] = "no-store"
+    await consume_email(db, payload.token, clock())
+    await db.commit()
+    return {"message": "Email confirmed."}

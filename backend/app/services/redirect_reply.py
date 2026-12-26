@@ -84,6 +84,10 @@ async def reserve(db, phone, now):
 
 
 async def reply_once(phone, at):
+    await reply_text(phone, at, TEXT)
+
+
+async def reply_text(phone, at, text):
     # Reservation was committed before scheduling. Never retry an ambiguous send.
     now = datetime.now(UTC)
     if not now - WINDOW < at <= now:
@@ -94,7 +98,7 @@ async def reply_once(phone, at):
             "messaging_product": "whatsapp",
             "to": phone,
             "type": "text",
-            "text": {"body": TEXT, "preview_url": False},
+            "text": {"body": text, "preview_url": False},
         },
     )
     if not result.accepted:

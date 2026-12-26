@@ -8,6 +8,7 @@ const demoId = '00000000-0000-4000-8000-000000000003';
 const bookingId = '00000000-0000-4000-8000-000000000004';
 const merchant = { id: merchantId, business_name: 'Synthetic Studio', owner_name: 'Synthetic Owner',
   business_type: 'SALON', slug: 'synthetic-studio', phone_number: '+919000000001',
+  email_verified: false, alert_phone: '+919000000001', alert_phone_verified: false,
   email: 'owner@example.test', timezone: 'Asia/Kolkata', address: null, logo_url: null,
   cover_image_url: null, is_active: true, accepting_bookings: true, change_cutoff_hours: 24,
   onboarding_status: 'complete', business_vertical: 'SALON', city: 'Chennai',
@@ -71,6 +72,10 @@ http.createServer(async (request, response) => {
   if (path === '/__verify' && request.method==='POST' && status==='PAYMENT_UNDER_REVIEW') { status='CONFIRMED'; return reply({ok:true}); }
   if (path === '/__counts') return reply({ confirmations, booking_status: ownerBooking.booking_status });
   const signedIn = session && request.headers.cookie?.includes(`mock_session=${session}`);
+  if (path === '/api/v1/merchant/me/change-policy') return reply({
+    change_cutoff_hours: merchant.change_cutoff_hours, requires_owner_choice: false, legacy_service_policies: [],
+  });
+  if (path === '/api/v1/operating-hours') return reply(hours);
   if (path === '/api/v1/merchant/me' || path === '/api/v1/auth/me') return signedIn ? reply(merchant) : reply({ error: { message: 'Sign in to continue' } }, 401);
   if (path === '/api/v1/auth/login' || path === '/api/v1/auth/signup') {
     session = randomBytes(32).toString('base64url');
@@ -84,6 +89,11 @@ http.createServer(async (request, response) => {
     session = null; response.setHeader('Set-Cookie', 'mock_session=; Max-Age=0; HttpOnly; SameSite=Lax; Path=/');
     return reply({ message: 'Signed out' });
   }
+  if (path === '/api/v1/auth/verify-email') { merchant.email_verified = true; return reply({ message: 'Email confirmed.' }); }
+  if (path === '/api/v1/merchants/me/contact-check/email') return reply({ message: 'Check your email for the link.' });
+  if (path === '/api/v1/merchants/me/contact-check/phone') return reply({
+    code: 'MOCK22', whatsapp_url: 'https://wa.me/919000000009?text=VERIFY%20MOCK22', expires_at: '2030-01-07T00:15:00Z',
+  });
   if (path === '/api/v1/auth/forgot-password') return reply({ message: 'If that account exists, a reset email will arrive shortly.' });
   if (path === '/api/v1/auth/reset-password') return reply({ message: 'Password updated. Sign in again.' });
   if (path === '/api/v1/onboarding') return reply({ merchant, first_service: null });

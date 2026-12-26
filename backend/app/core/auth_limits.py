@@ -52,6 +52,7 @@ async def limit_auth_request(request: Request, flow: str) -> None:
         "slug": (60, 600),
         "forgot": (10, 3600),
         "reset": (10, 600),
+        "verify-email": (10, 600),
         "refresh": (60, 60),
     }
     max_requests, window_seconds = budgets[flow]

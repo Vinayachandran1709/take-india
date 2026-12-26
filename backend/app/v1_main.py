@@ -15,6 +15,7 @@ from app.api.v1 import (
     billing,
     billing_webhooks,
     confirmed_bookings,
+    contact_checks,
     manage,
     merchants,
     meta_webhooks,
@@ -61,6 +62,7 @@ for router in (
     schedules.router,
     storefront.router,
     confirmed_bookings.router,
+    contact_checks.router,
     manage.router,
     billing.router,
     billing_webhooks.router,
@@ -69,7 +71,7 @@ for router in (
 ):
     if router in (
         agenda.router, operations.router, schedule_exceptions.router,
-        services.router, staff.router, schedules.router,
+        services.router, staff.router, schedules.router, contact_checks.router,
     ):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])
     else:

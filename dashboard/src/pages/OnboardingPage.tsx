@@ -35,7 +35,7 @@ function BusinessDetails({ initial, onSave, busy }: { initial: Merchant; onSave:
     <label>Business name<input required name="business_name" minLength={2} maxLength={160} defaultValue={initial.business_name === 'Business setup' ? '' : initial.business_name} /></label>
     <label>Owner name<input required name="owner_name" minLength={2} maxLength={120} defaultValue={initial.owner_name === 'Account owner' ? '' : initial.owner_name} /></label>
     <label>Business type<select required aria-label="Business type" name="vertical" defaultValue={initial.business_vertical ?? ''}><option value="">Choose your business</option>{verticals.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-    <label>Customer-facing phone<input required name="phone" type="tel" defaultValue={initial.phone_number} /></label>
+    <label>Business WhatsApp number (customers message this number)<input required name="phone" type="tel" defaultValue={initial.phone_number} /></label>
     <label>City<input required name="city" minLength={2} maxLength={120} defaultValue={initial.city ?? ''} /></label>
     <label>Booking link name<input required name="slug" minLength={3} maxLength={30} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={slug} onChange={event => setSlug(event.target.value.toLowerCase())} autoCapitalize="none" autoComplete="off" /></label>
     <p role="status" className="sm:col-span-2 text-sm">{slug === initial.slug ? 'Your current link name' : !valid ? 'Use 3–30 lowercase letters, numbers and separated hyphens.' : check.slug === slug ? check.message : 'Checking link name…'} Once setup finishes, the link name is locked.</p>

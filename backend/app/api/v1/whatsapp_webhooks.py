@@ -14,7 +14,8 @@ from sqlalchemy.dialects.postgresql import insert
 from app.api.dependencies import DatabaseSession
 from app.core.config import get_settings
 from app.models import MessageLog, MetaInboundMessage, WhatsAppWebhookEvent
-from app.services.redirect_reply import eligible, reply_once, reserve
+from app.services.contact_checks import consume_phone, verify_code
+from app.services.redirect_reply import eligible, reply_once, reply_text, reserve
 
 router = APIRouter(prefix="/webhooks/whatsapp", tags=["whatsapp webhook"])
 logger = logging.getLogger(__name__)
@@ -64,6 +65,7 @@ async def receive_webhook(
         raise HTTPException(status_code=400, detail="Invalid webhook object")
 
     redirects = {}
+    checks = []
     event_key = hashlib.sha256(raw).hexdigest()
     async with db.begin():
         inserted = await db.scalar(
@@ -134,8 +136,16 @@ async def receive_webhook(
                     )
                     if candidate and inserted_message.scalar_one_or_none() is not None:
                         phone, at = candidate
-                        redirects[phone] = max(at, redirects.get(phone, at))
+                        code = verify_code(message)
+                        if code is None:
+                            redirects[phone] = max(at, redirects.get(phone, at))
+                        else:
+                            checks.append((phone, at, code))
                     logger.info("Meta inbound message metadata recorded")
+        for phone, at, code in sorted(checks):
+            text = await consume_phone(db, code, phone, datetime.now(UTC))
+            if text is not None:
+                background_tasks.add_task(reply_text, phone, at, text)
         # Consistent lock order for batched webhooks across workers.
         for phone, at in sorted(redirects.items()):
             if await reserve(db, phone, datetime.now(UTC)):

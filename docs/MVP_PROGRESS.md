@@ -47,3 +47,9 @@ Verified means local code review and applicable automated tests only. See [test 
 - Added the tenant-scoped, no-store booking detail endpoint and dashboard page. Agenda links use the booking ID. The shared booking card asks who cancelled and retains the first cancellation timestamp.
 - Focused Python suite 58 passed, Ruff passed. Mocked detail and login journey passed on desktop and mobile. Dashboard types and lint passed after moving the action hook out of the component module.
 - Screenshots from the synthetic mobile run are in work/stage-1-screens. No deploy or shared schema change. Next package is 3.
+
+## 26 December 2026, Asia/Calcutta — Stage 1 Package 3
+
+- Owner email and WhatsApp checks, dashboard controls and verification page added. Inbound verification uses the existing signed webhook and stores digests instead of raw codes.
+- Ruff passed. Focused Python suite 51 passed. Contact settings and email confirmation browser checks passed on desktop and mobile. Synthetic mobile captures are in work/stage-1-screens.
+- No provider operation or shared migration performed. Next package is 4.

@@ -95,6 +95,9 @@ class TokenResponse(ApiModel):
 
 
 class MerchantOut(ApiModel):
+    email_verified: bool = False
+    alert_phone: str = ""
+    alert_phone_verified: bool = Field(default=False, validation_alias="alert_phone_is_verified")
     customer_cancellations_allowed: bool = True
     show_staff_to_customers: bool = True
     owner_alert_phone: str | None = None
@@ -138,6 +141,10 @@ class ForgotPasswordRequest(ApiModel):
     @classmethod
     def normalize_email(cls, value):
         return str(value).lower()
+
+
+class VerifyEmailRequest(ApiModel):
+    token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
 
 
 class ResetPasswordRequest(ApiModel):

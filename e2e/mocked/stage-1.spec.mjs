@@ -47,3 +47,19 @@ test('booking link survives sign in and unavailable bookings get a clear error',
   await page.goto(DASH + '/dashboard/bookings/00000000-0000-4000-8000-000000000099');
   await expect(page.getByRole('alert')).toHaveText('This booking was not found in this account.');
 });
+
+test('owner alert contact checks support email and WhatsApp', async ({ page }) => {
+  await login(page, '/dashboard/settings');
+  await expect(page.getByRole('heading', { name: 'Where you get booking alerts' })).toBeVisible();
+  await page.getByRole('button', { name: 'Send confirmation link' }).click();
+  await expect(page.locator('#alerts').getByRole('status')).toHaveText('Check your email for the link.');
+  await page.getByRole('button', { name: 'Confirm on WhatsApp' }).click();
+  await expect(page.getByRole('link', { name: 'Open WhatsApp' })).toHaveAttribute('href', /VERIFY%20MOCK22$/);
+  await capture390(page, 'contact-settings');
+  await page.goto(DASH + '/verify-email#token=' + 'x'.repeat(43));
+  await expect(page).toHaveURL(DASH + '/verify-email');
+  await capture390(page, 'verify-email');
+  await page.getByRole('button', { name: 'Confirm email' }).click();
+  await expect(page.getByRole('status')).toHaveText('Email confirmed.');
+  await expect(page.getByRole('link', { name: 'Open dashboard' })).toBeVisible();
+});
