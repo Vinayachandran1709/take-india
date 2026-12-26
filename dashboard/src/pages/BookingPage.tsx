@@ -19,6 +19,6 @@ export function BookingPage() {
     <h1 className="mt-4 text-3xl font-bold">Booking</h1>
     {problem && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-700">{problem}</p>}
     {loading && <div role="status" aria-label="Loading booking" className="panel mt-6 h-48 animate-pulse" />}
-    {!error && data && merchant && <div className="mt-6"><BookingCard key={data.id} booking={data} slug={merchant.slug} actions={actions} /></div>}
+    {!error && data && merchant && <div className="mt-6"><BookingCard key={data.id} booking={data} actions={actions} /></div>}
   </div>
 }

@@ -88,9 +88,9 @@ async def test_terminal_alert_uses_one_pii_free_email(
     monkeypatch.setattr(owner_alerts, "utc_now", lambda: NOW)
     monkeypatch.setattr(owner_alerts, "_send_template", unexpected)
     monkeypatch.setattr(owner_alerts, "send_email", email)
-    assert await owner_alerts.deliver_owner_alert(identifier) == "failed"
+    assert await owner_alerts.deliver_owner_alert(identifier) == "emailed"
     assert await owner_alerts.deliver_owner_alert(identifier) == "skipped"
-    assert await owner_alerts.send_fallback(identifier) is False
+    assert await owner_alerts.send_fallback(identifier) is None
     async with session_maker() as audit:
         row = await audit.get(MessageLog, identifier)
         assert row.error_code == reason and row.email_sent_at == NOW and row.payload is None
@@ -123,6 +123,9 @@ async def test_late_webhook_failure_still_has_idempotent_fallback(db, session_ma
         assert alert.payload is None and alert.provider_message_id == "synthetic-owner-receipt"
         alert.status = "failed"
         alert.error_code = "131026"
-    assert await owner_alerts.send_fallback(identifier)
-    assert not await owner_alerts.send_fallback(identifier)
+    first, second = await asyncio.gather(
+        owner_alerts.send_fallback(identifier), owner_alerts.send_fallback(identifier),
+    )
+    assert [first, second].count(True) == 1
+    assert [first, second].count(None) == 1
     assert calls == [f"owner-alert/{identifier}"]

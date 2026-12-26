@@ -121,7 +121,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await expect(change).toHaveCount(0);
     // The original private link shows the rescheduled date.
     await page.goto(manageUrl);
-    const movedDate = mode === 'BATCH' ? /^Mon, 14 Jan, / : /^Tue, 8 Jan, /;
+    const movedDate = mode === 'BATCH' ? /^Mon, 14 Jan, .* to / : /^Tue, 8 Jan, .* to /;
     await expect(page.locator('dd').filter({ hasText: movedDate })).toBeVisible();
     await page.goto(`${DASH}/dashboard/bookings`);
     await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('all');

@@ -16,6 +16,7 @@ export function MessageSheet({ id, kind, name, onClose, onTaskChanged }: {
   const [draft, setDraft] = useState<Draft>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
   useEffect(() => {
     const element = dialog.current
     element?.showModal()
@@ -31,13 +32,16 @@ export function MessageSheet({ id, kind, name, onClose, onTaskChanged }: {
     return () => controller.abort()
   }, [id, kind])
 
-  async function setTask(status: 'OPENED' | 'DISMISSED') {
-    if (!draft?.task_id) return
+  async function setTask(status: 'OPENED' | 'DISMISSED', close = true) {
+    if (!draft?.task_id) {
+      if (close) onClose()
+      return
+    }
     setBusy(true)
     try {
       await api.post('/merchants/me/message-tasks/' + draft.task_id + '/status', { status })
       onTaskChanged()
-      onClose()
+      if (close) onClose()
     } catch (error) {
       setError(errorMessage(error))
     } finally {
@@ -49,13 +53,14 @@ export function MessageSheet({ id, kind, name, onClose, onTaskChanged }: {
     if (!draft) return
     try {
       await navigator.clipboard.writeText(draft.text)
-      await setTask('OPENED')
+      setCopied(true)
+      await setTask('OPENED', false)
     } catch {
       setError('Could not copy the message. Select the text to copy it.')
     }
   }
 
-  return <dialog ref={dialog} className="panel m-auto w-full max-w-lg" aria-labelledby="message-sheet-title"
+  return <dialog ref={dialog} className="panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto" aria-labelledby="message-sheet-title"
     onCancel={event => { event.preventDefault(); onClose() }}>
     <h2 className="text-xl font-bold" id="message-sheet-title">Message {name}</h2>
     {!draft && !error && <p role="status" className="mt-3">Loading message…</p>}
@@ -63,6 +68,7 @@ export function MessageSheet({ id, kind, name, onClose, onTaskChanged }: {
       <label className="mt-4 block">Message<textarea rows={6} readOnly value={draft.text} /></label>
       <p className="mt-3 text-sm">This opens your own WhatsApp. Check the message and tap send. Use the WhatsApp account of your business number.</p>
     </>}
+    {copied && <p role="status" className="mt-3">Message copied.</p>}
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
     <div className="mt-4 flex flex-wrap gap-2">
       {draft && <>

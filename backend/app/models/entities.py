@@ -371,7 +371,6 @@ class BatchSchedule(Base):
         ),
         CheckConstraint("day_of_week BETWEEN 0 AND 6", name="valid_weekday"),
         CheckConstraint("start_time < end_time", name="valid_interval"),
-        CheckConstraint("buffer_minutes BETWEEN 0 AND 120", name="buffer_minutes"),
         CheckConstraint("max_capacity > 0", name="positive_capacity"),
         Index("ix_batch_schedules_service_weekday", "service_id", "day_of_week"),
     )
@@ -414,6 +413,7 @@ class Customer(TimestampMixin, Base):
 class Booking(TimestampMixin, Base):
     __tablename__ = "bookings"
     __table_args__ = (
+        CheckConstraint("buffer_minutes BETWEEN 0 AND 120", name="buffer_minutes"),
         ForeignKeyConstraint(
             ["service_id", "merchant_id"],
             ["services.id", "services.merchant_id"],

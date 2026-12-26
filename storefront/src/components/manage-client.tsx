@@ -129,8 +129,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           {booking.appointment_items.map((item, index) => <li key={index}>{item.label} · {item.minutes} min</li>)}
         </ul>}
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
-          <div><dt className="text-[var(--muted)]">Date</dt><dd className="font-semibold">{whenText(booking.booking_date, booking.start_time)}</dd></div>
-          <div><dt className="text-[var(--muted)]">Time</dt><dd className="font-semibold">{displayTime(booking.start_time)}–{displayTime(booking.end_time)}</dd></div>
+          <div className="col-span-2"><dt className="text-[var(--muted)]">When</dt><dd className="font-semibold">{whenText(booking.booking_date, booking.start_time)} to {displayTime(booking.end_time)}</dd></div>
           <div><dt className="text-[var(--muted)]">Status</dt><dd className="font-semibold">{booking.booking_status.replaceAll("_", " ").toLowerCase()}</dd></div>
           <div><dt className="text-[var(--muted)]">Reference</dt><dd className="font-semibold">{booking.booking_reference}</dd></div>
         </dl>

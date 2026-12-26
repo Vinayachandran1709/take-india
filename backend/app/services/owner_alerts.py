@@ -178,39 +178,62 @@ async def deliver_owner_alert(alert_id):
             ).values(**values).returning(MessageLog.id))
         if finished is None:
             return "skipped"
-        if values["status"] == "failed" and result.error_code != "resolved":
-            await send_fallback(alert_id)
+        if result.error_code == "resolved":
+            return "resolved"
+        if values["status"] == "failed":
+            return await fallback_outcome(alert_id)
         return values["status"]
     except Exception:
         logger.warning("Owner alert delivery could not complete")
-        return "failed"
+        return "skipped"
 
 
-async def send_fallback(alert_id):
+def fallback_eligible(now):
+    return (
+        MessageLog.kind.is_not(None), MessageLog.status == "failed",
+        MessageLog.email_sent_at.is_(None), MessageLog.error_code.is_distinct_from("resolved"),
+        or_(MessageLog.locked_until.is_(None), MessageLog.locked_until <= now),
+    )
+
+
+async def fallback_outcome(alert_id):
+    accepted = await send_fallback(alert_id)
+    return "skipped" if accepted is None else ("emailed" if accepted else "email_unconfirmed")
+
+
+async def send_fallback(alert_id) -> bool | None:
+    """Claim, release the transaction, then send with the alert's stable idempotency key."""
     if SessionLocal is None:
-        return False
+        return None
     try:
+        now = utc_now()
+        lease = now + timedelta(minutes=2)
         async with SessionLocal() as db, db.begin():
-            alert = await db.scalar(select(MessageLog).where(
-                MessageLog.id == alert_id, MessageLog.kind.is_not(None),
-                MessageLog.status == "failed", MessageLog.email_sent_at.is_(None),
-                MessageLog.error_code.is_distinct_from("resolved"),
-            ).with_for_update(skip_locked=True))
+            alert = await db.scalar(update(MessageLog).where(
+                MessageLog.id == alert_id, *fallback_eligible(now),
+            ).values(locked_until=lease).returning(MessageLog))
             if alert is None:
-                return False
+                return None
             merchant = await db.get(Merchant, alert.merchant_id)
-            if merchant is None or not merchant.email:
-                return False
+            recipient = merchant.email if merchant is not None else None
+            brand = one_line(merchant.business_name) if merchant is not None else ""
             label = LABELS[alert.kind]
             url = booking_url(get_settings(), alert.booking_id)
-            text = f"{label} at {one_line(merchant.business_name)}. Open the booking: {url}"
-            accepted = await send_email(
-                merchant.email, f"typein: {label}", f"<p>{escape(text)}</p>", text,
-                idempotency_key=f"owner-alert/{alert.id}", max_attempts=3,
-            )
-            if accepted:
-                alert.email_sent_at = utc_now()
-            return accepted
+        accepted = False
+        try:
+            if recipient:
+                text = f"{label} at {brand}. Open the booking: {url}"
+                accepted = await send_email(
+                    recipient, f"typein: {label}", f"<p>{escape(text)}</p>", text,
+                    idempotency_key=f"owner-alert/{alert_id}", max_attempts=3,
+                )
+        finally:
+            async with SessionLocal() as db, db.begin():
+                await db.execute(update(MessageLog).where(
+                    MessageLog.id == alert_id, MessageLog.locked_until == lease,
+                    MessageLog.email_sent_at.is_(None),
+                ).values(locked_until=None, email_sent_at=utc_now() if accepted else None))
+        return accepted
     except Exception:
         logger.warning("Owner alert email could not complete")
         return False

@@ -12,7 +12,7 @@ from app.core.exceptions import AppError
 from app.models import ContactCheck, Merchant
 from app.services.contact_checks import (
     create_phone_check,
-    invalidate_email_checks,
+    invalidate_contact_checks,
     send_confirmation_email,
 )
 from app.services.display import wa_link
@@ -41,7 +41,7 @@ async def request_email_check(
     response.headers["Cache-Control"] = "no-store"
     merchant = await contact_merchant(db, merchant, "email")
     now = clock()
-    await invalidate_email_checks(db, merchant.id, now)
+    await invalidate_contact_checks(db, merchant.id, now, "EMAIL")
     raw = opaque_token()
     digest = token_hash(raw)
     target = merchant.email

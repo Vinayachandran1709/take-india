@@ -95,8 +95,15 @@ async def test_generated_phone_checks_retry_collisions_and_store_digest_only(mon
         parameters.append(query.compile().params)
         return None if len(parameters) == 1 else uuid4()
 
+    async def invalidate(query):
+        args = query.compile().params
+        assert merchant.id in args.values()
+        assert "PHONE" in args.values()
+        assert NOW in args.values()
+        assert "contact_checks.used_at IS NULL" in str(query)
+
     code, expiry = await contact_checks.create_phone_check(
-        SimpleNamespace(scalar=insert), merchant, NOW
+        SimpleNamespace(scalar=insert, execute=invalidate), merchant, NOW
     )
     assert code == "BBBBBB" and expiry == NOW + timedelta(minutes=15)
     assert [row["token_hash"] for row in parameters] == [

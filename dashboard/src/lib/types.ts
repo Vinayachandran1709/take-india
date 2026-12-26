@@ -123,6 +123,7 @@ export type MessageKind = 'CONFIRMED' | 'MOVED' | 'CANCELLED_BY_BUSINESS' | 'CAN
   'PAYMENT_NOT_RECEIVED' | 'REMINDER' | 'PAYMENT_LINK'
 
 export type OwnerBooking = {
+  last_message_kind?: MessageKind | null
   pending_message_kind?: MessageKind | null
   can_send_reminder?: boolean
   can_send_payment_link?: boolean

@@ -205,11 +205,15 @@ async def batch_availability(
     service: Service,
     booking_date: date,
     now_utc: datetime,
+    *,
+    exclude_booking_id: uuid.UUID | None = None,
 ) -> list[dict[str, Any]]:
     now_local = require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
     if booking_date < now_local.date():
         return []
     exceptions = await exceptions_for(db, merchant.id, booking_date)
+    if any(item.kind == "BLOCK_DAY" for item in exceptions):
+        return []
     schedules = [
         session
         for schedule in await class_schedules(
@@ -231,6 +235,7 @@ async def batch_availability(
                     Booking.batch_schedule_id.in_([schedule.id for schedule in schedules]),
                     Booking.booking_date == booking_date,
                     occupying_booking(now_utc),
+                    *([Booking.id != exclude_booking_id] if exclude_booking_id else []),
                 )
                 .group_by(Booking.batch_schedule_id)
             )
@@ -243,7 +248,9 @@ async def batch_availability(
             continue
         remaining = max(schedule.max_capacity - int(counts.get(schedule.id, 0)), 0)
         teacher_name = None
-        teacher_available = await teacher_is_free(db, merchant.id, booking_date, schedule, now_utc)
+        teacher_available = await teacher_is_free(
+            db, merchant.id, booking_date, schedule, now_utc, exclude_booking_id=exclude_booking_id
+        )
         if schedule.staff_member_id is not None:
             teacher = await db.scalar(
                 select(StaffMember).where(
@@ -260,7 +267,7 @@ async def batch_availability(
         demo_remaining = 0
         if demo_limit:
             demo_taken = await occupied_demo_seats(
-                db, merchant.id, schedule.id, booking_date, now_utc
+                db, merchant.id, schedule.id, booking_date, now_utc, exclude_id=exclude_booking_id
             )
             demo_remaining = max(0, min(remaining, demo_limit - demo_taken))
         slots.append(
@@ -331,3 +338,35 @@ async def get_availability(
     if service.booking_mode == BookingMode.BATCH:
         return await batch_availability(db, merchant, service, booking_date, now_utc), None
     return await custom_order_availability(db, merchant, service, booking_date, now_utc)
+
+async def booking_move_availability(db, merchant, service, booking, day, now, *, customer=False):
+    from app.services.appointments import saved_appointment_staff
+
+    if service.booking_mode == BookingMode.BATCH:
+        slots = await batch_availability(
+            db, merchant, service, day, now, exclude_booking_id=booking.id,
+        )
+        if getattr(booking, "is_demo", False) and not service.is_free_demo:
+            for slot in slots:
+                slot["available"] = slot["available"] and bool(slot.get("demo_seats_remaining"))
+    else:
+        slots = await appointment_availability(
+            db, merchant, service, day, now,
+            duration_minutes=booking.duration_minutes,
+            permitted_staff=await saved_appointment_staff(db, booking),
+            exclude_booking_id=booking.id,
+        )
+        fixed_staff = (
+            booking.staff_member_id if getattr(booking, "staff_requested", None) is not False
+            else None
+        )
+        if fixed_staff:
+            for slot in slots:
+                slot["available"] = any(
+                    member["id"] == str(fixed_staff) for member in slot["available_staff"]
+                )
+    if customer and getattr(merchant, "show_staff_to_customers", True) is False:
+        for slot in slots:
+            slot["available_staff"] = []
+            slot["teacher_name"] = None
+    return slots

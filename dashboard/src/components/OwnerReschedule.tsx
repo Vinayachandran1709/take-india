@@ -8,8 +8,8 @@ type Slot = { start_time: string; available: boolean; batch_schedule_id?: string
   available_staff?: { id: string; name: string }[] }
 const slotKey = (slot: Slot) => `${slot.start_time}|${slot.batch_schedule_id ?? ''}`
 
-export function OwnerReschedule({ booking, slug, onDone, onClose }: {
-  booking: OwnerBooking; slug: string; onDone: () => void; onClose: () => void
+export function OwnerReschedule({ booking, onDone, onClose }: {
+  booking: OwnerBooking; onDone: () => void; onClose: () => void
 }) {
   const [date, setDate] = useState(booking.booking_date)
   const [start, setStart] = useState('')
@@ -21,16 +21,15 @@ export function OwnerReschedule({ booking, slug, onDone, onClose }: {
 
   useEffect(() => {
     const controller = new AbortController()
-    api.get<{ available_slots: Slot[] }>(`/storefront/${encodeURIComponent(slug)}/available-slots`, {
-      signal: controller.signal, params: { service_id: booking.service_id, date },
+    api.get<{ available_slots: Slot[] }>(`/merchants/me/bookings/${booking.id}/available-slots`, {
+      signal: controller.signal, params: { date },
     }).then(({ data }) => {
-      if (!controller.signal.aborted) setSlots({ date, items: data.available_slots.filter((slot) =>
-        slot.available && (slot.batch_schedule_id || booking.staff_requested === false || !booking.staff_member_id || slot.available_staff?.some((staff) => staff.id === booking.staff_member_id))), error: '' })
+      if (!controller.signal.aborted) setSlots({ date, items: data.available_slots.filter(slot => slot.available), error: '' })
     }).catch((requestError) => {
       if (!controller.signal.aborted) setSlots({ date, items: [], error: errorMessage(requestError) })
     })
     return () => controller.abort()
-  }, [date, booking.service_id, booking.staff_member_id, booking.staff_requested, slug])
+  }, [date, booking.id])
 
   async function save(event: FormEvent) {
     event.preventDefault()

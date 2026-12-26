@@ -51,7 +51,7 @@ export function BookingsPage() {
     {!loading && !error && page?.items.length === 0 && <p className="panel mt-6">No bookings match these filters.</p>}
     {page && <>
       <ol className="mt-6 space-y-4">{page.items.map((booking) => <li key={booking.id}>
-        <BookingCard booking={booking} slug={page.merchant_slug} actions={actions} />
+        <BookingCard booking={booking} actions={actions} />
       </li>)}</ol>
       <nav className="mt-6 flex items-center justify-between gap-3" aria-label="Booking pages">
         <button className="secondary" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - 25))}>Previous</button>

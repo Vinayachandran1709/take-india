@@ -183,7 +183,7 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
           {result.booking_status === "PENDING_PAYMENT" ? "Complete your advance payment" : result.booking_status === "PAYMENT_UNDER_REVIEW" ? "Payment under review" : "Booking confirmed!"}
         </p>
         <h2 className="mt-2 text-3xl font-bold tracking-tight">{result.booking_reference}</h2>
-        <p className="mt-6 text-sm font-semibold">{date}–{shortTime(result.end_time)}</p>
+        <p className="mt-6 text-sm font-semibold">{date} to {shortTime(result.end_time)}</p>
         {!confirmed && <p className="mt-6 rounded-2xl bg-white p-4 text-sm leading-6 text-[var(--muted)]">
           {result.booking_status === "PENDING_PAYMENT" ? "Your space is temporarily held; the booking is not confirmed yet." : "Your slot is held until the business verifies your advance. Please wait for confirmation."}
           {" "}Use the link below to view or manage your booking.

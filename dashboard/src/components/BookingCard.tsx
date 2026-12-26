@@ -7,9 +7,8 @@ import type { useBookingCardActions } from '../lib/useBookingCardActions'
 import { OwnerReschedule } from './OwnerReschedule'
 import { PrivateLink } from './PrivateLink'
 
-export function BookingCard({ booking, slug, actions }: {
+export function BookingCard({ booking, actions }: {
   booking: OwnerBooking
-  slug: string
   actions: ReturnType<typeof useBookingCardActions>
 }) {
   const { editing, setEditing, choosingCancel, setChoosingCancel, busy,
@@ -48,7 +47,7 @@ export function BookingCard({ booking, slug, actions }: {
     <button className="secondary" disabled={busy !== ''} onClick={() => void attendance(booking, true)}>{busy === booking.id ? 'Saving…' : 'Mark attended'}</button>
     <button className="secondary" disabled={busy !== ''} onClick={() => void attendance(booking, false)}>Mark no-show</button>
   </div>}
-  {['CONFIRMED', 'PENDING_PAYMENT'].includes(booking.booking_status) && (
+  {['CONFIRMED', 'PENDING_PAYMENT', 'PAYMENT_UNDER_REVIEW'].includes(booking.booking_status) && (
     choosingCancel === booking.id ? <div className="mt-3">
       <p>Who is cancelling?</p>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -58,8 +57,9 @@ export function BookingCard({ booking, slug, actions }: {
       </div>
     </div> : <button className="secondary mt-3 min-h-11" disabled={!!busy} onClick={() => setChoosingCancel(booking.id)}>Cancel booking</button>
   )}
-  {editing === booking.id && booking.booking_status === 'CONFIRMED' && <OwnerReschedule booking={booking} slug={slug} onClose={() => setEditing('')} onDone={() => { setEditing(''); reload() }} />}
+  {editing === booking.id && booking.booking_status === 'CONFIRMED' && <OwnerReschedule booking={booking} onClose={() => setEditing('')} onDone={() => { setEditing(''); reload() }} />}
     {booking.can_message && <div className="mt-4 flex flex-wrap gap-2">
+      {!booking.pending_message_kind && booking.last_message_kind && <button className="secondary min-h-11" onClick={() => setMessageKind(booking.last_message_kind ?? undefined)}>Send message again</button>}
       {booking.pending_message_kind && <button className="secondary min-h-11" onClick={() => setMessageKind(booking.pending_message_kind ?? undefined)}>Send message</button>}
       {booking.can_send_reminder && <button className="secondary min-h-11" onClick={() => setMessageKind('REMINDER')}>Send reminder</button>}
       {booking.can_send_payment_link && <button className="secondary min-h-11" onClick={() => setMessageKind('PAYMENT_LINK')}>Send payment link</button>}

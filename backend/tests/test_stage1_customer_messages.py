@@ -69,3 +69,18 @@ async def test_only_one_pending_task_and_preview_never_crosses_tenants(v1_client
         response = await v1_client.post(status, json={"status": "OPENED"})
         assert response.status_code == 200 and response.json()["status"] == "OPENED"
     assert (await v1_client.get(collection)).json() == {"items": [], "total": 0}
+
+
+async def test_owner_move_slots_are_tenant_scoped(v1_client, db, monkeypatch):
+    owner, booking = await fixture(db)
+    path = f"/api/v1/merchants/me/bookings/{booking.id}/available-slots?date=2030-01-07"
+    outsider = await merchant(db, slug="lookout", email="lookout@example.test")
+    await db.commit()
+    current = outsider
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: current)
+    assert (await v1_client.get(path)).status_code == 404
+    current = owner
+    response = await v1_client.get(path)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["service_id"] == str(booking.service_id)

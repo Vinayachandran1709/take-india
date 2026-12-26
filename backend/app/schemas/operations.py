@@ -25,6 +25,7 @@ class OwnerBooking(BaseModel):
     intake_responses: dict[str, object] = Field(default_factory=dict)
     can_retain: bool = False
     can_message: bool = False
+    last_message_kind: str | None = None
     pending_message_kind: str | None = None
     can_send_reminder: bool = False
     can_send_payment_link: bool = False

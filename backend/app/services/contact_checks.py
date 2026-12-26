@@ -29,15 +29,16 @@ def phone_verified(merchant):
     return bool(number and getattr(merchant, "alert_phone_verified", None) == number)
 
 
-async def invalidate_email_checks(db, merchant_id, now):
+async def invalidate_contact_checks(db, merchant_id, now, channel):
     await db.execute(update(ContactCheck).where(
         ContactCheck.merchant_id == merchant_id,
-        ContactCheck.channel == "EMAIL",
+        ContactCheck.channel == channel,
         ContactCheck.used_at.is_(None),
     ).values(used_at=now))
 
 
 async def create_phone_check(db, merchant, now):
+    await invalidate_contact_checks(db, merchant.id, now, "PHONE")
     expiry = now + timedelta(minutes=15)
     for _ in range(8):
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))

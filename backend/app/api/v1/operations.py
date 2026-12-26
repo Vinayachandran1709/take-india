@@ -39,7 +39,7 @@ from app.schemas.operations import (
     ReceiptRequest,
     RefundResolutionRequest,
 )
-from app.services.availability_service import local_datetime
+from app.services.availability_service import booking_move_availability, local_datetime
 from app.services.booking_changes import move_booking
 from app.services.change_policy import cancel_booking
 from app.services.customer_messages import (
@@ -96,7 +96,14 @@ def owner_booking_query(merchant_id: UUID):
                 CustomerMessageTask.booking_id == Booking.id,
                 CustomerMessageTask.merchant_id == Booking.merchant_id,
                 CustomerMessageTask.status == "PENDING",
-            ).correlate(Booking).scalar_subquery())
+            ).correlate(Booking).scalar_subquery(),
+            select(CustomerMessageTask.kind).where(
+                CustomerMessageTask.booking_id == Booking.id,
+                CustomerMessageTask.merchant_id == Booking.merchant_id,
+                CustomerMessageTask.status != "SUPERSEDED",
+            ).order_by(CustomerMessageTask.created_at.desc(), CustomerMessageTask.id.desc())
+            .limit(1).correlate(Booking).scalar_subquery(),
+        )
         .outerjoin(
             StaffMember,
             and_(
@@ -135,6 +142,8 @@ def can_correct(booking, now):
 
 def owner_booking(row, now, merchant) -> OwnerBooking:
     booking, title, name, phone, *staff = row
+    last_kind = staff[2] if len(staff) > 2 else None
+    can_message = getattr(booking, "whatsapp_consent_at", None) is not None
     return OwnerBooking(
         is_demo=getattr(booking, "is_demo", False),
         id=booking.id,
@@ -144,7 +153,10 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
         staff_name=staff[0] if staff else None,
         intake_responses=getattr(booking, "custom_field_responses", {}) or {},
         can_retain=can_retain(booking),
-        can_message=getattr(booking, "whatsapp_consent_at", None) is not None,
+        can_message=can_message,
+        last_message_kind=last_kind if (
+            can_message and last_kind and message_allowed(last_kind, booking, merchant, now)
+        ) else None,
         pending_message_kind=staff[1] if len(staff) > 1 else None,
         can_send_reminder=message_allowed("REMINDER", booking, merchant, now),
         can_send_payment_link=message_allowed("PAYMENT_LINK", booking, merchant, now),
@@ -184,6 +196,29 @@ async def get_owner_booking(
     if row is None:
         raise AppError("NOT_FOUND", "Booking not found", 404)
     return owner_booking(row, clock(), merchant)
+
+
+@router.get("/bookings/{booking_id}/available-slots", response_model=AvailabilityResponse)
+async def owner_move_slots(
+    booking_id: UUID, date: date, merchant: CurrentMerchant, db: DatabaseSession,
+    clock: CurrentClock, response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    booking = await db.scalar(select(Booking).where(
+        Booking.id == booking_id, Booking.merchant_id == merchant.id,
+    ))
+    if booking is None:
+        raise AppError("NOT_FOUND", "Booking not found", 404)
+    service = await db.scalar(select(Service).where(
+        Service.id == booking.service_id, Service.merchant_id == merchant.id,
+    ))
+    if (booking.booking_status != BookingStatus.CONFIRMED or service is None
+            or not service.is_active or service.booking_mode not in {"APPOINTMENT", "BATCH"}):
+        raise AppError("SLOT_UNAVAILABLE", "This booking cannot be moved.", 409)
+    slots = await booking_move_availability(db, merchant, service, booking, date, clock())
+    return AvailabilityResponse(
+        service_id=service.id, booking_mode=service.booking_mode, date=date, available_slots=slots,
+    )
 
 
 @router.get("/bookings", response_model=BookingPage)

@@ -15,9 +15,8 @@ from app.models import Booking, BookingManagementLink, Customer, Merchant, Servi
 from app.models.enums import BookingStatus
 from app.schemas.api import AvailabilityResponse
 from app.schemas.manage import ManageBookingResponse, ManageRescheduleRequest, PaymentClaimRequest
-from app.services.appointments import saved_appointment_staff
 from app.services.availability_service import (
-    appointment_availability,
+    booking_move_availability,
     local_datetime,
 )
 from app.services.booking_changes import move_booking
@@ -180,26 +179,9 @@ async def available_manage_slots(
     _, allowed = _permissions(booking, service, merchant, clock())
     if not allowed or service.booking_mode != "APPOINTMENT" or not service.is_active:
         raise AppError("SLOT_UNAVAILABLE", "This appointment cannot be rescheduled online.", 409)
-    slots = await appointment_availability(
-        db,
-        merchant,
-        service,
-        date,
-        clock(),
-        duration_minutes=booking.duration_minutes,
-        permitted_staff=await saved_appointment_staff(db, booking),
-        exclude_booking_id=booking.id,
+    slots = await booking_move_availability(
+        db, merchant, service, booking, date, clock(), customer=True,
     )
-    staff_is_fixed = getattr(booking, "staff_requested", None) is not False
-    if booking.staff_member_id is not None and staff_is_fixed:
-        for slot in slots:
-            slot["available"] = any(
-                member["id"] == str(booking.staff_member_id) for member in slot["available_staff"]
-            )
-    if getattr(merchant, "show_staff_to_customers", True) is False:
-        for slot in slots:
-            slot["available_staff"] = []
-            slot["teacher_name"] = None
     return AvailabilityResponse(
         service_id=service.id,
         booking_mode=service.booking_mode,
