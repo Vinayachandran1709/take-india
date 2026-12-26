@@ -144,6 +144,7 @@ export type ManagedBooking = {
   business_phone?: string | null;
   business_vertical?: string | null;
   customer_name?: string | null;
+  whatsapp_updates_enabled?: boolean;
   timezone: string;
   can_cancel: boolean;
   customer_cancellations_allowed?: boolean;

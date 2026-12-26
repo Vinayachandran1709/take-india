@@ -13,9 +13,9 @@ export const journey = [
   ["Visit the store", "Anita opens Meera Salon’s storefront from a conversation."],
   ["Pick a service", "Anita chooses a 45-minute signature haircut for ₹600."],
   ["Choose a time", "She selects Saturday at 11:30 AM from the available times."],
-  ["Add details", "She enters her name and mobile number and chooses WhatsApp updates."],
+  ["Add details", "She enters her name and mobile number and confirms."],
   ["Booked", "Her pay-at-venue haircut is confirmed. She can save it or manage her booking."],
-  ["WhatsApp update", "Anita opts in to a WhatsApp confirmation that names Meera Salon and lets her manage the appointment."],
+  ["On WhatsApp", "Anita taps once to send her booking to Meera Salon’s own WhatsApp number, and keeps her booking link."],
 ] as const;
 
 export const appointments = [
@@ -56,7 +56,7 @@ export const included = [
 
 export const faqs = [
   ["How do I get started?", "Sign up with an email address and password. Your free trial starts when you finish setup. Add your business, first service and hours, then introduce customers to your store."],
-  ["Do my customers need an app or an account?", "No. They can book from Instagram, Google, a chat or your QR code. WhatsApp updates are optional."],
+  ["Do my customers need an app or an account?", "No. They can book from Instagram, Google, a chat or your QR code. Messages go between your customers and your own WhatsApp number."],
   ["Can one business offer different services?", "Yes. Your store can list multiple services and scheduled classes, each with its own availability."],
   ["Can customers change a booking?", "Customers can open their confirmation to cancel or reschedule when the business’s policy permits it."],
   ["Can I add bookings that come by phone or walk-in?", "Yes. Add them in your dashboard using the same available times and seats."],

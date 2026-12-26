@@ -50,6 +50,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
   const [verification, setVerification] = useState("");
   const [verificationAttempt, setVerificationAttempt] = useState(0);
   const [agreed,setAgreed] = useState(false);
+  const [offers, setOffers] = useState(false);
   const whatsappConsent = true; // Explicitly disclosed booking-submit opt-in; never inferred from phone.
   const [responses, setResponses] = useState<Record<string, string | boolean>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -123,6 +124,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
         customer_name: name,
         customer_phone: phone,
         retention_acknowledged: agreed,
+        offers_consent: offers,
         customer_note: note.trim() || null,
         whatsapp_consent: whatsappConsent,
         booking_date: bookingDate,
@@ -293,6 +295,9 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
 
         {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
         <BookingVerification key={verificationAttempt} onToken={setVerification} />
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox"
+          checked={offers} onChange={event => setOffers(event.target.checked)} />
+          {businessName} can also send me reminders and offers on WhatsApp (optional)</label>
         <p className="text-sm leading-6">By confirming, you agree that {businessName} can message you on WhatsApp about this booking. You can stop this any time from your booking page.</p>
         <button type="submit" disabled={!canSubmit || submitting || !verification} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] font-bold text-white shadow-lg transition hover:bg-[#0b583c] disabled:cursor-not-allowed disabled:opacity-50">
           {submitting ? <><LoaderCircle className="animate-spin" size={19} /> Confirming booking…</> : <><Clock3 size={19} /> {advance > 0 ? "Hold my time and pay" : "Confirm booking"}</>}

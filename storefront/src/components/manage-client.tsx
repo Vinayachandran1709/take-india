@@ -33,14 +33,14 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [whatsappStopped, setWhatsappStopped] = useState(false);
 
   async function stopUpdates() {
     if (busy) return;
     setBusy(true); setError("");
     try {
       await axios.post(`${apiBaseUrl}/manage/${encodeURIComponent(token)}/whatsapp/stop`);
-      setWhatsappStopped(true); setMessage(booking.business_name + " has been asked not to message you on WhatsApp.");
+      setBooking(current => ({ ...current, whatsapp_updates_enabled: false }));
+      setMessage(booking.business_name + " has been asked not to message you on WhatsApp.");
     } catch (failure) { setError(requestError(failure)); }
     finally { setBusy(false); }
   }
@@ -49,9 +49,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
     if (!booking.can_reschedule) return;
     const controller = new AbortController();
     axios.get<Availability>(
-      booking.booking_mode === "APPOINTMENT"
-        ? `${apiBaseUrl}/manage/${encodeURIComponent(token)}/available-slots`
-        : `${apiBaseUrl}/storefront/${encodeURIComponent(booking.merchant_slug)}/available-slots`,
+      `${apiBaseUrl}/manage/${encodeURIComponent(token)}/available-slots`,
       {
         params: { service_id: booking.service_id, date: bookingDate },
         signal: controller.signal,
@@ -63,7 +61,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       if (!axios.isCancel(requestFailure)) setAvailabilityState("error");
     });
     return () => controller.abort();
-  }, [booking.can_reschedule, booking.booking_mode, booking.merchant_slug, booking.service_id, bookingDate, token]);
+  }, [booking.can_reschedule, booking.service_id, bookingDate, token]);
 
   function changeDate(value: string) {
     setBookingDate(value);
@@ -157,7 +155,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       {booking.refund_resolution === "retained" && <p>Advance retained under the cancellation policy you accepted.</p>}
       {booking.booking_status === "EXPIRED" && <p className="mt-4">This hold expired. Do not pay; contact the business if you already paid.</p>}
 
-      {!whatsappStopped && <button type="button" disabled={busy} onClick={() => void stopUpdates()} className="mt-5 rounded-xl border border-[var(--border)] px-4 py-3 font-semibold">Stop WhatsApp messages from {booking.business_name}</button>}
+      {booking.whatsapp_updates_enabled && <button type="button" disabled={busy} onClick={() => void stopUpdates()} className="mt-5 rounded-xl border border-[var(--border)] px-4 py-3 font-semibold">Stop WhatsApp messages from {booking.business_name}</button>}
       {message && <p role="status" className="mt-5 rounded-2xl border border-[#b8dbc8] bg-[#f3fbf6] p-4 text-[var(--brand)]">{message}</p>}
       {error && <p role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</p>}
 

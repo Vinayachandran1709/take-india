@@ -63,7 +63,7 @@ export default function HomePage() {
     <Feature title="Your day, sorted before you open." text="See today’s and tomorrow’s bookings, add someone who called or walked in, and mark who attended."><Desk/></Feature>
     <Feature sage title="Customers reschedule themselves. On your terms." text="Choose one cutoff for changes. Customers can open their booking confirmation to cancel or choose another available time before the deadline. After that, they contact you."><Policy/></Feature>
     <Feature title="Take an advance straight to your UPI." text="For a bridal trial or a longer session, request an advance. The customer has 15 minutes to pay and tell you they’ve paid. You check your UPI app to confirm receipt. Other services can stay pay-at-venue."><Advance/></Feature>
-    <Feature sage title="Booking updates on WhatsApp, sent for you." text="Customers who opt in can receive confirmations and changes from typein’s number, with your business named in the message. Customers can manage their visit from the confirmation or return to your store after a cancellation."><Updates/></Feature>
+    <Feature sage title="Customers message your number, not ours." text="After booking, customers can send the details to your WhatsApp in one tap. When you confirm, move or cancel a booking, your dashboard writes the message and you send it from your own WhatsApp."><Updates/></Feature>
 
     <section className={s.section} aria-labelledby="return-visits"><div className={s.editorial}>
       <h2 id="return-visits">Give customers a reason to come back.</h2>

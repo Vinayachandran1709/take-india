@@ -151,6 +151,7 @@ async def test_manage_get_exposes_only_booking_details_and_policy_flags():
         "business_phone": merchant.phone_number,
         "business_vertical": None,
         "customer_name": None,
+        "whatsapp_updates_enabled": True,
         "timezone": "Asia/Kolkata",
         "can_cancel": True,
         "can_reschedule": True,

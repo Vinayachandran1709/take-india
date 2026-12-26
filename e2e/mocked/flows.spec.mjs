@@ -145,6 +145,25 @@ for (const [amount, allowed] of [['2000.00', true], ['2000.01', false]]) {
   });
 }
 
+test('offers are separate and a stopped booking stays stopped after reload', async ({ page }) => {
+  await page.goto('/synthetic-studio/services/00000000-0000-4000-8000-000000000002');
+  const offers = page.getByRole('checkbox', { name: 'Synthetic Studio can also send me reminders and offers on WhatsApp (optional)' });
+  await expect(offers).not.toBeChecked();
+  await page.getByLabel('Booking date', { exact: true }).fill('2030-01-07');
+  await page.getByRole('button', { name: '10:00 AM', exact: true }).click();
+  await page.getByLabel('Full name').fill('Synthetic Consent');
+  await page.getByLabel('Mobile number').fill('9000000002');
+  const sent = page.waitForRequest(request => request.url() === API + '/bookings/initiate' && request.method() === 'POST');
+  await page.getByRole('button', { name: 'Hold my time and pay', exact: true }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ whatsapp_consent: true, offers_consent: false });
+  await page.getByRole('link', { name: 'View or change this booking' }).click();
+  const stop = page.getByRole('button', { name: 'Stop WhatsApp messages from Synthetic Studio' });
+  await stop.click();
+  await expect(page.getByText('Synthetic Studio has been asked not to message you on WhatsApp.')).toBeVisible();
+  await page.reload();
+  await expect(stop).toHaveCount(0);
+});
+
 test('homepage, pricing, terms and signup agree on the 14-day trial', async ({ page }) => {
   for (const [route, offer] of [
     ['/', 'Your first 14 days are free'],

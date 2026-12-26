@@ -28,6 +28,7 @@ class ManageBookingResponse(BaseModel):
     business_phone: str | None = None
     business_vertical: str | None = None
     customer_name: str | None = None
+    whatsapp_updates_enabled: bool = False
     timezone: str
     can_cancel: bool
     customer_cancellations_allowed: bool = True

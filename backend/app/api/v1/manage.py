@@ -5,7 +5,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentClock, DatabaseSession
@@ -120,8 +120,13 @@ async def stop_managed_whatsapp(
 ):
     _private_response(response)
     booking, _, _ = await _get_booking_by_token(db, token, clock(), for_update=True)
+    now = clock()
     booking.whatsapp_consent_at = None
-    await supersede_message_tasks(db, booking, clock())
+    await db.execute(update(Customer).where(
+        Customer.id == booking.customer_id, Customer.merchant_id == booking.merchant_id,
+        Customer.offers_opt_in_at.is_not(None), Customer.offers_opt_out_at.is_(None),
+    ).values(offers_opt_out_at=now))
+    await supersede_message_tasks(db, booking, now)
     await db.commit()
     return {"whatsapp_updates_enabled": False}
 
@@ -155,6 +160,7 @@ async def get_managed_booking(
         business_phone=getattr(merchant, "phone_number", None),
         business_vertical=getattr(merchant, "business_vertical", None),
         customer_name=customer_name,
+        whatsapp_updates_enabled=getattr(booking, "whatsapp_consent_at", None) is not None,
         timezone=merchant.timezone,
         can_cancel=can_cancel,
         customer_cancellations_allowed=getattr(merchant, "customer_cancellations_allowed", True)
@@ -193,7 +199,7 @@ async def available_manage_slots(
     _private_response(response)
     booking, service, merchant = await _get_booking_by_token(db, token, clock())
     _, allowed = _permissions(booking, service, merchant, clock())
-    if not allowed or service.booking_mode != "APPOINTMENT" or not service.is_active:
+    if not allowed or service.booking_mode not in {"APPOINTMENT", "BATCH"} or not service.is_active:
         raise AppError("SLOT_UNAVAILABLE", "This appointment cannot be rescheduled online.", 409)
     slots = await booking_move_availability(
         db, merchant, service, booking, date, clock(), customer=True,

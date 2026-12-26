@@ -50,6 +50,7 @@ from app.services.schedule_exceptions import (
 )
 from app.services.working_hours import fitting_window, on_slot_grid, staff_works
 
+CONSENT_TEXT_VERSION = "stage-1-a"
 CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 ReferenceFactory = Callable[[date], str]
 PUBLIC_BOOKINGS_PER_PHONE_24H = 3
@@ -569,6 +570,10 @@ async def initiate_booking(
         )
 
     customer = await upsert_customer(db, merchant.id, payload.customer_name, payload.customer_phone)
+    if not manual and getattr(payload, "offers_consent", False):
+        customer.offers_opt_in_at = now_utc
+        customer.offers_opt_in_version = CONSENT_TEXT_VERSION
+        customer.offers_opt_out_at = None
     is_demo = getattr(service, "is_free_demo", False) or use_demo_seat
     if is_demo:
         await require_demo_eligibility(db, merchant.id, customer.id)
@@ -616,6 +621,7 @@ async def initiate_booking(
             "service_id": service.id,
             "customer_id": customer.id,
             "whatsapp_consent_at": now_utc if payload.whatsapp_consent else None,
+            "consent_text_version": CONSENT_TEXT_VERSION if payload.whatsapp_consent else None,
             "staff_member_id": staff_id,
             "batch_schedule_id": schedule_id,
             "booking_date": payload.booking_date,

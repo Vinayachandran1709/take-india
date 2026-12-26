@@ -33,12 +33,13 @@ const taskId = '00000000-0000-4000-8000-000000000005';
 let token, status, ownerBooking, exceptions, confirmations, session, csrf, task, paymentAmount;
 let photos = [];
 let faqs = [];
+let whatsappUpdates = true;
 function reset() {
   Object.assign(merchant, baselineMerchant);
   merchant.onboarding_status = 'complete'; merchant.slug = 'synthetic-studio';
   session = null; csrf = randomBytes(32).toString('hex');
   token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT'; paymentAmount = '25.00';
-  exceptions = []; confirmations = 0; task = null; photos = []; faqs = [];
+  exceptions = []; confirmations = 0; task = null; photos = []; faqs = []; whatsappUpdates = true;
   ownerBooking = { id: bookingId, service_id: serviceId, service_title: services[0].title,
     booking_reference: 'TI-SYNTHETIC-1', customer_name: 'Synthetic Customer', customer_phone: '+919000000002',
     booking_date: '2030-01-07', start_time: '10:00:00', end_time: '11:00:00',
@@ -55,6 +56,7 @@ function booking() {
     merchant_slug: merchant.slug, booking_mode: 'APPOINTMENT', service_title: services[0].title,
     business_name: merchant.business_name, business_phone: merchant.phone_number,
     business_vertical: merchant.business_vertical, customer_name: ownerBooking.customer_name,
+    whatsapp_updates_enabled: whatsappUpdates,
     timezone: merchant.timezone, change_cutoff_hours: 24,
     advance_rule: merchant.advance_rule, advance_refund_hours: merchant.advance_refund_hours,
     booking_window_end: merchant.booking_window_end,
@@ -205,6 +207,10 @@ http.createServer(async (request, response) => {
     task = null;
     ownerBooking.pending_message_kind = null;
     return reply({ status: input.status });
+  }
+  if (path === `/api/v1/manage/${token}/whatsapp/stop` && request.method === 'POST') {
+    whatsappUpdates = false;
+    return reply({ whatsapp_updates_enabled: false });
   }
   if (path === `/api/v1/manage/${token}/payment-claim`) { status = 'PAYMENT_UNDER_REVIEW'; return reply({ booking_status: status, advance_status: 'CLAIMED' }); }
   if (path === '/api/v1/merchants/me/bookings') return reply({ items: [ownerBooking], total: 1, offset: 0, limit: 25, timezone: merchant.timezone, merchant_slug: merchant.slug });
