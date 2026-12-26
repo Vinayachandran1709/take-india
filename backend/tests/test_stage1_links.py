@@ -49,7 +49,9 @@ async def test_two_signups_cannot_take_one_store_address(v1_client, monkeypatch)
     async def signup(name):
         return await v1_client.post("/api/v1/auth/signup", json={
             "email": name + "@example.com", "password": "synthetic-password",
-            "slug": "one-store-address",
+            "slug": "one-store-address", "business_type": "SALON",
+            "business_name": "Synthetic signing tenant", "owner_name": "Synthetic Owner",
+            "phone_number": "9000000001",
         })
 
     results = await asyncio.gather(signup("one"), signup("two"))
