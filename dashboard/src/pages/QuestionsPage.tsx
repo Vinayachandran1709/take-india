@@ -86,7 +86,7 @@ export function QuestionsPage() {
         {rows.map((row, index) => <div key={index} className="grid gap-3 border-b pb-4">
           <label>Question<input required minLength={3} maxLength={120} value={row.question}
             onChange={event => edit(index, { question: event.target.value })} /></label>
-          <label>Answer<textarea required minLength={2} maxLength={500} value={row.answer} rows={3}
+          <label>Answer<textarea aria-label="Answer" required minLength={2} maxLength={500} value={row.answer} rows={3}
             onChange={event => edit(index, { answer: event.target.value })} /></label>
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={row.is_active}
             onChange={event => edit(index, { is_active: event.target.checked })} />Show on store</label>
