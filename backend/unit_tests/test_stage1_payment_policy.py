@@ -1,0 +1,97 @@
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from pydantic import ValidationError
+
+from app.api.v1.operations import can_retain
+from app.models.enums import BookingStatus
+from app.schemas.api import ServiceValues
+from app.schemas.appointments import AppointmentSelection
+from app.services.appointments import resolve_appointment
+from app.services.payment_policy import effective_advance_rule
+
+
+def service(**overrides):
+    return ServiceValues.model_validate({
+        "title": "Test appointment", "category": "Services", "booking_mode": "APPOINTMENT",
+        "price": "100.00", "duration_minutes": 60, **overrides,
+    })
+
+
+@pytest.mark.parametrize(("values", "mode", "amount"), [
+    ({}, "NONE", 0),
+    ({"advance_token_amount": 40}, "ADVANCE", 40),
+    ({"advance_token_amount": 100}, "FULL", 100),
+    ({"payment_mode": "NONE", "advance_token_amount": 40}, "NONE", 0),
+    ({"payment_mode": "FULL", "price": 160, "advance_token_amount": 100}, "FULL", 160),
+    ({"payment_mode": "FULL", "is_free_demo": True}, "NONE", 0),
+])
+def test_modes_normalize_input_and_keep_legacy_requests(values, mode, amount):
+    current = service(**values)
+    assert current.payment_mode == mode
+    assert current.advance_token_amount == Decimal(amount)
+
+
+def test_full_requires_nonzero_base_and_only_fixed_advance_needs_variant_floor():
+    with pytest.raises(ValidationError, match="Set a price before asking for full payment"):
+        service(price=0, payment_mode="FULL")
+    variant = {"variants": [{"id": uuid4(), "label": "Short", "price": 20}]}
+    with pytest.raises(ValidationError, match="Each variant price"):
+        service(payment_mode="ADVANCE", advance_token_amount=40, appointment_options=variant)
+    assert service(payment_mode="FULL", appointment_options=variant).payment_mode == "FULL"
+
+
+@pytest.mark.parametrize(("rule", "hours", "remaining", "by_customer", "retained"), [
+    ("REFUND_UNTIL", 24, 25, True, False),
+    ("REFUND_UNTIL", 24, 24, True, True),
+    ("REFUND_UNTIL", 24, 23, True, True),
+    ("REFUND_UNTIL", 0, -1, True, False),
+    ("KEEP", 0, 30, True, True),
+    ("KEEP", 0, 0, False, False),
+    ("REFUND_UNTIL", 24, 23, False, False),
+])
+def test_agreed_refund_boundary_uses_merchant_local_start(rule, hours, remaining, by_customer,
+                                                         retained):
+    booking = SimpleNamespace(
+        booking_status=BookingStatus.CANCELLED, booking_date=date(2030, 1, 7),
+        start_time=time(10), cancelled_at=(
+            datetime(2030, 1, 7, 4, 30, tzinfo=UTC) - timedelta(hours=remaining)
+        ), advance_rule=rule, advance_refund_hours=hours,
+        retention_disclosed=True, cancelled_by_customer=by_customer, refund_due=True,
+        advance_status="RECEIVED", amount_paid=50, amount_to_pay=50,
+    )
+    assert can_retain(booking, "Asia/Kolkata") is retained
+    assert effective_advance_rule(SimpleNamespace(retain_advance=True)) == ("KEEP", 0)
+    assert effective_advance_rule(SimpleNamespace(retain_advance=False)) == ("REFUND_UNTIL", 0)
+
+
+@pytest.mark.parametrize(("base_mode", "amount"), [("FULL", 96), ("ADVANCE", 56), ("NONE", 36)])
+async def test_combined_quote_counts_variant_and_addon_only_when_full(base_mode, amount):
+    variant, add_on, primary_id, extra_id = (uuid4() for _ in range(4))
+    primary = service(payment_mode=base_mode, advance_token_amount=20, appointment_options={
+        "variants": [{"id": variant, "label": "Short", "price": 45}],
+        "add_ons": [{"id": add_on, "label": "Extra", "price": 15}],
+        "allow_combination": True,
+    })
+    extra = service(price=36, payment_mode="FULL", appointment_options={"allow_combination": True})
+
+    class Db:
+        async def scalars(self, _statement):
+            return [SimpleNamespace(id=extra_id, **extra.model_dump())]
+
+        async def scalar(self, _statement):
+            return None
+
+        async def execute(self, _statement):
+            return SimpleNamespace(all=lambda: [])
+
+    quote = await resolve_appointment(
+        Db(), uuid4(), SimpleNamespace(id=primary_id, **primary.model_dump()),
+        AppointmentSelection(variant_id=variant, add_on_ids=[add_on],
+                             additional_service_ids=[extra_id]),
+    )
+    assert quote.total.total_price == Decimal(96)
+    assert quote.total.advance == Decimal(amount)

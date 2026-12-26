@@ -3,9 +3,10 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 
 import { SharePage } from '../components/SharePage'
+import { ServicePaymentFields } from '../components/ServicePaymentFields'
 import { useSession } from '../lib/session'
 import { api, errorMessage } from '../lib/api'
-import type { Merchant, Service } from '../lib/types'
+import type { Merchant, PaymentMode, Service } from '../lib/types'
 
 type Setup = { merchant: Merchant; first_service: Service | null }
 const verticals = [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal studio'], ['NAIL_STUDIO', 'Nail studio'],
@@ -46,7 +47,7 @@ function BusinessDetails({ initial, onSave, busy }: { initial: Merchant; onSave:
 function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSave: (value: unknown) => void; busy: boolean }) {
   const [mode, setMode] = useState(merchant.business_vertical === 'YOGA_DANCE' ? 'BATCH' : 'APPOINTMENT')
   const [customHours,setCustomHours] = useState(false)
-  const [advance, setAdvance] = useState(0)
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>('NONE')
   const [days, setDays] = useState<number[]>([])
   const [demo, setDemo] = useState(false)
   const [error, setError] = useState('')
@@ -57,8 +58,8 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
     if (mode === 'BATCH' && days.length === 0) { setError('Choose at least one class day.'); return }
     setError('')
     const capacity = mode === 'BATCH' ? Number(values.get('capacity')) : null
-    onSave({ owner_provides_services: values.get('owner_service') === 'yes', ...(!demo && advance > 0 ? { upi_id: values.get('upi_id'), upi_payee_name: values.get('upi_payee_name') } : {}), service: { title: values.get('title'), category: mode === 'BATCH' ? 'Classes' : 'Services',
-      booking_mode: mode, price: demo ? '0' : values.get('price'), advance_token_amount: demo ? '0' : values.get('advance') || '0',
+    onSave({ owner_provides_services: values.get('owner_service') === 'yes', ...(!demo && paymentMode !== 'NONE' ? { upi_id: values.get('upi_id'), upi_payee_name: values.get('upi_payee_name') } : {}), service: { title: values.get('title'), category: mode === 'BATCH' ? 'Classes' : 'Services',
+      booking_mode: mode, price: demo ? '0' : values.get('price'), payment_mode: demo ? 'NONE' : paymentMode, advance_token_amount: values.get('advance') || '0',
       duration_minutes: mode === 'APPOINTMENT' ? Number(values.get('duration')) : null, max_capacity: capacity,
       is_free_demo: demo, staff_member_ids: [] },
     classes: mode === 'BATCH' ? days.map(day => ({ day_of_week: day, start_time: values.get('start'), end_time: values.get('end'), max_capacity: capacity })) : [],
@@ -71,7 +72,7 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
     <label>Do you personally provide services?<select name="owner_service" required defaultValue=""><option disabled value="">Choose yes or no</option><option value="yes">Yes, add me to staff</option><option value="no">No</option></select></label>
     <label>Booking mode<select aria-label="Booking mode" value={mode} onChange={event => { setMode(event.target.value); setDemo(false) }}><option value="APPOINTMENT">Appointment</option><option value="BATCH">Class</option></select></label>
     <label>Price (₹)<input required name="price" type="text" inputMode="numeric" pattern="[0-9]+" disabled={demo} /></label>
-    <label>UPI advance (₹)<input name="advance" onChange={event => setAdvance(Number(event.target.value))} type="text" inputMode="numeric" pattern="[0-9]+" defaultValue="0" disabled={demo} /></label>
+    <ServicePaymentFields mode={paymentMode} onChange={setPaymentMode} disabled={demo} />
     {mode === 'APPOINTMENT' ? <label>Duration (minutes)<input required name="duration" type="number" min="1" defaultValue="30" /></label> : <>
       <label>Seats per class<input required name="capacity" type="number" min="1" /></label>
       <label>Teacher (optional)<input name="teacher" minLength={2} maxLength={120} /></label>
@@ -86,7 +87,7 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
       <label>Opens<TimeInput required name={'open'+day} defaultValue="10:00"/></label>
       <label>Closes<TimeInput required name={'close'+day} defaultValue="20:00"/></label>
     </fieldset>) : <><label>Business opens<TimeInput required name="opening" defaultValue="10:00" /></label><label>Business closes<TimeInput required name="closing" defaultValue="20:00" /></label></>}
-    {!demo && advance > 0 && <><label>UPI ID<input required name="upi_id" maxLength={255} /></label><label>Payee name<input required name="upi_payee_name" minLength={2} maxLength={120} /></label></>}
+    {!demo && paymentMode !== 'NONE' && <><label>UPI ID<input required name="upi_id" maxLength={255} /></label><label>Payee name<input required name="upi_payee_name" minLength={2} maxLength={120} /></label></>}
     {error && <p role="alert" className="sm:col-span-2 text-red-700">{error}</p>}
     <button className="primary sm:col-span-2" disabled={busy}>{busy ? 'Saving…' : 'Save first service'}</button>
   </fieldset></form>

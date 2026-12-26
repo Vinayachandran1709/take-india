@@ -1,0 +1,31 @@
+"""Payment modes and cancellation terms, including records written before Stage 1."""
+
+from decimal import Decimal
+
+
+def effective_payment_mode(service):
+    if getattr(service, "is_free_demo", False):
+        return "NONE"
+    mode = getattr(service, "payment_mode", None)
+    if mode is not None:
+        return mode
+    if service.advance_token_amount == 0:
+        return "NONE"
+    return "FULL" if service.advance_token_amount == service.price else "ADVANCE"
+
+
+def amount_due_now(service, price):
+    mode = effective_payment_mode(service)
+    if mode == "FULL":
+        return price
+    if mode == "ADVANCE":
+        return service.advance_token_amount
+    return Decimal("0.00")
+
+
+def effective_advance_rule(merchant):
+    rule = getattr(merchant, "advance_rule", None)
+    if rule is None:
+        return ("KEEP" if getattr(merchant, "retain_advance", False) else "REFUND_UNTIL"), 0
+    hours = getattr(merchant, "advance_refund_hours", None) or 0
+    return rule, hours if rule == "REFUND_UNTIL" else 0

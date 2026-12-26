@@ -96,7 +96,7 @@ def refund_text(booking, can_retain):
         return "We will check your payment and return it if we received it."
     if booking.advance_status == "RECEIVED":
         if can_retain:
-            return "As per the rule you accepted, the advance is not returned."
+            return "As per the rule you accepted, the payment is not returned."
         return f"We will return your {rupee_text(booking.amount_paid)}."
     return ""
 

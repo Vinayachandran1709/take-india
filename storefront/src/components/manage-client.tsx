@@ -12,6 +12,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { apiBaseUrl } from "@/lib/api";
 import { PaymentChecking } from "@/components/payment-checking";
 import { PaymentPanel } from "@/components/payment-panel";
+import { PaymentTerms } from "@/components/payment-terms";
 import type { Availability, AvailabilitySlot, ManagedBooking } from "@/lib/types";
 
 function requestError(error: unknown): string {
@@ -139,6 +140,10 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
         <p className="mt-3 text-sm text-[var(--muted)]">{booking.customer_cancellations_allowed === false ? "Customer cancellation is unavailable. You can reschedule before the applicable cutoff, or contact the business for help." : booking.change_cutoff_hours != null
           ? `You can cancel or reschedule only when more than ${booking.change_cutoff_hours} hours remain. At or after the cutoff, contact the business.`
           : "Your original service change policy applies. Contact the business when self-service changes are unavailable."}</p>
+        {Number(booking.amount_to_pay) > 0 && booking.advance_status !== "PAY_AT_VENUE" &&
+          <PaymentTerms business={booking.business_name} amount={Number(booking.amount_to_pay)}
+            rule={booking.advance_rule} hours={booking.advance_refund_hours} cutoff={booking.change_cutoff_hours}
+            cancellationAllowed={booking.customer_cancellations_allowed} />}
         {booking.refund_due && <p className="mt-3 text-sm">{booking.advance_status === "CLAIMED"
           ? "Your claimed advance needs owner review. Receipt has not been verified; contact the business about any refund."
           : "Contact the business to arrange your refund directly. Refunds are handled offline."}</p>}

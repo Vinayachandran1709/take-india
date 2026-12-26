@@ -173,7 +173,8 @@ test('owner edits persisted whole money and add-on minutes and resets accessible
     await page.goto(`${DASH}/dashboard/services`);
     const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Synthetic service', exact: true }) });
     await expect(card.getByLabel('Price (₹)', { exact: true })).toHaveValue('100');
-    await expect(card.getByLabel('Direct UPI advance (₹)', { exact: true })).toHaveValue('0');
+    await expect(card.getByRole('combobox', { name: 'How do customers pay?', exact: true })).toHaveValue('NONE');
+    await expect(card.getByLabel('Advance amount (₹)', { exact: true })).toHaveCount(0);
     await card.getByText('Variants, add-ons and combinations', { exact: true }).click();
     const price = card.getByLabel('Additional price (₹)', { exact: true });
     await expect(price).toHaveValue('100'); await price.hover(); await page.mouse.wheel(0, 100); await expect(price).toHaveValue('100');

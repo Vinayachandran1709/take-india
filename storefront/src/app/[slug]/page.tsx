@@ -30,7 +30,7 @@ export default async function MerchantStorefront({ params }: PageProps<"/[slug]"
       <section className="mx-auto max-w-5xl px-5 py-10 sm:px-8 sm:py-14">
         <div className="max-w-2xl">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">What can we help you with?</h1>
-          <p className="mt-4 text-base leading-7 text-[var(--muted)]">Choose a service to see live availability. If an advance is required, your space is held for 15 minutes while you pay the business directly.</p>
+          <p className="mt-4 text-base leading-7 text-[var(--muted)]">Choose a service to see free times. If payment is needed now, your time is held for 15 minutes while you pay the business directly.</p>
         </div>
         {!storefront.merchant.accepting_bookings && <p role="status" className="mt-8 rounded-2xl border border-[#e6cf9b] bg-[#fff8e9] p-4 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}
         {storefront.services.length === 0 ? (

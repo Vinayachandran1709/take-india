@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -20,6 +20,7 @@ from app.core.verticals import VERTICAL_TYPES
 from app.models.enums import BookingMode, BusinessType, CustomFieldType
 from app.schemas.appointments import AppointmentOptions, AppointmentSelection, AppointmentTotal
 from app.schemas.billing import BillingSummary
+from app.services.payment_policy import effective_payment_mode
 from app.services.upi import validate_upi_id
 
 
@@ -104,6 +105,8 @@ class MerchantOut(ApiModel):
     area: str | None = None
     maps_url: str | None = None
     retain_advance: bool | None = False
+    advance_rule: Literal["REFUND_UNTIL", "KEEP"] | None = None
+    advance_refund_hours: int | None = 0
     business_vertical: str | None = None
     city: str | None = None
     onboarding_status: str = "complete"
@@ -168,6 +171,8 @@ class MerchantUpdate(ApiModel):
     )
     maps_url: str | None = Field(default=None, max_length=2048)
     retain_advance: bool | None = None
+    advance_rule: Literal["REFUND_UNTIL", "KEEP"] | None = None
+    advance_refund_hours: int = Field(default=0, ge=0, le=720)
 
     @field_validator("maps_url")
     @classmethod
@@ -320,6 +325,7 @@ class ServiceValues(ApiModel):
     category: str = Field(min_length=1, max_length=100)
     booking_mode: BookingMode
     price: Decimal = Field(ge=0, decimal_places=2, max_digits=12)
+    payment_mode: Literal["NONE", "ADVANCE", "FULL"] | None = None
     advance_token_amount: Decimal = Field(default=Decimal("0.00"), ge=0, decimal_places=2)
     duration_minutes: int | None = None
     max_capacity: int | None = None
@@ -336,18 +342,26 @@ class ServiceValues(ApiModel):
             self.booking_mode != BookingMode.BATCH or self.is_free_demo or self.price <= 0
         ):
             raise ValueError("Shared demo seats require a paid class")
+        self.payment_mode = effective_payment_mode(self)
+        if self.is_free_demo:
+            self.price = Decimal("0.00")
+        if self.payment_mode == "NONE":
+            self.advance_token_amount = Decimal("0.00")
+        elif self.payment_mode == "FULL":
+            if self.price == 0:
+                raise ValueError("Set a price before asking for full payment.")
+            self.advance_token_amount = self.price
+        elif not 0 < self.advance_token_amount <= self.price:
+            if self.advance_token_amount > self.price:
+                raise ValueError("advance_token_amount cannot exceed price")
+            raise ValueError("Enter an advance amount above zero.")
         if self.appointment_options:
             if self.booking_mode != BookingMode.APPOINTMENT or self.is_free_demo:
                 raise ValueError("Appointment options require a regular appointment service")
-            if any(
+            if self.payment_mode == "ADVANCE" and any(
                 item.price < self.advance_token_amount for item in self.appointment_options.variants
             ):
                 raise ValueError("Each variant price must cover the configured advance")
-        if self.is_free_demo:
-            self.price = Decimal("0.00")
-            self.advance_token_amount = Decimal("0.00")
-        if self.advance_token_amount > self.price:
-            raise ValueError("advance_token_amount cannot exceed price")
         if self.booking_mode == BookingMode.APPOINTMENT:
             if self.duration_minutes is None or self.duration_minutes <= 0:
                 raise ValueError("duration_minutes must be positive for appointments")
@@ -377,6 +391,7 @@ class ServiceUpdate(ApiModel):
     category: str | None = Field(default=None, min_length=1, max_length=100)
     booking_mode: BookingMode | None = None
     price: Decimal | None = Field(default=None, ge=0, decimal_places=2, max_digits=12)
+    payment_mode: Literal["NONE", "ADVANCE", "FULL"] | None = None
     advance_token_amount: Decimal | None = Field(default=None, ge=0, decimal_places=2)
     duration_minutes: int | None = None
     max_capacity: int | None = None
@@ -413,6 +428,7 @@ class ServiceOut(ApiModel):
     category: str
     booking_mode: BookingMode
     price: Decimal
+    payment_mode: Literal["NONE", "ADVANCE", "FULL"] | None = None
     advance_token_amount: Decimal
     duration_minutes: int | None
     max_capacity: int | None
@@ -552,7 +568,8 @@ class PublicMerchantOut(ApiModel):
     show_staff_to_customers: bool = True
     area: str | None = None
     maps_url: str | None = None
-    retain_advance: bool | None = False
+    advance_rule: Literal["REFUND_UNTIL", "KEEP"] | None = None
+    advance_refund_hours: int | None = None
     business_name: str
     slug: str
     business_type: BusinessType
@@ -583,6 +600,7 @@ class PublicServiceOut(ApiModel):
     category: str
     booking_mode: BookingMode
     price: Decimal
+    payment_mode: Literal["NONE", "ADVANCE", "FULL"] | None = None
     advance_token_amount: Decimal
     duration_minutes: int | None
     max_capacity: int | None

@@ -8,6 +8,7 @@ from app.core.exceptions import AppError
 from app.models import Service, ServiceCustomField, ServiceStaff
 from app.models.enums import BookingMode
 from app.schemas.appointments import AppointmentItem, AppointmentOptions, AppointmentTotal
+from app.services.payment_policy import amount_due_now
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,7 @@ async def resolve_appointment(db, merchant_id, service, selection) -> ResolvedAp
         )
         for item in add_ons
     )
-    advance = service.advance_token_amount
+    advance = amount_due_now(service, sum((item.price for item in items), Decimal("0")))
     permitted_staff = None
     additional_ids = selection.additional_service_ids
     if additional_ids:
@@ -121,7 +122,7 @@ async def resolve_appointment(db, merchant_id, service, selection) -> ResolvedAp
                     kind="service",
                 )
             )
-            advance += extra.advance_token_amount
+            advance += amount_due_now(extra, extra.price)
         permitted_staff = await common_staff(db, merchant_id, [service.id, *additional_ids])
     price = sum((item.price for item in items), Decimal("0"))
     if price > Decimal("9999999999.99"):

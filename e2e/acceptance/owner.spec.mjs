@@ -26,7 +26,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await form.getByLabel('Category', { exact: true }).fill(mode === 'BATCH' ? 'Classes' : 'Services');
     await form.getByRole('combobox', { name: 'Booking mode', exact: true }).selectOption(mode);
     await form.getByLabel('Price', { exact: true }).fill('150');
-    await form.getByLabel('UPI advance (₹)', { exact: true }).fill('0');
+    await form.getByRole('combobox', { name: 'How do customers pay?', exact: true }).selectOption('NONE');
     if (mode === 'APPOINTMENT') {
       await form.getByLabel('Duration (minutes)', { exact: true }).fill('60');
       await form.getByRole('checkbox', { name: 'Synthetic Browser Teacher', exact: true }).check();
@@ -35,14 +35,18 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await form.getByRole('button', { name: 'Create service', exact: true }).click();
     const service = await result(await created, 201);
     expect(service.booking_mode).toBe(mode);
+    expect(service.payment_mode).toBe("NONE");
     expect(service.staff_member_ids.length).toBe(mode === 'APPOINTMENT' ? 1 : 0);
     const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: service.title, exact: true }) });
     await card.getByLabel('Price (₹)', { exact: true }).fill('175');
-    await card.getByLabel('Direct UPI advance (₹)', { exact: true }).fill(mode === 'BATCH' ? '25' : '0');
+    await card.getByRole('combobox', { name: 'How do customers pay?', exact: true }).selectOption(mode === 'BATCH' ? 'ADVANCE' : 'NONE');
+    if (mode === 'BATCH') await card.getByLabel('Advance amount (₹)', { exact: true }).fill('25');
+    else await expect(card.getByLabel('Advance amount (₹)', { exact: true })).toHaveCount(0);
     const edited = page.waitForResponse(response => response.url() === `${API}/services/${service.id}` && response.request().method() === 'PATCH');
     await card.getByRole('button', { name: 'Save price and demo setting', exact: true }).click();
     const updated = await result(await edited);
     expect(Number(updated.price)).toBe(175);
+    expect(Number(updated.advance_token_amount)).toBe(mode === "BATCH" ? 25 : 0);
     if (mode === 'BATCH') {
       await page.getByRole('link', { name: 'Schedules', exact: true }).click();
       await page.getByRole('combobox', { name: 'Class service', exact: true }).selectOption(service.id);

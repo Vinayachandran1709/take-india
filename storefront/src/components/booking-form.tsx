@@ -13,6 +13,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { apiBaseUrl } from "@/lib/api";
 import { PaymentChecking } from "@/components/payment-checking";
 import { PaymentPanel } from "@/components/payment-panel";
+import { PaymentTerms, paymentChoice } from "@/components/payment-terms";
 import { BookingVerification } from "@/components/booking-verification";
 import { AppointmentOptions, type AppointmentSelection } from "@/components/appointment-options";
 import type {
@@ -28,7 +29,7 @@ function shortTime(value: string): string {
   return displayTime(value);
 }
 
-export function BookingForm({ retainAdvance, slug, service, otherServices = [], businessName, businessPhone, businessVertical, minDate, initialDate, initialSession }: { retainAdvance?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; businessPhone?: string | null; businessVertical?: string | null; minDate: string; initialDate: string; initialSession: string }) {
+export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllowed, slug, service, otherServices = [], businessName, businessPhone, businessVertical, minDate, initialDate, initialSession }: { advanceRule?: "KEEP" | "REFUND_UNTIL" | null; refundHours?: number | null; cutoff?: number | null; cancellationAllowed?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; businessPhone?: string | null; businessVertical?: string | null; minDate: string; initialDate: string; initialSession: string }) {
   const hydrated = useHydrated();
   const [copyStatus, setCopyStatus] = useState("");
   const [selection, setSelection] = useState<AppointmentSelection>({ variant_id: null, add_on_ids: [], additional_service_ids: [] });
@@ -94,11 +95,13 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
   const quote = availabilityState === "ready" ? availability?.appointment_total : null;
   const selectedOptions = Boolean(selection.variant_id || selection.add_on_ids.length || selection.additional_service_ids.length);
   const advance = useDemo ? 0 : Number(quote?.advance ?? service.advance_token_amount);
+  const needsAgreement = advance > 0 && (advanceRule === "KEEP" || (refundHours ?? 0) > 0);
   const canSubmit = useMemo(() => {
+    if (needsAgreement && !agreed) return false;
     if (!bookingDate || !name.trim() || !phone.trim() || availabilityState !== "ready" || (selectedOptions && !quote)) return false;
     if (service.booking_mode === "CUSTOM_ORDER") return Boolean(customStart && customEnd);
     return Boolean(selectedSlot && (!useDemo || selectedSlot.demo_seats_remaining));
-  }, [bookingDate, availabilityState, customEnd, customStart, name, phone, selectedSlot, service.booking_mode, selectedOptions, quote, useDemo]);
+  }, [bookingDate, availabilityState, customEnd, customStart, name, phone, selectedSlot, service.booking_mode, selectedOptions, quote, useDemo, needsAgreement, agreed]);
 
   function changeDate(value: string) {
     setBookingDate(value);
@@ -275,7 +278,11 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
           <label className="mt-3 block">Anything we should know? (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>
 
           <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>
-          {retainAdvance && advance > 0 && <label className="mt-4 block"><input type="checkbox" required checked={agreed} onChange={event => setAgreed(event.target.checked)} /> I agree that if I cancel, the business keeps my advance. This applies only when I cancel.</label>}
+          {(!selectedOptions || quote) && <p className="mt-4 text-sm font-semibold">{paymentChoice(advance, Number(quote?.total_price ?? service.price))}</p>}
+          {advance > 0 && <PaymentTerms business={businessName} amount={advance} rule={advanceRule} hours={refundHours}
+            cutoff={cutoff} cancellationAllowed={cancellationAllowed} />}
+          {needsAgreement && <label className="mt-4 flex min-h-11 items-center gap-2"><input type="checkbox" required
+            checked={agreed} onChange={event => setAgreed(event.target.checked)} /> I understand and agree.</label>}
           {intakeFields.length > 0 && <div className="mt-5 grid gap-4">{intakeFields.map((field) => {
             if (field.field_type === "FILE_UPLOAD") return null;
             if (field.field_type === "BOOLEAN") return <label key={field.id} className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={Boolean(responses[field.field_label])} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.checked })} className="size-5 accent-[var(--brand)]" />{field.field_label}{field.is_required && " *"}</label>;

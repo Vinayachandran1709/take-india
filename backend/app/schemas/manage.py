@@ -37,6 +37,8 @@ class ManageBookingResponse(BaseModel):
     refund_due: bool = False
     advance_status: str = "PAY_AT_VENUE"
     amount_to_pay: Decimal = Decimal("0")
+    advance_rule: str = "REFUND_UNTIL"
+    advance_refund_hours: int = 0
     total_amount: Decimal = Decimal("0")
     refund_resolution: str | None = None
     amount_paid: Decimal = Decimal("0")

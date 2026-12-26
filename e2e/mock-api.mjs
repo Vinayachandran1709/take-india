@@ -13,15 +13,16 @@ const merchant = { id: merchantId, business_name: 'Synthetic Studio', owner_name
   cover_image_url: null, is_active: true, accepting_bookings: true, change_cutoff_hours: 24,
   onboarding_status: 'complete', business_vertical: 'SALON', city: 'Chennai',
   upi_id: 'synthetic@upi', upi_payee_name: 'Synthetic Studio', upi_button_enabled: false,
+  advance_rule: 'REFUND_UNTIL', advance_refund_hours: 0,
   billing: { effective_status: 'trialing', days_left: 14, locked: false } };
 const common = { description: 'Synthetic local browser fixture', category: 'Services',
   duration_minutes: 60, max_capacity: null, prep_lead_time_hours: null, custom_fields: [],
   allow_cancellations: true, cancel_cutoff_hours: 24, reschedule_cutoff_hours: 24,
   is_active: true, staff_member_ids: [] };
 const services = [{ ...common, id: serviceId, title: 'Synthetic appointment', booking_mode: 'APPOINTMENT',
-  price: '100.00', advance_token_amount: '25.00', is_free_demo: false },
+  price: '100.00', advance_token_amount: '25.00', payment_mode: 'ADVANCE', is_free_demo: false },
 { ...common, id: demoId, title: 'Synthetic demo', booking_mode: 'BATCH', price: '0.00',
-  advance_token_amount: '0.00', max_capacity: 5, is_free_demo: true }];
+  advance_token_amount: '0.00', payment_mode: 'NONE', max_capacity: 5, is_free_demo: true }];
 const baselineMerchant = { ...merchant };
 const hours = [{ day_of_week: 1, is_closed: false, open_time: '10:00:00', close_time: '19:00:00' }];
 const verticals = ['SALON', 'BRIDAL_STUDIO', 'NAIL_STUDIO', 'YOGA_DANCE', 'BEAUTY_CLINIC', 'HEALTH_WELLNESS'];
@@ -50,6 +51,7 @@ function booking() {
     business_name: merchant.business_name, business_phone: merchant.phone_number,
     business_vertical: merchant.business_vertical, customer_name: ownerBooking.customer_name,
     timezone: merchant.timezone, change_cutoff_hours: 24,
+    advance_rule: merchant.advance_rule, advance_refund_hours: merchant.advance_refund_hours,
     can_cancel: status === 'CONFIRMED', can_reschedule: status === 'CONFIRMED',
     amount_to_pay: paymentAmount, amount_paid: '0.00', server_now: new Date().toISOString(),
     hold_expires_at: status === 'PENDING_PAYMENT' ? new Date(Date.now() + 15 * 60000).toISOString() : null,

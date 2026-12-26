@@ -164,6 +164,10 @@ async def get_managed_booking(
         refund_due=getattr(booking, "refund_due", False),
         advance_status=getattr(booking, "advance_status", "PAY_AT_VENUE"),
         amount_to_pay=getattr(booking, "amount_to_pay", 0),
+        advance_rule=getattr(booking, "advance_rule", None) or (
+            "KEEP" if getattr(booking, "retention_disclosed", False) else "REFUND_UNTIL"
+        ),
+        advance_refund_hours=getattr(booking, "advance_refund_hours", None) or 0,
         total_amount=getattr(booking, "total_amount", 0),
         appointment_items=getattr(booking, "appointment_items", None),
         refund_resolution=getattr(booking, "refund_resolution", None),

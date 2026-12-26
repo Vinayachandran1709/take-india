@@ -18,6 +18,7 @@ from app.schemas.api import MerchantOut, MerchantUpdate
 from app.schemas.billing import BillingSummary
 from app.services.billing_service import billing_summary
 from app.services.customer_messages import supersede_message_tasks
+from app.services.payment_policy import effective_advance_rule
 from app.services.upi import validate_upi_id
 
 router = APIRouter(prefix="/merchant", tags=["merchant"])
@@ -65,6 +66,8 @@ async def update_merchant(
         "upi_button_enabled",
         "slug",
         "retain_advance",
+        "advance_rule",
+        "advance_refund_hours",
     } & payload.model_fields_set:
         from app.api.v1.services import lock_merchant_policy
 
@@ -103,6 +106,20 @@ async def update_merchant(
             raise AppError("SLUG_LOCKED", "Your link is locked after the first booking.", 409)
     if values.get("upi_id", merchant.upi_id) != merchant.upi_id:
         values["upi_button_enabled"] = False
+    if {"advance_rule", "advance_refund_hours", "retain_advance"} & values.keys():
+        rule, refund_hours = effective_advance_rule(merchant)
+        if {"advance_rule", "advance_refund_hours"} & values.keys():
+            rule = values.get("advance_rule") or rule
+            refund_hours = values.get("advance_refund_hours", refund_hours)
+        else:
+            rule = "KEEP" if values["retain_advance"] else "REFUND_UNTIL"
+            refund_hours = 0
+        if rule == "KEEP":
+            refund_hours = 0
+        values.update(
+            advance_rule=rule, advance_refund_hours=refund_hours,
+            retain_advance=rule == "KEEP" or refund_hours > 0,
+        )
     for field, value in values.items():
         setattr(merchant, field, value)
     if "business_vertical" in payload.model_fields_set:

@@ -160,7 +160,7 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
         service_title=getattr(booking, "service_title", None) or title,
         staff_name=staff[0] if staff else None,
         intake_responses=getattr(booking, "custom_field_responses", {}) or {},
-        can_retain=can_retain(booking),
+        can_retain=can_retain(booking, merchant.timezone),
         can_message=can_message,
         last_message_kind=last_kind if (
             can_message and last_kind and message_allowed(last_kind, booking, merchant, now)
@@ -554,7 +554,7 @@ async def resolve_refund_review(
     }:
         raise AppError("INVALID_STATE", "No closed-booking refund review is pending", 409)
     if payload.outcome == "retained":
-        if not can_retain(booking):
+        if not can_retain(booking, merchant.timezone):
             raise AppError("INVALID_STATE", "This payment requires offline refund review.", 409)
         booking.refund_note = payload.note
     if payload.outcome == "not_received" and booking.advance_status != "CLAIMED":
@@ -724,15 +724,27 @@ async def export_customers(
     )
 
 
-def can_retain(booking):
-    return bool(
+def can_retain(booking, timezone):
+    from datetime import timedelta
+
+    if not (
         getattr(booking, "refund_due", False)
         and booking.booking_status == BookingStatus.CANCELLED
         and getattr(booking, "cancelled_by_customer", False)
         and getattr(booking, "retention_disclosed", False)
         and booking.advance_status == "RECEIVED"
         and 0 < booking.amount_paid <= booking.amount_to_pay
-    )
+    ):
+        return False
+    rule = getattr(booking, "advance_rule", None)
+    if rule in {None, "KEEP"}:
+        return True
+    hours = getattr(booking, "advance_refund_hours", None) or 0
+    cancelled = getattr(booking, "cancelled_at", None)
+    if rule != "REFUND_UNTIL" or hours <= 0 or cancelled is None:
+        return False
+    start = local_datetime(booking.booking_date, booking.start_time, timezone)
+    return start - cancelled <= timedelta(hours=hours)
 
 
 @router.post("/bookings/{booking_id}/payment/balance")
@@ -833,7 +845,7 @@ async def preview_booking_message(
     ))
     data = preview(
         db, payload.kind, booking, merchant, service.title, customer, task,
-        can_retain=can_retain(booking),
+        can_retain=can_retain(booking, merchant.timezone),
     )
     await db.commit()
     return data

@@ -32,6 +32,7 @@ from app.services.availability_service import (
     operating_hour_for,
 )
 from app.services.custom_fields import validate_custom_field_responses
+from app.services.payment_policy import amount_due_now, effective_advance_rule
 from app.services.schedule_exceptions import (
     blocked,
     daily_sessions,
@@ -488,7 +489,7 @@ async def initiate_booking(
     await require_open_day(db, merchant.id, payload.booking_date)
     appointment = None
     price = service.price
-    advance_amount = service.advance_token_amount
+    advance_amount = amount_due_now(service, price) if v1_offline else service.advance_token_amount
     use_demo_seat = getattr(payload, "use_demo_seat", False)
     if use_demo_seat:
         if (
@@ -515,10 +516,12 @@ async def initiate_booking(
         price = appointment.total.total_price
         advance_amount = appointment.total.advance
     advance = v1_offline and advance_amount > 0
+    rule, refund_hours = effective_advance_rule(merchant)
+    requires_agreement = rule == "KEEP" or refund_hours > 0
     if (
         advance
         and not manual
-        and getattr(merchant, "retain_advance", False)
+        and requires_agreement
         and not payload.retention_acknowledged
     ):
         raise AppError("POLICY_REQUIRED", "Review the cancellation policy before paying.", 400)
@@ -576,10 +579,12 @@ async def initiate_booking(
                 ).total_seconds()
                 // 60
             ),
+            "advance_rule": rule if advance else None,
+            "advance_refund_hours": refund_hours if advance else None,
             "retention_disclosed": bool(
                 advance
                 and not manual
-                and getattr(merchant, "retain_advance", False)
+                and requires_agreement
                 and payload.retention_acknowledged
             ),
             "service_id": service.id,

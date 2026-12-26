@@ -10,13 +10,15 @@ export function UpiSettings({ merchant, onSaved }: { merchant: Merchant; onSaved
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [receivedForId, setReceivedForId] = useState('')
+  const [rule, setRule] = useState(merchant.advance_rule ?? (merchant.retain_advance ? 'KEEP' : 'REFUND_UNTIL'))
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const values = new FormData(event.currentTarget)
     setBusy(true); setMessage('')
     try {
       const { data } = await api.patch<Merchant>('/merchant/me', {
-        retain_advance: values.has('retain'),
+        advance_rule: rule,
+        advance_refund_hours: rule === 'KEEP' ? 0 : Number(values.get('refund_hours')),
         upi_id: String(values.get('upi_id') ?? '').trim() || null,
         upi_payee_name: String(values.get('upi_payee_name') ?? '').trim() || null,
       })
@@ -42,7 +44,19 @@ export function UpiSettings({ merchant, onSaved }: { merchant: Merchant; onSaved
     <form onSubmit={save} className="mt-4 grid gap-4 sm:grid-cols-2">
       <label>UPI ID<input name="upi_id" maxLength={255} defaultValue={merchant.upi_id ?? ''} /></label>
       <label>Payee name<input name="upi_payee_name" minLength={2} maxLength={120} defaultValue={merchant.upi_payee_name ?? ''} /></label>
-      <label className="sm:col-span-2"><input type="checkbox" name="retain" defaultChecked={merchant.retain_advance} /> Retain the advance if the customer cancels. New online customers must agree before booking. Business cancellations still require refund review.</label>
+      <fieldset className="space-y-3 sm:col-span-2">
+        <legend className="font-semibold">If a customer cancels after paying</legend>
+        <label className="flex min-h-11 items-center gap-2"><input type="radio" name="advance_rule"
+          checked={rule === 'REFUND_UNTIL'} onChange={() => setRule('REFUND_UNTIL')} />
+          Return the money if they cancel more than</label>
+        <label className="flex items-center gap-2"><input aria-label="Refund cutoff hours" name="refund_hours"
+          className="max-w-28" type="number" min={0} max={720} required={rule === 'REFUND_UNTIL'}
+          disabled={rule !== 'REFUND_UNTIL'} defaultValue={merchant.advance_refund_hours ?? 0} /> hours before</label>
+        <label className="flex min-h-11 items-center gap-2"><input type="radio" name="advance_rule"
+          checked={rule === 'KEEP'} onChange={() => setRule('KEEP')} />
+          Do not return the money. They can still move the booking.</label>
+        <p className="text-sm">If you cancel, you must return the money or agree on a new time.</p>
+      </fieldset>
       <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save UPI details'}</button>
     </form>
     <div className="mt-6 space-y-3">

@@ -27,6 +27,8 @@ export type Merchant = {
   show_staff_to_customers?: boolean;
   change_cutoff_hours: number | null
   retain_advance?: boolean
+  advance_rule?: "REFUND_UNTIL" | "KEEP" | null
+  advance_refund_hours?: number | null
   upi_button_enabled?: boolean
   upi_id: string | null
   upi_payee_name: string | null
@@ -65,6 +67,7 @@ export type Staff = {
   created_at: string
   weekly_hours?: Record<string, TimeWindow[]> | null
 }
+export type PaymentMode = "NONE" | "ADVANCE" | "FULL"
 export type BookingMode = 'APPOINTMENT' | 'BATCH' | 'CUSTOM_ORDER'
 
 export type Service = {
@@ -77,6 +80,7 @@ export type Service = {
   category: string
   booking_mode: BookingMode
   price: string
+  payment_mode?: PaymentMode | null
   advance_token_amount: string
   duration_minutes: number | null
   max_capacity: number | null

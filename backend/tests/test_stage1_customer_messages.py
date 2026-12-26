@@ -11,7 +11,8 @@ from app.api.v1.operations import owner_booking_query
 from app.models import Booking, BookingManagementLink, Customer, CustomerMessageTask
 from app.services.customer_messages import add_message_task
 from app.v1_main import app
-from tests.helpers import merchant, service
+from tests.helpers import merchant, monday_hours, service
+from tests.test_booking_engine import booking_payload
 from tests.test_stage1_owner_alerts import NOW, fixture
 from tests.test_vertical_workflows import v1_client as v1_client
 
@@ -128,3 +129,30 @@ async def test_upi_reference_flag_only_counts_bookings_inside_tenant(db):
     await db.flush()
     assert [row[-1] for row in (await db.execute(owner_booking_query(owner.id))).all()] == [True, True]
     assert (await db.execute(owner_booking_query(other.id))).one()[-1] is False
+
+async def test_booking_keeps_agreed_payment_rule_after_owner_changes_it(v1_client, db, monkeypatch):
+    owner = await merchant(db)
+    owner.upi_id = "studio@upi"
+    owner.upi_payee_name = "Example Studio"
+    owner.advance_rule = "REFUND_UNTIL"
+    owner.advance_refund_hours = 12
+    owner.retain_advance = True
+    offering = await service(db, owner.id, price="100", advance="100")
+    db.add(monday_hours(owner.id))
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+
+    payload = booking_payload(str(offering.id), turnstile_token="synthetic")
+    path = "/api/v1/bookings/initiate"
+    declined = await v1_client.post(path, json=payload)
+    assert declined.status_code == 400 and declined.json()["error"]["code"] == "POLICY_REQUIRED"
+    booked = await v1_client.post(path, json={**payload, "retention_acknowledged": True})
+    assert booked.status_code == 201
+    token = booked.json()["management_token"]
+
+    changed = await v1_client.patch("/api/v1/merchant/me", json={"retain_advance": False})
+    assert changed.status_code == 200
+    assert changed.json()["advance_refund_hours"] == 0
+    data = (await v1_client.get(f"/api/v1/manage/{token}")).json()
+    assert data["advance_rule"] == "REFUND_UNTIL" and data["advance_refund_hours"] == 12
+    assert data["amount_to_pay"] == "100.00"

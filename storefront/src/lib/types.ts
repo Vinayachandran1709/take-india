@@ -36,6 +36,7 @@ export type Service = {
   category: string;
   booking_mode: BookingMode;
   price: string;
+  payment_mode?: "NONE" | "ADVANCE" | "FULL" | null;
   advance_token_amount: string;
   duration_minutes: number | null;
   max_capacity: number | null;
@@ -48,7 +49,8 @@ export type Service = {
 
 export type Storefront = {
   merchant: {
-    retain_advance?: boolean;
+    advance_rule?: "REFUND_UNTIL" | "KEEP" | null;
+    advance_refund_hours?: number | null;
     business_name: string;
     slug: string;
     business_type: string;
@@ -143,6 +145,8 @@ export type ManagedBooking = {
   total_amount?: string;
   refund_resolution?: string;
   advance_status?: string;
+  advance_rule?: "REFUND_UNTIL" | "KEEP";
+  advance_refund_hours?: number;
   amount_to_pay: string;
   amount_paid: string;
   hold_expires_at: string | null;

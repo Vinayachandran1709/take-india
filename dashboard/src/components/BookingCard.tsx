@@ -33,7 +33,7 @@ export function BookingCard({ booking, actions }: {
   {booking.advance_status === 'CLAIMED' && <strong className="mt-2 block rounded bg-amber-100 p-3 text-amber-950">Unverified UPI · Check your bank before confirming</strong>}
   {!!Object.keys(booking.intake_responses ?? {}).length && <details className="mt-2"><summary>Intake answers</summary>{Object.entries(booking.intake_responses ?? {}).map(([key,value]) => <p className="break-words" key={key}>{key} · {String(value)}</p>)}</details>}
   {['CONFIRMED','PENDING_PAYMENT','PAYMENT_UNDER_REVIEW'].includes(booking.booking_status) && <PrivateLink id={booking.id} />}
-  {booking.can_retain && <button className="secondary mt-3" disabled={!!busy} onClick={() => void paymentAction(booking, 'retained')}>No refund due (retained per policy)</button>}
+  {booking.can_retain && <button className="secondary mt-3" disabled={!!busy} onClick={() => void paymentAction(booking, 'retained')}>Keep the money (customer accepted this rule)</button>}
   {booking.refund_resolution === 'retained' && <p>Advance retained per policy</p>}
   {booking.advance_status === 'RECEIVED' && ['CONFIRMED','COMPLETED'].includes(booking.booking_status) && Number(booking.total_amount) > Number(booking.amount_paid) && <button className="secondary mt-3" disabled={!!busy} onClick={() => void paymentAction(booking, 'balance')}>Balance {rupees(Number(booking.total_amount) - Number(booking.amount_paid))} received offline</button>}
   {booking.reference_used_before && <p className="mt-3 rounded-xl bg-amber-100 p-3 text-amber-950">This UPI reference was also used on another booking. Check carefully.</p>}

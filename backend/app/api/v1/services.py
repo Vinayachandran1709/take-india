@@ -8,6 +8,7 @@ from app.api.dependencies import CurrentMerchant, DatabaseSession
 from app.core.exceptions import AppError
 from app.models import Merchant, Service, ServiceStaff, StaffMember
 from app.schemas.api import ServiceCreate, ServiceOut, ServiceUpdate, ServiceValues
+from app.services.payment_policy import effective_payment_mode
 from app.services.upi import ensure_advance_ready
 
 router = APIRouter(prefix="/services", tags=["services"])
@@ -55,6 +56,7 @@ async def staff_ids_for(service_id: uuid.UUID, db: DatabaseSession) -> list[uuid
 
 async def service_out(service: Service, db: DatabaseSession) -> ServiceOut:
     result = ServiceOut.model_validate(service)
+    result.payment_mode = effective_payment_mode(service)
     result.staff_member_ids = await staff_ids_for(service.id, db)
     return result
 
@@ -157,6 +159,9 @@ async def update_service(
         "booking_mode": service.booking_mode,
         "price": service.price,
         "advance_token_amount": service.advance_token_amount,
+        "payment_mode": (
+            None if "advance_token_amount" in changes else effective_payment_mode(service)
+        ),
         "duration_minutes": service.duration_minutes,
         "max_capacity": service.max_capacity,
         "prep_lead_time_hours": service.prep_lead_time_hours,

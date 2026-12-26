@@ -105,7 +105,7 @@ def test_retain_requires_customer_and_disclosure():
         amount_paid=25,
         amount_to_pay=25,
     )
-    assert can_retain(record)
+    assert can_retain(record, "Asia/Kolkata")
     for override in [
         {"cancelled_by_customer": False},
         {"retention_disclosed": False},
@@ -113,7 +113,7 @@ def test_retain_requires_customer_and_disclosure():
         {"amount_paid": 100},
         {"advance_status": "CLAIMED"},
     ]:
-        assert not can_retain(Row(**{**vars(record), **override}))
+        assert not can_retain(Row(**{**vars(record), **override}), "Asia/Kolkata")
 
 
 @pytest.mark.parametrize("preference,requested", [(False, None), (True, 7), (None, 7)])

@@ -21,6 +21,7 @@ from app.services.appointments import resolve_appointment
 from app.services.availability_service import appointment_availability, get_availability
 from app.services.billing_service import billing_summary
 from app.services.custom_fields import generic_note
+from app.services.payment_policy import effective_advance_rule, effective_payment_mode
 
 router = APIRouter(prefix="/storefront", tags=["storefront"])
 
@@ -113,6 +114,7 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
             category=service.category,
             booking_mode=service.booking_mode,
             price=service.price,
+            payment_mode=effective_payment_mode(service),
             advance_token_amount=service.advance_token_amount,
             duration_minutes=service.duration_minutes,
             max_capacity=service.max_capacity,
@@ -124,10 +126,16 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
         )
         for service in services
     ]
+    rule, refund_hours = effective_advance_rule(merchant)
+    merchant_view = PublicMerchantOut.model_validate(merchant, from_attributes=True).model_copy(
+        update={
+            "accepting_bookings": not billing_summary(merchant, clock())["locked"],
+            "advance_rule": rule,
+            "advance_refund_hours": refund_hours,
+        },
+    )
     return StorefrontResponse(
-        merchant=PublicMerchantOut.model_validate(merchant).model_copy(
-            update={"accepting_bookings": not billing_summary(merchant, clock())["locked"]}
-        ),
+        merchant=merchant_view,
         categories=sorted({service.category for service in services}),
         services=public_services,
         hours=[

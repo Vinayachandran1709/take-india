@@ -71,7 +71,7 @@ def test_optional_copy_uses_paid_refund_policy_and_directions():
     assert drafts.money_text(booking) == ""
     booking.refund_due, booking.advance_status = True, "RECEIVED"
     assert drafts.refund_text(booking, True) == (
-        "As per the rule you accepted, the advance is not returned."
+        "As per the rule you accepted, the payment is not returned."
     )
     assert drafts.refund_text(booking, False) == "We will return your ₹500."
     booking.advance_status = "CLAIMED"
