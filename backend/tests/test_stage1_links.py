@@ -6,6 +6,7 @@ import hashlib
 from sqlalchemy import select
 
 from app.api.dependencies import DatabaseSession, get_clock, get_current_merchant
+from app.core import auth_limits
 from app.models import Booking, BookingManagementLink, Merchant, MerchantSlugAlias
 from app.v1_main import app
 from tests.helpers import merchant
@@ -43,7 +44,8 @@ async def test_store_slug_alias_is_reserved_and_original_slug_can_be_reclaimed(v
     assert aliases == ["updated-address"]
 
 
-async def test_two_signups_cannot_take_one_store_address(v1_client):
+async def test_two_signups_cannot_take_one_store_address(v1_client, monkeypatch):
+    monkeypatch.setattr(auth_limits, "limiter", auth_limits.AuthRateLimiter())
     async def signup(name):
         return await v1_client.post("/api/v1/auth/signup", json={
             "email": name + "@example.com", "password": "synthetic-password",
@@ -51,7 +53,9 @@ async def test_two_signups_cannot_take_one_store_address(v1_client):
         })
 
     results = await asyncio.gather(signup("one"), signup("two"))
-    assert sorted(response.status_code for response in results) == [201, 409]
+    accepted, rejected = sorted(response.status_code for response in results)
+    assert accepted == 201
+    assert rejected == 409
 
 
 async def test_private_link_replacement_revokes_original_and_earlier_additional_links(
