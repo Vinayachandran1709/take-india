@@ -22,6 +22,13 @@ export function BookingCard({ booking, actions }: {
   const closedReceiptHelp = booking.review_may_retain
     ? '. Booking stays closed, apply the agreed cancellation rule'
     : '. Booking stays closed, return the money'
+  const refundInstruction = booking.advance_status === 'CLAIMED'
+    ? (booking.review_may_retain
+      ? 'Did this payment arrive? If yes, apply the rule the customer accepted. If not, close this.'
+      : 'Did this payment arrive? If yes, return it. If not, close this.')
+    : booking.can_retain
+      ? 'The cancellation rule the customer accepted applies.'
+      : 'Return ' + received + ' to the customer.'
   const paymentText: Record<string, string> = {
     PAY_AT_VENUE: Number(booking.total_amount) > 0 ? total + ' to pay at the visit' : 'Free',
     AWAITING: 'Waiting for payment of ' + requested,
@@ -53,9 +60,7 @@ export function BookingCard({ booking, actions }: {
   {booking.payment_txn_ref && <p className="mt-1 break-words text-sm">UPI reference given by customer: {booking.payment_txn_ref}</p>}
   {receiptDue > 0 && ((['CLAIMED', 'PAY_AT_VENUE'].includes(booking.advance_status) && ['CONFIRMED','PAYMENT_UNDER_REVIEW'].includes(booking.booking_status)) || (booking.advance_status === 'AWAITING' && ['PENDING_PAYMENT', 'PAYMENT_UNDER_REVIEW', 'EXPIRED', 'CANCELLED'].includes(booking.booking_status)) || (booking.advance_status === 'CLAIMED' && booking.refund_due) || (booking.advance_status === 'NOT_RECEIVED' && ['EXPIRED', 'CANCELLED'].includes(booking.booking_status) && Number(booking.amount_to_pay) > 0)) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'received')}>Payment received ({booking.advance_status === 'PAY_AT_VENUE' ? total : requested}){['EXPIRED', 'CANCELLED'].includes(booking.booking_status) ? closedReceiptHelp : ''}</button>}
   {['AWAITING', 'CLAIMED'].includes(booking.advance_status) && ['CONFIRMED', 'PENDING_PAYMENT', 'PAYMENT_UNDER_REVIEW', 'EXPIRED'].includes(booking.booking_status) && <button className="secondary mt-3" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'not-received')}>Payment not received</button>}
-  {booking.refund_due && <p className="mt-2 text-sm font-semibold">{booking.advance_status === 'CLAIMED' ? (booking.review_may_retain
-    ? 'Did this payment arrive? If yes, apply the rule the customer accepted. If not, close this.'
-    : 'Did this payment arrive? If yes, return it. If not, close this.') : 'Return ' + received + ' to the customer.'}</p>}
+  {booking.refund_due && <p className="mt-2 text-sm font-semibold">{refundInstruction}</p>}
   {booking.refund_due && <div className="mt-3 flex flex-wrap gap-2"><button className="secondary" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'refunded')}>Money returned</button>{booking.advance_status === 'CLAIMED' && <button className="secondary" disabled={busy !== ''} onClick={() => void paymentAction(booking, 'not_received')}>Payment never arrived</button>}</div>}
     {booking.can_message && <div className="mt-4 flex flex-wrap gap-2">
       {!booking.pending_message_kind && booking.last_message_kind && <button className="secondary min-h-11" onClick={() => setMessageKind(booking.last_message_kind ?? undefined)}>Send message again</button>}

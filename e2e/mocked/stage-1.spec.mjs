@@ -294,8 +294,11 @@ test('payment cards show the agreed wording for each payment and refund state', 
       text: ['Did this payment arrive? If yes, apply the rule the customer accepted. If not, close this.'],
       buttons: ['Payment received (₹25). Booking stays closed, apply the agreed cancellation rule'],
       hide: ['Keep the money (customer accepted this rule)'] },
-    { name: 'refund-due', data: { booking_status: 'CANCELLED', advance_status: 'RECEIVED', amount_paid: '25', refund_due: true, can_retain: true },
+    { name: 'refund-due', data: { booking_status: 'CANCELLED', advance_status: 'RECEIVED', amount_paid: '25', refund_due: true },
       text: ['Return ₹25 to the customer.'],
+      buttons: ['Money returned'], hide: ['Keep the money (customer accepted this rule)'] },
+    { name: 'claim-agreed-rule-verified', data: { booking_status: 'CANCELLED', advance_status: 'RECEIVED', amount_paid: '25', refund_due: true, can_retain: true },
+      text: ['The cancellation rule the customer accepted applies.'],
       buttons: ['Money returned', 'Keep the money (customer accepted this rule)'] },
     { name: 'retained', data: { booking_status: 'CANCELLED', advance_status: 'RECEIVED', amount_paid: '25', refund_resolution: 'retained' },
       text: ['Money kept, as per the rule the customer accepted'] },
@@ -310,6 +313,9 @@ test('payment cards show the agreed wording for each payment and refund state', 
     for (const message of sample.text) await expect(page.getByText(message, { exact: true })).toBeVisible();
     for (const button of sample.buttons ?? []) await expect(page.getByRole('button', { name: button, exact: true })).toBeVisible();
     for (const button of sample.hide ?? []) await expect(page.getByRole('button', { name: button, exact: true })).toHaveCount(0);
+    if (sample.name === 'claim-agreed-rule-verified') {
+      await expect(page.getByText('Return ₹25 to the customer.', { exact: true })).toHaveCount(0);
+    }
     await expect(page.getByText(/receipt unverified|offline refund review|Payment needs owner verification/)).toHaveCount(0);
     if (sample.name === 'duplicate-reference') {
       const shown = page.waitForEvent('dialog').then(async dialog => {

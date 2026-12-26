@@ -1,6 +1,6 @@
 """Pilot operating rules. Synthetic inputs and no provider traffic."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace as Row
 
 import pytest
@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from app.api.v1.operations import can_correct, can_retain
 from app.api.v1.schedule_exceptions import keep_session
+from app.core.exceptions import AppError
 from app.models.enums import BookingStatus
 from app.schemas.api import MerchantUpdate
 from app.services.redirect_reply import eligible
@@ -161,3 +162,23 @@ async def test_legacy_custom_order_manage_slots_preserve_saved_duration(monkeypa
         "start_time": "13:00", "end_time": "16:00", "available": True,
         "latest_start_time": "15:00",
     }]
+
+async def test_initial_legacy_request_rejects_current_minute_and_accepts_future_lead(monkeypatch):
+    from app.services import booking_service
+
+    async def hours(*args):
+        return Row(is_closed=False, open_time=time(5), close_time=time(20))
+
+    monkeypatch.setattr(booking_service, "operating_hour_for", hours)
+    owner = Row(id=1, timezone="Asia/Kolkata")
+    service = Row(prep_lead_time_hours=0)
+    payload = Row(booking_date=NOW.date(), start_time=time(5, 30), end_time=time(6, 30),
+                  batch_schedule_id=None)
+    with pytest.raises(AppError) as failed:
+        await booking_service.custom_order_values(None, owner, service, payload, NOW)
+    assert failed.value.code == "LEAD_TIME_REQUIRED"
+
+    service.prep_lead_time_hours = 1
+    payload.start_time, payload.end_time = time(6, 30), time(7, 30)
+    start, end, _, _ = await booking_service.custom_order_values(None, owner, service, payload, NOW)
+    assert (start, end) == (time(6, 30), time(7, 30))

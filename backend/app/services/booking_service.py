@@ -466,7 +466,7 @@ async def custom_order_values(
     )
     if fitting_window(hours, payload.start_time, payload.end_time) is None:
         raise AppError("WINDOW_UNAVAILABLE", "The requested window is outside operating hours", 409)
-    if start < earliest:
+    if start <= now_utc or start < earliest:
         raise AppError("LEAD_TIME_REQUIRED", "The requested window is too soon", 409)
     return start.time(), end.time(), None, None
 

@@ -267,7 +267,7 @@ async def test_legacy_request_split_windows_match_both_move_routes(v1_client, db
     owner = await merchant(db)
     owner.change_cutoff_hours = 0
     offering = await service(
-        db, owner.id, mode=BookingMode.CUSTOM_ORDER, advance="0", duration=None,
+        db, owner.id, mode=BookingMode.CUSTOM_ORDER, advance="0", duration=None, lead_hours=0,
     )
     hours = monday_hours(owner.id)
     hours.open_time = time(9)

@@ -162,7 +162,7 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
         staff_name=staff[0] if staff else None,
         intake_responses=getattr(booking, "custom_field_responses", {}) or {},
         can_retain=can_retain(booking, merchant.timezone),
-        review_may_retain=booking.advance_status == "CLAIMED" and can_retain(
+        review_may_retain=getattr(booking, "advance_status", None) == "CLAIMED" and can_retain(
             booking, merchant.timezone, include_pending_claim=True,
         ),
         can_message=can_message,
