@@ -79,3 +79,7 @@ The codex/stage-1 worktree implements Packages 1–5 on top of 613231d. Revision
 Stage 1 adds merchant payment and time rules, private photo storage, questions, separate messaging permission, address aliases and operator deletion. These are source changes in the local Stage 1 branch. This entry does not change the existing production snapshot.
 
 See [Stage 1 founder setup](stage-1-founder-setup.md).
+
+### Stage 1 local verification boundary
+
+The app's owner reminder schedule, photo proxy, cancellation rules and device-facing booking changes are in codex/stage-1. The approved earlier release snapshot remains historical. The local release candidate uses the v1 owner alert set. The only automatic WhatsApp customer reply is tied to an eligible signed inbound message. An owner can review a customer draft and open it in their own WhatsApp. Revision 10ac00000007 was rehearsed on fresh disposable targets. See [Stage 1 progress](MVP_PROGRESS.md) for the exact local checks and [owner setup](stage-1-founder-setup.md) for provider and rollout steps.
