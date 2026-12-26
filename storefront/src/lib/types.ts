@@ -106,6 +106,7 @@ export type BookingResult = {
   booking_reference: string;
   booking_status: "CONFIRMED" | "PENDING_PAYMENT" | "PAYMENT_UNDER_REVIEW";
   advance_status: string;
+  amount_to_pay: string;
   payment: PaymentInstructions | null;
   hold_expires_at: string | null;
   server_now: string;
@@ -129,6 +130,9 @@ export type ManagedBooking = {
   service_title: string;
   appointment_items?: AppointmentItem[] | null;
   business_name: string;
+  business_phone?: string | null;
+  business_vertical?: string | null;
+  customer_name?: string | null;
   timezone: string;
   can_cancel: boolean;
   customer_cancellations_allowed?: boolean;
@@ -148,5 +152,5 @@ export type ManagedBooking = {
 
 export type PaymentInstructions = {
   upi_id: string; payee_name: string; amount: string; reference: string;
-  upi_uri: string; qr_image: string;
+  upi_uri: string | null; qr_image: string;
 };

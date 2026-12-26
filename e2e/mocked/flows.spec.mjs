@@ -117,14 +117,38 @@ test('advance claim shows unverified receipt and copy fallback remains available
   await page.getByLabel('Full name').fill('Synthetic Customer');
   await page.getByLabel('Mobile number').fill('9000000002');
   await page.getByRole('button', { name: 'Hold my time and pay', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Advance ₹25', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pay ₹25 to confirm', exact: true })).toBeVisible();
   await expect(page.getByLabel('UPI ID', { exact: true })).toHaveValue('synthetic@upi');
+  await expect(page.getByRole('link', { name: 'Pay with UPI app', exact: true })).toHaveCount(0);
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('Synthetic denied clipboard')) } }));
   await page.getByRole('button', { name: 'Copy UPI ID' }).click();
-  await expect(page.getByRole('status')).toContainText('Select and copy');
-  await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
-  await expect(page.getByText('Your slot is held until the business verifies your advance.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Press and hold to copy.');
+  await page.getByRole('button', { name: "I've paid", exact: true }).click();
+  await expect(page.getByText('will check the payment and confirm your booking. Your time stays held.', { exact: false })).toBeVisible();
 });
+
+for (const [amount, allowed] of [['2000.00', true], ['2000.01', false]]) {
+  test('Save QR follows the payment limit for ' + amount, async ({ page }, testInfo) => {
+    const response = await page.request.post(API + '/bookings/initiate', { data: {} });
+    const { management_token: token } = await response.json();
+    await page.route('**/api/v1/manage/' + token, async route => {
+      const actual = await route.fetch();
+      const booking = await actual.json();
+      booking.amount_to_pay = amount;
+      booking.payment.amount = amount;
+      await route.fulfill({ response: actual, json: booking });
+    });
+    await page.goto('/manage/' + token);
+    await page.getByText('Paying from another phone? Scan the QR', { exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Save QR', exact: true })).toHaveCount(allowed ? 1 : 0);
+    if (allowed && testInfo.project.name === 'mobile-chrome') {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const dir = resolve('..', 'work', 'stage-1-screens');
+      await mkdir(dir, { recursive: true });
+      await page.screenshot({ path: resolve(dir, 'manage-payment.png'), fullPage: true, scale: 'css' });
+    }
+  });
+}
 
 test('homepage, pricing, terms and signup agree on the 14-day trial', async ({ page }) => {
   for (const [route, offer] of [
@@ -297,8 +321,8 @@ test('timetable filters preserve date/session and remembered details never retai
   await page.getByLabel('Mobile number').fill('9000000002');
   await page.getByRole('checkbox', { name: 'Remember my name and phone on this device' }).check();
   await page.getByRole('button', { name: 'Hold my time and pay', exact: true }).click();
-  await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
-  await expect(page.getByText('Payment under review',{exact:true})).toBeVisible();
+  await page.getByRole('button', { name: "I've paid", exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Payment sent for checking', exact: true })).toBeVisible();
   await expect(page.getByRole('link',{name:'Add to calendar (.ics)'})).toHaveCount(0);
   expect((await page.request.post('http://127.0.0.1:3999/__verify')).ok()).toBe(true);
   await page.getByRole('link',{name:'View or change this booking'}).click();
@@ -343,7 +367,7 @@ test('expired verification disables submission and a failed attempt gets a fresh
   await expect(page.getByRole('alert').filter({ hasText: 'Refresh verification' })).toHaveText('Refresh verification');
   await expect(submit).toBeEnabled();
   await submit.click();
-  await expect(page.getByRole('heading', { name: 'Advance ₹25', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pay ₹25 to confirm', exact: true })).toBeVisible();
   expect(tokens.length === 2 && tokens[0] !== tokens[1]).toBe(true);
 });
 

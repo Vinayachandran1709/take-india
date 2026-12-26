@@ -67,7 +67,7 @@ async def test_claim_is_unverified_committed_once_and_duplicate_sends_nothing(mo
 
     monkeypatch.setattr(manage, "queue_booking_alert", enqueue)
     monkeypatch.setattr(manage, "deliver_owner_alert", delivered)
-    payload = PaymentClaimRequest(transaction_reference="owner-test-ref")
+    payload = PaymentClaimRequest(transaction_reference="OWNERTESTREF")
     for _ in range(2):
         tasks = BackgroundTasks()
         result = await manage.claim_payment(
@@ -79,7 +79,7 @@ async def test_claim_is_unverified_committed_once_and_duplicate_sends_nothing(mo
     assert db.customer.total_bookings_count == 0
     assert booking.payment_review_required is True
     assert booking.amount_paid == 0
-    assert booking.payment_txn_ref == "owner-test-ref"
+    assert booking.payment_txn_ref == "OWNERTESTREF"
     assert booking.hold_expires_at is None
 
 
@@ -366,3 +366,35 @@ async def test_offline_refund_review_requires_attestation(advance, outcome, code
         result = await client.post(url, json={"outcome": outcome, "owner_attested": True})
     assert result.status_code == code
     assert db.booking.refund_due is (code != 200)
+
+def test_optional_upi_app_only_uses_the_matching_tested_vpa():
+    from decimal import Decimal
+    from types import SimpleNamespace
+    from urllib.parse import parse_qs, urlsplit
+
+    from app.services.upi import payment_instructions, upi_uri
+
+    booking = SimpleNamespace(
+        advance_status="AWAITING", payment_upi_id="seller@example", payment_payee_name="Seller",
+        amount_to_pay=Decimal("2000.01"), booking_reference="TI-02_3",
+    )
+    merchant = SimpleNamespace(upi_id="seller@example", upi_button_enabled=False)
+    assert payment_instructions(booking, merchant)["upi_uri"] is None
+    merchant.upi_button_enabled = True
+    uri = payment_instructions(booking, merchant)["upi_uri"]
+    assert parse_qs(urlsplit(uri).query)["tr"] == ["TI023"]
+    assert "tr" not in parse_qs(urlsplit(upi_uri(
+        booking.payment_upi_id, booking.payment_payee_name, booking.amount_to_pay,
+        booking.booking_reference,
+    )).query)
+    merchant.upi_id = "new@example"
+    assert payment_instructions(booking, merchant)["upi_uri"] is None
+
+
+def test_upi_reference_normalizes_spaces_and_rejects_punctuation():
+    from pydantic import ValidationError
+
+    assert PaymentClaimRequest(transaction_reference=" ab 12 34 ").transaction_reference == "AB1234"
+    assert PaymentClaimRequest(transaction_reference=" ").transaction_reference is None
+    with pytest.raises(ValidationError, match="12-digit UPI Ref No or UTR"):
+        PaymentClaimRequest(transaction_reference="AB-12-34")

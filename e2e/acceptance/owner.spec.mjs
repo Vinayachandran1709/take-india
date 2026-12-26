@@ -77,9 +77,9 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await page.getByRole('button', { name: mode === 'BATCH' ? 'Hold my time and pay' : 'Confirm booking', exact: true }).click();
     const customerBooking = await result(await confirmed, 201);
     if (mode === 'BATCH') {
-      await expect(page.getByRole('heading', { name: 'Advance ₹25', exact: true })).toBeVisible();
-      await page.getByRole('button', { name: 'I’ve paid', exact: true }).click();
-      await expect(page.getByText('Your slot is held until the business verifies your advance.', { exact: false })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Pay ₹25 to confirm', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: "I've paid", exact: true }).click();
+      await expect(page.getByText('will check the payment and confirm your booking. Your time stays held.', { exact: false })).toBeVisible();
     } else await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
     const persisted = await snapshot(owner);
     expect(persisted.bookings.length).toBe(1);

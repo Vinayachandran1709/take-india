@@ -18,6 +18,7 @@ from app.schemas.api import MerchantOut, MerchantUpdate
 from app.schemas.billing import BillingSummary
 from app.services.billing_service import billing_summary
 from app.services.customer_messages import supersede_message_tasks
+from app.services.upi import validate_upi_id
 
 router = APIRouter(prefix="/merchant", tags=["merchant"])
 
@@ -55,19 +56,27 @@ async def get_merchant(merchant: CurrentMerchant, clock: CurrentClock) -> Mercha
 async def update_merchant(
     payload: MerchantUpdate, merchant: CurrentMerchant, db: DatabaseSession
 ) -> Merchant:
-    if {
+    values = payload.model_dump(exclude_unset=True)
+    upi_changed = {"upi_id", "upi_payee_name"} & payload.model_fields_set
+    if upi_changed or {
         "change_cutoff_hours",
         "customer_cancellations_allowed",
         "show_staff_to_customers",
+        "upi_button_enabled",
+        "slug",
+        "retain_advance",
     } & payload.model_fields_set:
         from app.api.v1.services import lock_merchant_policy
 
         merchant = await lock_merchant_policy(merchant, db)
-    if {"upi_id", "upi_payee_name", "slug", "retain_advance"} & payload.model_fields_set:
-        from app.api.v1.services import lock_merchant_policy
-
-        merchant = await lock_merchant_policy(merchant, db)
-        values = payload.model_dump(exclude_unset=True)
+    if values.get("upi_button_enabled"):
+        try:
+            valid_vpa = validate_upi_id(values.get("upi_id", merchant.upi_id))
+        except ValueError:
+            valid_vpa = None
+        if not valid_vpa:
+            raise AppError("UPI_REQUIRED", "Save a valid UPI ID first.", 400)
+    if upi_changed:
         if (
             not values.get("upi_id", merchant.upi_id)
             or len((values.get("upi_payee_name", merchant.upi_payee_name) or "").strip()) < 2
@@ -92,7 +101,9 @@ async def update_merchant(
             raise AppError("RESOURCE_CONFLICT", "That link name is unavailable.", 409)
         if await db.scalar(select(Booking.id).where(Booking.merchant_id == merchant.id).limit(1)):
             raise AppError("SLUG_LOCKED", "Your link is locked after the first booking.", 409)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    if values.get("upi_id", merchant.upi_id) != merchant.upi_id:
+        values["upi_button_enabled"] = False
+    for field, value in values.items():
         setattr(merchant, field, value)
     if "business_vertical" in payload.model_fields_set:
         merchant.business_type = VERTICAL_TYPES[payload.business_vertical]

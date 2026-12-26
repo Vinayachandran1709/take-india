@@ -132,6 +132,13 @@ async def get_managed_booking(
     _private_response(response)
     booking, service, merchant = await _get_booking_by_token(db, token, clock())
     can_cancel, can_reschedule = _permissions(booking, service, merchant, clock())
+    customer_name = getattr(booking, "customer_display_name", None)
+    if customer_name is None and booking.booking_status in {
+        BookingStatus.PENDING_PAYMENT, BookingStatus.PAYMENT_UNDER_REVIEW
+    }:
+        customer_name = await db.scalar(select(Customer.full_name).where(
+            Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
+        ))
     return ManageBookingResponse(
         booking_reference=booking.booking_reference,
         service_id=service.id,
@@ -144,6 +151,9 @@ async def get_managed_booking(
         booking_status=effective_booking_status(booking, clock()),
         service_title=(getattr(booking, "service_title", None) or service.title),
         business_name=merchant.business_name,
+        business_phone=getattr(merchant, "phone_number", None),
+        business_vertical=getattr(merchant, "business_vertical", None),
+        customer_name=customer_name,
         timezone=merchant.timezone,
         can_cancel=can_cancel,
         customer_cancellations_allowed=getattr(merchant, "customer_cancellations_allowed", True)
@@ -160,7 +170,7 @@ async def get_managed_booking(
         amount_paid=getattr(booking, "amount_paid", 0),
         hold_expires_at=booking.hold_expires_at,
         server_now=clock(),
-        payment=payment_instructions(booking)
+        payment=payment_instructions(booking, merchant)
         if effective_booking_status(booking, clock()) == BookingStatus.PENDING_PAYMENT
         else None,
     )

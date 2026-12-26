@@ -1,15 +1,17 @@
 """Message tasks and preview authorization through the guarded PostgreSQL API."""
 
 import hashlib
+from datetime import time
 from uuid import uuid4
 
 from sqlalchemy import select
 
 from app.api.dependencies import get_clock, get_current_merchant
-from app.models import BookingManagementLink, CustomerMessageTask
+from app.api.v1.operations import owner_booking_query
+from app.models import Booking, BookingManagementLink, Customer, CustomerMessageTask
 from app.services.customer_messages import add_message_task
 from app.v1_main import app
-from tests.helpers import merchant
+from tests.helpers import merchant, service
 from tests.test_stage1_owner_alerts import NOW, fixture
 from tests.test_vertical_workflows import v1_client as v1_client
 
@@ -84,3 +86,45 @@ async def test_owner_move_slots_are_tenant_scoped(v1_client, db, monkeypatch):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response.json()["service_id"] == str(booking.service_id)
+
+async def test_upi_button_requires_saved_vpa_and_resets_after_change(v1_client, db, monkeypatch):
+    owner, _ = await fixture(db)
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    path = "/api/v1/merchant/me"
+
+    assert (await v1_client.get(path)).json()["upi_button_enabled"] is False
+    assert (await v1_client.patch(path, json={"upi_button_enabled": True})).status_code == 400
+    saved = await v1_client.patch(path, json={
+        "upi_id": "first@upi", "upi_payee_name": "Example Studio",
+    })
+    assert saved.status_code == 200 and saved.json()["upi_button_enabled"] is False
+    on = await v1_client.patch(path, json={"upi_button_enabled": True})
+    assert on.status_code == 200 and on.json()["upi_button_enabled"] is True
+    changed = await v1_client.patch(path, json={"upi_id": "second@upi"})
+    assert changed.status_code == 200 and changed.json()["upi_button_enabled"] is False
+
+
+async def test_upi_reference_flag_only_counts_bookings_inside_tenant(db):
+    owner, booking = await fixture(db)
+    other = await merchant(db, slug="other-reference", email="other-reference@example.test")
+    other_service = await service(db, other.id, advance="0")
+    other_customer = Customer(merchant_id=other.id, full_name="Example", phone_number="+919000000008")
+    db.add(other_customer)
+    await db.flush()
+    booking.payment_txn_ref = "ABC123"
+    duplicate = {
+        "booking_date": booking.booking_date, "start_time": time(12), "end_time": time(13),
+        "booking_status": booking.booking_status, "payment_status": booking.payment_status,
+        "total_amount": booking.total_amount, "amount_to_pay": booking.amount_to_pay,
+        "payment_txn_ref": "abc 123",
+    }
+    db.add(Booking(merchant_id=other.id, customer_id=other_customer.id, service_id=other_service.id,
+                   booking_reference="TI-OTHER-REFERENCE", **duplicate))
+    await db.flush()
+    assert (await db.execute(owner_booking_query(owner.id))).one()[-1] is False
+
+    db.add(Booking(merchant_id=owner.id, customer_id=booking.customer_id, service_id=booking.service_id,
+                   booking_reference="TI-MATCHING-REFERENCE", **duplicate))
+    await db.flush()
+    assert [row[-1] for row in (await db.execute(owner_booking_query(owner.id))).all()] == [True, True]
+    assert (await db.execute(owner_booking_query(other.id))).one()[-1] is False

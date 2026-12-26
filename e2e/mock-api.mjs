@@ -12,7 +12,7 @@ const merchant = { id: merchantId, business_name: 'Synthetic Studio', owner_name
   email: 'owner@example.test', timezone: 'Asia/Kolkata', address: null, logo_url: null,
   cover_image_url: null, is_active: true, accepting_bookings: true, change_cutoff_hours: 24,
   onboarding_status: 'complete', business_vertical: 'SALON', city: 'Chennai',
-  upi_id: 'synthetic@upi', upi_payee_name: 'Synthetic Studio',
+  upi_id: 'synthetic@upi', upi_payee_name: 'Synthetic Studio', upi_button_enabled: false,
   billing: { effective_status: 'trialing', days_left: 14, locked: false } };
 const common = { description: 'Synthetic local browser fixture', category: 'Services',
   duration_minutes: 60, max_capacity: null, prep_lead_time_hours: null, custom_fields: [],
@@ -47,12 +47,16 @@ function booking() {
     end_time: '11:00:00', booking_status: status, advance_status: status === 'PAYMENT_UNDER_REVIEW' ? 'CLAIMED' : status === 'CONFIRMED' ? 'RECEIVED' : 'AWAITING',
     payment_status: 'PENDING', management_token: token, service_id: serviceId, merchant_id: merchantId,
     merchant_slug: merchant.slug, booking_mode: 'APPOINTMENT', service_title: services[0].title,
-    business_name: merchant.business_name, timezone: merchant.timezone, change_cutoff_hours: 24,
+    business_name: merchant.business_name, business_phone: merchant.phone_number,
+    business_vertical: merchant.business_vertical, customer_name: ownerBooking.customer_name,
+    timezone: merchant.timezone, change_cutoff_hours: 24,
     can_cancel: status === 'CONFIRMED', can_reschedule: status === 'CONFIRMED',
     amount_to_pay: '25.00', amount_paid: '0.00', server_now: new Date().toISOString(),
     hold_expires_at: status === 'PENDING_PAYMENT' ? new Date(Date.now() + 15 * 60000).toISOString() : null,
     payment: status === 'PENDING_PAYMENT' ? { upi_id: merchant.upi_id, payee_name: merchant.upi_payee_name,
-      amount: '25.00', reference: 'TI-SYNTHETIC-1', upi_uri: 'upi://pay?pa=synthetic%40upi&am=25.00&cu=INR', qr_image: tinyPng } : null };
+      amount: '25.00', reference: 'TI-SYNTHETIC-1',
+      upi_uri: merchant.upi_button_enabled ? 'upi://pay?pa=synthetic%40upi&am=25.00&cu=INR&tr=TISYNTHETIC1' : null,
+      qr_image: tinyPng } : null };
 }
 const origins = new Set(['http://127.0.0.1:3300', 'http://127.0.0.1:3517']);
 http.createServer(async (request, response) => {
@@ -77,6 +81,12 @@ http.createServer(async (request, response) => {
     change_cutoff_hours: merchant.change_cutoff_hours, requires_owner_choice: false, legacy_service_policies: [],
   });
   if (path === '/api/v1/operating-hours') return reply(hours);
+  if (path === '/api/v1/merchant/me' && request.method === 'PATCH' && signedIn) {
+    const changedVpa = Object.hasOwn(input, 'upi_id') && input.upi_id !== merchant.upi_id;
+    Object.assign(merchant, input);
+    if (changedVpa) merchant.upi_button_enabled = false;
+    return reply(merchant);
+  }
   if (path === '/api/v1/merchant/me' || path === '/api/v1/auth/me') return signedIn ? reply(merchant) : reply({ error: { message: 'Sign in to continue' } }, 401);
   if (path === '/api/v1/auth/login' || path === '/api/v1/auth/signup') {
     session = randomBytes(32).toString('base64url');

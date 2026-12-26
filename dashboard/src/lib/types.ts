@@ -27,6 +27,7 @@ export type Merchant = {
   show_staff_to_customers?: boolean;
   change_cutoff_hours: number | null
   retain_advance?: boolean
+  upi_button_enabled?: boolean
   upi_id: string | null
   upi_payee_name: string | null
 }
@@ -124,6 +125,7 @@ export type MessageKind = 'CONFIRMED' | 'MOVED' | 'CANCELLED_BY_BUSINESS' | 'CAN
 
 export type OwnerBooking = {
   last_message_kind?: MessageKind | null
+  reference_used_before?: boolean
   pending_message_kind?: MessageKind | null
   can_send_reminder?: boolean
   can_send_payment_link?: boolean

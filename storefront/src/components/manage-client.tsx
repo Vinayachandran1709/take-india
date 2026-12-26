@@ -10,6 +10,7 @@ import { CalendarDays, LoaderCircle } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 
 import { apiBaseUrl } from "@/lib/api";
+import { PaymentChecking } from "@/components/payment-checking";
 import { PaymentPanel } from "@/components/payment-panel";
 import type { Availability, AvailabilitySlot, ManagedBooking } from "@/lib/types";
 
@@ -143,9 +144,11 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           : "Contact the business to arrange your refund directly. Refunds are handled offline."}</p>}
       </section>
 
-      {booking.booking_status === "PENDING_PAYMENT" && booking.payment && booking.hold_expires_at && <PaymentPanel payment={booking.payment} expiresAt={booking.hold_expires_at} serverNow={booking.server_now} token={token}
-        onClaimed={() => window.location.reload()} />}
-      {booking.advance_status === "CLAIMED" && <p className="mt-4">Payment under review. Please wait for the business to verify receipt.</p>}
+      {booking.booking_status === "PENDING_PAYMENT" && booking.payment && booking.hold_expires_at && <PaymentPanel payment={booking.payment} expiresAt={booking.hold_expires_at} serverNow={booking.server_now} token={token} business={booking.business_name}
+        onClaimed={() => setBooking({ ...booking, booking_status: "PAYMENT_UNDER_REVIEW", advance_status: "CLAIMED", payment: null })} />}
+      {booking.booking_status === "PAYMENT_UNDER_REVIEW" && <PaymentChecking business={booking.business_name} phone={booking.business_phone}
+        vertical={booking.business_vertical} service={booking.service_title} day={booking.booking_date} start={booking.start_time}
+        name={booking.customer_name} amount={booking.amount_to_pay} reference={booking.booking_reference} />}
       {booking.refund_resolution === "retained" && <p>Advance retained under the cancellation policy you accepted.</p>}
       {booking.booking_status === "EXPIRED" && <p className="mt-4">This hold expired. Do not pay; contact the business if you already paid.</p>}
 

@@ -30,7 +30,7 @@ test('salon customer selects nail-style options and a second consecutive service
   await page.getByLabel('Full name').fill('Synthetic Appointment');
   await page.getByLabel('Mobile number').fill('9000000005');
   await page.getByRole('button', { name: 'Hold my time and pay', exact: true }).click();
-  await expect(page.getByText('Complete your advance payment', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pay ₹40 to confirm', { exact: true })).toBeVisible();
   const bookings = await result(await owner.call('GET', '/merchants/me/bookings?period=all'));
   expect(bookings.items[0].appointment_items.map(item => item.kind)).toEqual(['service', 'add_on', 'service']);
   expect(Number(bookings.items[0].total_amount)).toBe(220);

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Query, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import aliased
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.core.clock import require_aware_utc
@@ -90,6 +91,12 @@ def literal_search(value: str) -> str:
 
 
 def owner_booking_query(merchant_id: UUID):
+    other = aliased(Booking)
+    reference_used = select(other.id).where(
+        other.merchant_id == Booking.merchant_id, other.id != Booking.id,
+        func.upper(func.replace(other.payment_txn_ref, " ", "")) ==
+        func.upper(func.replace(Booking.payment_txn_ref, " ", "")),
+    ).correlate(Booking).exists()
     return (
         select(Booking, Service.title, Customer.full_name, Customer.phone_number, StaffMember.name,
             select(CustomerMessageTask.kind).where(
@@ -103,6 +110,7 @@ def owner_booking_query(merchant_id: UUID):
                 CustomerMessageTask.status != "SUPERSEDED",
             ).order_by(CustomerMessageTask.created_at.desc(), CustomerMessageTask.id.desc())
             .limit(1).correlate(Booking).scalar_subquery(),
+            reference_used,
         )
         .outerjoin(
             StaffMember,
@@ -181,6 +189,7 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
         amount_to_pay=getattr(booking, "amount_to_pay", 0),
         hold_expires_at=getattr(booking, "hold_expires_at", None),
         payment_txn_ref=getattr(booking, "payment_txn_ref", None),
+        reference_used_before=bool(staff[3]) if len(staff) > 3 else False,
     )
 
 

@@ -11,6 +11,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { apiBaseUrl } from "@/lib/api";
+import { PaymentChecking } from "@/components/payment-checking";
 import { PaymentPanel } from "@/components/payment-panel";
 import { BookingVerification } from "@/components/booking-verification";
 import { AppointmentOptions, type AppointmentSelection } from "@/components/appointment-options";
@@ -180,15 +181,18 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
       <section className="rounded-3xl border border-[#b8dbc8] bg-[#f3fbf6] p-6 shadow-sm sm:p-8">
         <CheckCircle2 className="text-[var(--brand)]" size={38} aria-hidden="true" />
         <p className="mt-5 text-sm font-semibold uppercase tracking-[0.16em] text-[var(--brand)]">
-          {result.booking_status === "PENDING_PAYMENT" ? "Complete your advance payment" : result.booking_status === "PAYMENT_UNDER_REVIEW" ? "Payment under review" : "Booking confirmed!"}
+          {result.booking_status === "PENDING_PAYMENT" ? "Complete your advance payment" : result.booking_status === "PAYMENT_UNDER_REVIEW" ? "" : "Booking confirmed!"}
         </p>
         <h2 className="mt-2 text-3xl font-bold tracking-tight">{result.booking_reference}</h2>
         <p className="mt-6 text-sm font-semibold">{date} to {shortTime(result.end_time)}</p>
-        {!confirmed && <p className="mt-6 rounded-2xl bg-white p-4 text-sm leading-6 text-[var(--muted)]">
-          {result.booking_status === "PENDING_PAYMENT" ? "Your space is temporarily held; the booking is not confirmed yet." : "Your slot is held until the business verifies your advance. Please wait for confirmation."}
+        {result.booking_status === "PENDING_PAYMENT" && <p className="mt-6 rounded-2xl bg-white p-4 text-sm leading-6 text-[var(--muted)]">
+          Your space is temporarily held.
           {" "}Use the link below to view or manage your booking.
         </p>}
-        {result.payment && result.hold_expires_at && <PaymentPanel payment={result.payment} expiresAt={result.hold_expires_at} serverNow={result.server_now} token={result.management_token}
+        {result.booking_status === "PAYMENT_UNDER_REVIEW" && <PaymentChecking business={businessName} phone={businessPhone}
+          vertical={businessVertical} service={service.title} day={result.booking_date} start={result.start_time}
+          name={name} amount={result.amount_to_pay} reference={result.booking_reference} />}
+        {result.payment && result.hold_expires_at && <PaymentPanel payment={result.payment} expiresAt={result.hold_expires_at} serverNow={result.server_now} token={result.management_token} business={businessName}
           onClaimed={() => setResult({ ...result, booking_status: "PAYMENT_UNDER_REVIEW", advance_status: "CLAIMED", payment: null, hold_expires_at: null })} />}
         {confirmed && businessPhone && <a className="mt-5 inline-block rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white"
           href={waLink(businessPhone, message)} target="_blank" rel="noopener noreferrer">

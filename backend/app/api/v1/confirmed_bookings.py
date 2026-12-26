@@ -62,13 +62,15 @@ async def create_owner_booking(
         update={
             "management_token": None,
             "owner_booking_id": getattr(booking, "id", None),
-            "payment": payment_instructions(booking),
+            "payment": payment_instructions(booking, merchant),
             "server_now": clock(),
         }
     )
 
 
-async def require_booking_access(db: AsyncSession, service_id: UUID, now: datetime) -> None:
+async def require_booking_access(
+    db: AsyncSession, service_id: UUID, now: datetime
+) -> Merchant | None:
     merchant = await db.scalar(
         select(Merchant)
         .join(Service, Service.merchant_id == Merchant.id)
@@ -78,6 +80,7 @@ async def require_booking_access(db: AsyncSession, service_id: UUID, now: dateti
         raise AppError(
             "subscription_required", "This business is not accepting bookings right now", 403
         )
+    return merchant
 
 
 @router.post(
@@ -110,7 +113,7 @@ async def create_confirmed_booking(
                     "Refresh the booking verification and try again",
                     400,
                 )
-        await require_booking_access(db, payload.service_id, clock())
+        merchant = await require_booking_access(db, payload.service_id, clock())
         booking = await confirm_booking_without_payment(db, payload, clock=clock)
         booking.captcha_token_hash = verification
         token, booking.management_token_hash = new_management_token()
@@ -124,7 +127,7 @@ async def create_confirmed_booking(
     booking_response = BookingInitiateResponse.model_validate(booking).model_copy(
         update={
             "management_token": token,
-            "payment": payment_instructions(booking),
+            "payment": payment_instructions(booking, merchant),
             "server_now": clock(),
         }
     )

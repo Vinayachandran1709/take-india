@@ -1,5 +1,6 @@
 """Public, token-authorized booking management contracts."""
 
+import re
 from datetime import date, datetime, time
 from decimal import Decimal
 from uuid import UUID
@@ -24,6 +25,9 @@ class ManageBookingResponse(BaseModel):
     booking_status: BookingStatus
     service_title: str
     business_name: str
+    business_phone: str | None = None
+    business_vertical: str | None = None
+    customer_name: str | None = None
     timezone: str
     can_cancel: bool
     customer_cancellations_allowed: bool = True
@@ -38,7 +42,7 @@ class ManageBookingResponse(BaseModel):
     amount_paid: Decimal = Decimal("0")
     hold_expires_at: datetime | None = None
     server_now: datetime | None = None
-    payment: dict[str, str] | None = None
+    payment: dict[str, str | None] | None = None
 
 
 class PaymentClaimRequest(BaseModel):
@@ -47,10 +51,11 @@ class PaymentClaimRequest(BaseModel):
     @field_validator("transaction_reference")
     @classmethod
     def valid_reference(cls, value):
-        if value is not None:
-            value = value.strip()
-            if len(value) > 120 or any(ord(char) < 32 for char in value):
-                raise ValueError("Enter a transaction reference of up to 120 printable characters")
+        value = "".join(value.split()).upper() if value else ""
+        if value and not re.fullmatch(r"[A-Z0-9]{6,35}", value):
+            raise ValueError(
+                "Enter the 12-digit UPI Ref No or UTR from your UPI app, or leave this empty."
+            )
         return value or None
 
 

@@ -45,6 +45,7 @@ class OwnerBooking(BaseModel):
     advance_status: str = "PAY_AT_VENUE"
     amount_to_pay: Decimal = Decimal("0")
     hold_expires_at: datetime | None = None
+    reference_used_before: bool = False
     payment_txn_ref: str | None = None
 
 

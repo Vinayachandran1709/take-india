@@ -32,19 +32,17 @@ def ensure_advance_ready(merchant, amount, active=True):
             raise AppError("UPI_REQUIRED", "Save a valid UPI ID and payee name first.", 400)
 
 
-def upi_uri(vpa: str, payee: str, amount: Decimal, reference: str) -> str:
+def upi_uri(
+    vpa: str, payee: str, amount: Decimal, reference: str,
+    transaction_reference: str | None = None,
+) -> str:
     validate_upi_id(vpa)
     if not payee.strip() or amount <= 0:
         raise ValueError("Payment instructions are incomplete")
-    return "upi://pay?" + urlencode(
-        {
-            "pa": vpa,
-            "pn": payee,
-            "am": f"{amount:.2f}",
-            "cu": "INR",
-            "tn": reference,
-        }
-    )
+    params = {"pa": vpa, "pn": payee, "am": f"{amount:.2f}", "cu": "INR", "tn": reference}
+    if transaction_reference is not None:
+        params["tr"] = re.sub(r"[^A-Za-z0-9]", "", transaction_reference)
+    return "upi://pay?" + urlencode(params)
 
 
 def effective_booking_status(booking, now):
@@ -57,7 +55,7 @@ def effective_booking_status(booking, now):
     return booking.booking_status
 
 
-def payment_instructions(booking):
+def payment_instructions(booking, merchant):
     if (
         getattr(booking, "advance_status", None) != "AWAITING"
         or not getattr(booking, "payment_upi_id", None)
@@ -70,11 +68,18 @@ def payment_instructions(booking):
         booking.amount_to_pay,
         booking.booking_reference,
     )
+    app_uri = None
+    if (getattr(merchant, "upi_button_enabled", False)
+            and booking.payment_upi_id == getattr(merchant, "upi_id", None)):
+        app_uri = upi_uri(
+            booking.payment_upi_id, booking.payment_payee_name, booking.amount_to_pay,
+            booking.booking_reference, transaction_reference=booking.booking_reference,
+        )
     return {
         "upi_id": booking.payment_upi_id,
         "payee_name": booking.payment_payee_name,
         "amount": f"{booking.amount_to_pay:.2f}",
         "reference": booking.booking_reference,
-        "upi_uri": uri,
+        "upi_uri": app_uri,
         "qr_image": qr_data_uri(uri),
     }

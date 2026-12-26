@@ -78,3 +78,7 @@ Verified means local code review and applicable automated tests only. See [test 
 - After the engine recovered, the first completed guarded runs passed 60 of 62 full cases and 10 of 14 acceptance cases. The failing expectations used the raw management date or counted customer provider sends removed by Package 5. The tests now check the formatted moved date, the exact replacement draft and the retained owner-only provider alert. The all-owner messaging scenarios already passed in both viewports.
 - Final guarded runs passed 62 of 62 full cases and 14 of 14 acceptance cases on test commit 9cdb2a402d7abae95140178e14d8bc2f3744de3a. The latest mocked report passed all 48. Every browser case passed on its first attempt in those final runs, with no global, browser or server errors recorded. All 13 mobile captures were checked at exactly 390 pixels.
 - Package 5 is complete in the local worktree. The next package is 6. There was no push, deployment, shared migration or real provider operation.
+
+## 27 December 2026, Asia/Calcutta — Stage 1 final run
+
+- Saved the final prompt and initial checklist at 25f5a3e. Correction implementation at 7210031 passed 409 database-free tests and all 53 integration tests on guarded target 86656a728b17bba59562e9ca997e5ad6. The schema comparison passed at the existing Alembic head. Detailed browser verification is part of the final review.

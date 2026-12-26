@@ -122,11 +122,17 @@ class MerchantOut(ApiModel):
     timezone: str
     is_active: bool
     change_cutoff_hours: int | None = None
+    upi_button_enabled: bool = False
     upi_id: str | None = None
     upi_payee_name: str | None = None
     created_at: datetime
     updated_at: datetime
     billing: BillingSummary | None = None
+
+    @field_validator("upi_button_enabled", mode="before")
+    @classmethod
+    def default_upi_button(cls, value):
+        return False if value is None else value
 
 
 class AuthResponse(TokenResponse):
@@ -201,6 +207,7 @@ class MerchantUpdate(ApiModel):
     address: str | None = None
     timezone: str | None = None
     change_cutoff_hours: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    upi_button_enabled: bool = False
     upi_id: str | None = None
     upi_payee_name: str | None = Field(default=None, min_length=2, max_length=120)
 
@@ -639,6 +646,6 @@ class BookingInitiateResponse(ApiModel):
     amount_to_pay: Decimal
     currency: str = "INR"
     hold_expires_at: datetime | None
-    payment: dict[str, str] | None = None
+    payment: dict[str, str | None] | None = None
     advance_status: str = "PAY_AT_VENUE"
     server_now: datetime | None = None
