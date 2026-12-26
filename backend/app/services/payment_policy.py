@@ -1,6 +1,10 @@
 """Payment modes and cancellation terms, including records written before Stage 1."""
 
+from datetime import timedelta
 from decimal import Decimal
+
+from app.models.enums import BookingStatus
+from app.services.availability_service import local_datetime
 
 
 def effective_payment_mode(service):
@@ -29,3 +33,24 @@ def effective_advance_rule(merchant):
         return ("KEEP" if getattr(merchant, "retain_advance", False) else "REFUND_UNTIL"), 0
     hours = getattr(merchant, "advance_refund_hours", None) or 0
     return rule, hours if rule == "REFUND_UNTIL" else 0
+
+
+def can_retain(booking, timezone):
+    if not (
+        getattr(booking, "refund_due", False)
+        and booking.booking_status == BookingStatus.CANCELLED
+        and getattr(booking, "cancelled_by_customer", False)
+        and getattr(booking, "retention_disclosed", False)
+        and booking.advance_status == "RECEIVED"
+        and 0 < booking.amount_paid <= booking.amount_to_pay
+    ):
+        return False
+    rule = getattr(booking, "advance_rule", None)
+    if rule in {None, "KEEP"}:
+        return True
+    hours = getattr(booking, "advance_refund_hours", None) or 0
+    cancelled = getattr(booking, "cancelled_at", None)
+    if rule != "REFUND_UNTIL" or hours <= 0 or cancelled is None:
+        return False
+    start = local_datetime(booking.booking_date, booking.start_time, timezone)
+    return start - cancelled <= timedelta(hours=hours)

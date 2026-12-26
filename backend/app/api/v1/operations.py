@@ -52,6 +52,7 @@ from app.services.customer_messages import (
     task_query,
 )
 from app.services.display import when_text
+from app.services.payment_policy import can_retain
 from app.services.qr import qr_data_uri
 from app.services.upi import effective_booking_status
 
@@ -725,29 +726,6 @@ async def export_customers(
             "Content-Disposition": 'attachment; filename="customers.csv"',
         },
     )
-
-
-def can_retain(booking, timezone):
-    from datetime import timedelta
-
-    if not (
-        getattr(booking, "refund_due", False)
-        and booking.booking_status == BookingStatus.CANCELLED
-        and getattr(booking, "cancelled_by_customer", False)
-        and getattr(booking, "retention_disclosed", False)
-        and booking.advance_status == "RECEIVED"
-        and 0 < booking.amount_paid <= booking.amount_to_pay
-    ):
-        return False
-    rule = getattr(booking, "advance_rule", None)
-    if rule in {None, "KEEP"}:
-        return True
-    hours = getattr(booking, "advance_refund_hours", None) or 0
-    cancelled = getattr(booking, "cancelled_at", None)
-    if rule != "REFUND_UNTIL" or hours <= 0 or cancelled is None:
-        return False
-    start = local_datetime(booking.booking_date, booking.start_time, timezone)
-    return start - cancelled <= timedelta(hours=hours)
 
 
 @router.post("/bookings/{booking_id}/payment/balance")

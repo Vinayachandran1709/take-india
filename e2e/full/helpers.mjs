@@ -59,7 +59,7 @@ export async function ownerSession(request, merchant, email, password, csrf) {
   return owner;
 }
 
-export async function createOwner(request, { vertical = 'SALON', mode = 'APPOINTMENT', capacity = 2, advance = '0', demo = false, solo = false } = {}) {
+export async function createOwner(request, { vertical = 'SALON', mode = 'APPOINTMENT', capacity = 2, advance = '0', full = false, demo = false, solo = false } = {}) {
   restrictRequests(request);
   const id = randomUUID().slice(0, 8);
   const email = `synthetic-${id}@example.com`, password = randomUUID() + randomUUID();
@@ -81,9 +81,9 @@ export async function createOwner(request, { vertical = 'SALON', mode = 'APPOINT
   const batch = mode === 'BATCH';
   await result(await request.post(`${API}/onboarding/first-service`, { headers, data: {
     owner_provides_services:solo,
-    ...(Number(advance)>0 ? { upi_id:'synthetic@upi',upi_payee_name:'Synthetic Studio' } : {}),
+    ...(full || Number(advance)>0 ? { upi_id:'synthetic@upi',upi_payee_name:'Synthetic Studio' } : {}),
     service: { title: 'Synthetic service', category: batch ? 'Classes' : 'Services', booking_mode: mode,
-      price: demo ? '0' : '100', advance_token_amount: advance, is_free_demo: demo,
+      price: demo ? '0' : '100', advance_token_amount: advance, ...(full ? { payment_mode: 'FULL' } : {}), is_free_demo: demo,
       duration_minutes: batch ? null : 60, max_capacity: batch ? capacity : null, staff_member_ids: [] },
     classes: batch ? [{ day_of_week: 1, start_time: '10:00', end_time: '11:00', max_capacity: capacity }] : [],
     teacher_name: batch ? 'Synthetic Teacher' : null,
@@ -123,7 +123,7 @@ export async function bookingId(owner, reference) {
   return item.id;
 }
 export async function claim(owner, booking) {
-  return result(await owner.request.post(`${API}/manage/${booking.management_token}/payment-claim`, { data: { transaction_reference: 'SYNTHETIC-CLAIM' } }));
+  return result(await owner.request.post(`${API}/manage/${booking.management_token}/payment-claim`, { data: { transaction_reference: 'SYNTHETICCLAIM' } }));
 }
 export async function exception(owner, draft) {
   const operation = { request_id: randomUUID(), action: 'create', draft };

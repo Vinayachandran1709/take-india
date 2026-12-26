@@ -158,6 +158,7 @@ async def test_manage_get_exposes_only_booking_details_and_policy_flags():
         "change_cutoff_hours": None,
         "policy_transition": True,
         "refund_due": False,
+        "refund_message": None,
         "advance_status": "PAY_AT_VENUE",
         "amount_to_pay": "0",
         "advance_rule": "REFUND_UNTIL",

@@ -141,3 +141,20 @@ async def test_reschedule_preserves_explicit_and_legacy_staff(monkeypatch, prefe
     assert choose.await_args.kwargs["requested_staff_id"] == requested
     assert booking.staff_member_id == (requested or 8)
     assert booking.end_time == time(12)
+
+async def test_legacy_custom_order_manage_slots_preserve_saved_duration(monkeypatch):
+    from datetime import date, time
+    from unittest.mock import AsyncMock
+
+    from app.services import availability_service as availability
+
+    monkeypatch.setattr(availability, "get_availability", AsyncMock(return_value=([
+        {"start_time": "10:00", "end_time": "10:30", "available": True},
+        {"start_time": "13:00", "end_time": "16:00", "available": True},
+    ], None)))
+    merchant = Row(timezone="Asia/Kolkata")
+    booking = Row(booking_date=date(2030, 1, 7), start_time=time(10), end_time=time(11))
+    rows = await availability.booking_move_availability(
+        None, merchant, Row(booking_mode="CUSTOM_ORDER"), booking, NOW.date(), NOW, customer=True,
+    )
+    assert rows == [{"start_time": "13:00", "end_time": "14:00", "available": True}]

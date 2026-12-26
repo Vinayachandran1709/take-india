@@ -155,6 +155,7 @@ export type ManagedBooking = {
   total_amount?: string;
   refund_resolution?: string;
   advance_status?: string;
+  refund_message?: string | null;
   advance_rule?: "REFUND_UNTIL" | "KEEP";
   advance_refund_hours?: number;
   booking_window_end?: string | null;

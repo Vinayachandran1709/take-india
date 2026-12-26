@@ -5,6 +5,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from PIL import Image
 
+from app.core.database import get_db
 from app.core.exceptions import AppError
 from app.services import media
 from app.v1_main import app
@@ -76,6 +77,23 @@ async def test_public_proxy_validates_keys_cache_headers_and_storage_errors(monk
                 return None
             return media.StoredPhoto(b"" if head else content, len(content), '"synthetic"')
 
+    class Query:
+        active = True
+
+        async def scalar(self, statement):
+            sql = str(statement)
+            assert "media_assets.merchant_id =" in sql
+            return identifier if self.active else None
+
+        async def rollback(self):
+            return None
+
+    db = Query()
+
+    async def database():
+        yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, database)
     monkeypatch.setattr(media, "get_storage", Storage)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         found = await client.get(valid)
@@ -96,6 +114,11 @@ async def test_public_proxy_validates_keys_cache_headers_and_storage_errors(monk
         assert len(seen) == count
         missing = await client.get(f"/api/v1/media/{merchant}/{uuid4()}-small.webp")
         assert missing.status_code == 404 and missing.headers["cache-control"] == "no-store"
+
+        db.active = False
+        queries = len(seen)
+        orphan = await client.get(valid)
+        assert orphan.status_code == 404 and len(seen) == queries
 
         def unavailable():
             raise media.media_unavailable()

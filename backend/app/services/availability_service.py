@@ -366,6 +366,20 @@ async def booking_move_availability(db, merchant, service, booking, day, now, *,
         if getattr(booking, "is_demo", False) and not service.is_free_demo:
             for slot in slots:
                 slot["available"] = slot["available"] and bool(slot.get("demo_seats_remaining"))
+    elif service.booking_mode == BookingMode.CUSTOM_ORDER:
+        windows, _ = await get_availability(
+            db, merchant, service, day, lambda: now, customer=customer,
+        )
+        duration = datetime.combine(booking.booking_date, booking.end_time) - datetime.combine(
+            booking.booking_date, booking.start_time,
+        )
+        slots = []
+        for window in windows:
+            start = datetime.combine(day, time.fromisoformat(window["start_time"]))
+            end = start + duration
+            closing = datetime.combine(day, time.fromisoformat(window["end_time"]))
+            if duration > timedelta(0) and end <= closing:
+                slots.append({**window, "end_time": end.strftime("%H:%M")})
     else:
         slots = await appointment_availability(
             db, merchant, service, day, now, customer=customer,

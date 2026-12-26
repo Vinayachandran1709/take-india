@@ -24,8 +24,9 @@ from app.services.booking_rules import booking_window_end
 from app.services.booking_service import _COUNTED_BOOKING_STATUSES, PUBLIC_BOOKINGS_PER_PHONE_24H
 from app.services.calendar_export import booking_calendar
 from app.services.change_policy import cancel_booking, customer_permissions
-from app.services.customer_messages import supersede_message_tasks
+from app.services.customer_messages import refund_text, supersede_message_tasks
 from app.services.owner_alerts import CANCEL, CHECK, MOVE, deliver_owner_alert, queue_booking_alert
+from app.services.payment_policy import can_retain
 from app.services.upi import effective_booking_status, payment_instructions
 
 router = APIRouter(prefix="/manage", tags=["management"])
@@ -179,6 +180,8 @@ async def get_managed_booking(
         appointment_items=getattr(booking, "appointment_items", None),
         refund_resolution=getattr(booking, "refund_resolution", None),
         amount_paid=getattr(booking, "amount_paid", 0),
+        refund_message=refund_text(booking, can_retain(booking, merchant.timezone))
+        if getattr(booking, "refund_due", False) else None,
         hold_expires_at=booking.hold_expires_at,
         server_now=clock(),
         booking_window_end=booking_window_end(merchant, clock()),
@@ -199,8 +202,8 @@ async def available_manage_slots(
     _private_response(response)
     booking, service, merchant = await _get_booking_by_token(db, token, clock())
     _, allowed = _permissions(booking, service, merchant, clock())
-    if not allowed or service.booking_mode not in {"APPOINTMENT", "BATCH"} or not service.is_active:
-        raise AppError("SLOT_UNAVAILABLE", "This appointment cannot be rescheduled online.", 409)
+    if not allowed or not service.is_active:
+        raise AppError("SLOT_UNAVAILABLE", "This booking cannot be rescheduled online.", 409)
     slots = await booking_move_availability(
         db, merchant, service, booking, date, clock(), customer=True,
     )

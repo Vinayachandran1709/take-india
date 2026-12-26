@@ -82,6 +82,7 @@ from app.core.database import SessionLocal, engine
 from app.models import BillingPayment, Booking, Merchant, MessageLog, Service
 from app.services import media, owner_alerts
 from app.services.trial_reminders import run_trial_reminders
+from app.jobs import data_deletion
 from app.v1_main import app
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -191,8 +192,13 @@ def external(request):
         identifier = f"synthetic-email-{uuid4()}"
         match = re.search(r"http://127\.0\.0\.1:3517/reset-password#token=[A-Za-z0-9_-]{43}",
                           payload.get("text", ""))
+        verify = re.search(
+            r"http://127\.0\.0\.1:3517/verify-email#token=[A-Za-z0-9_-]{43}",
+            payload.get("text", ""),
+        )
         state.emails.append({"to": payload["to"], "subject": payload["subject"],
-                             "reset_url": match.group(0) if match else None})
+                             "reset_url": match.group(0) if match else None,
+                             "verify_url": verify.group(0) if verify else None})
         if key:
             state.mail_keys[key] = identifier
         return httpx.Response(200, json={"id": identifier})
@@ -269,6 +275,7 @@ async def scenario():
     state.failures = []
     state.handled_schedule_conflicts = 0
     state.conflict_observations = {}
+    photo_storage.objects.clear()
     auth_limits.limiter = AuthRateLimiter()
     booking_limits.creation_limiter = AuthRateLimiter()
     return {"now": state.now.isoformat()}
@@ -338,7 +345,7 @@ async def snapshot(request: Request):
                 "handled_schedule_conflicts": state.handled_schedule_conflicts, "bookings": [{"id": str(b.id), "reference": b.booking_reference,
             "status": b.booking_status, "advance": b.advance_status, "refund_due": b.refund_due,
             "demo": b.is_demo, "paid": str(b.amount_paid)} for b in bookings],
-            "logs": [{"booking_id": str(m.booking_id), "template": m.template_name,
+            "logs": [{"booking_id": str(m.booking_id), "template": m.template_name, "kind": m.kind,
                       "recipient": m.recipient,
                       "status": m.status, "attempts": m.attempts,
                       "provider_id": m.provider_message_id} for m in logs],
@@ -400,6 +407,31 @@ async def verify_alert_phone(request: Request):
         {"id": "synthetic_waba", "changes": [{"field": "messages", "value": value}]},
     ]})
     return {"http_status": result["http_status"]}
+
+
+@control.post("/stage-1-reminders")
+async def stage_1_reminders(request: Request):
+    data = await request.json()
+    identifier = UUID(data["merchant_id"])
+    async with SessionLocal() as db, db.begin():
+        merchant = await db.get(Merchant, identifier)
+        if not merchant or not merchant.slug.startswith("synthetic-") or not merchant.email.endswith("@example.com"):
+            return JSONResponse({"error": "Synthetic merchant required"}, status_code=400)
+        return {"created": await owner_alerts.create_payment_reminders(db, state.now)}
+
+
+@control.post("/stage-1-forget-customer")
+async def stage_1_forget_customer(request: Request):
+    data = await request.json()
+    identifier = UUID(data["merchant_id"])
+    phone = data["phone"]
+    async with SessionLocal() as db, db.begin():
+        merchant = await db.scalar(select(Merchant).where(Merchant.id == identifier).with_for_update())
+        if (not merchant or not merchant.slug.startswith("synthetic-")
+                or not merchant.email.endswith("@example.com")
+                or not re.fullmatch(r"\\+9190000000[0-9]{2}", phone)):
+            return JSONResponse({"error": "Synthetic merchant and customer required"}, status_code=400)
+        return await data_deletion.erase_customer(db, merchant, phone, apply=True)
 
 
 @control.post("/retry-owner-alerts")

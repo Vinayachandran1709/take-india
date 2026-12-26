@@ -51,7 +51,7 @@ The owner alert job also needs the matching `DATABASE_URL`, `EMAIL_FROM` and `RE
 2. The previous frontend builds can be reassigned to their prior deployment. Pair them with a compatible API. The previous API checks for revision `10ac00000006`. Keeping the added columns and the revision at `10ac00000007` leaves that binary unready. Do not change the revision by hand.
 3. If the database has accepted any Stage 1 writes, preserve the current schema and use a Stage 1-compatible API with a reviewed forward fix. This includes new questions, private links, media, alerts, customer choices and booking terms. Do not downgrade a live database with new records.
 4. If no Stage 1 state was written, rehearse the guarded one-step downgrade on an isolated restore first. The founder can then apply the reviewed downgrade during the coordinated rollback and redeploy the previous API and both frontends. Confirm `/ready` reports `10ac00000006` before resuming service. If a guard refuses, stop and use the forward-fix path.
-5. The data-deletion command is never scheduled. Run its default dry run first. Its database changes are transactional. Photo cleanup runs after commit to avoid holding database locks during storage calls. A reported cleanup failure needs a separate private storage review.
+5. The data-deletion command is never scheduled. Run its default dry run first. Its database changes are transactional. Photo cleanup runs after commit to avoid holding database locks during storage calls. A reported cleanup failure needs a separate private storage review. Removing a photo record stops new API reads even if a storage object could not be removed. Copies already downloaded or cached can remain.
 
 ## 6. Phone checks
 

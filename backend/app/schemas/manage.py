@@ -36,6 +36,7 @@ class ManageBookingResponse(BaseModel):
     change_cutoff_hours: int | None = None
     policy_transition: bool = False
     refund_due: bool = False
+    refund_message: str | None = None
     advance_status: str = "PAY_AT_VENUE"
     amount_to_pay: Decimal = Decimal("0")
     advance_rule: str = "REFUND_UNTIL"

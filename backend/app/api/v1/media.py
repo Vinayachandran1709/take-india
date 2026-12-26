@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from starlette.concurrency import run_in_threadpool
 
 from app.api.dependencies import CurrentMerchant, DatabaseSession, require_billing_access
@@ -39,11 +39,18 @@ def missing_photo():
 
 @public.head("/{merchant_id}/{file_name}", include_in_schema=False)
 @public.get("/{merchant_id}/{file_name}")
-async def read_photo(merchant_id: str, file_name: str, request: Request):
+async def read_photo(merchant_id: str, file_name: str, request: Request, db: DatabaseSession):
     key = media.checked_public_key(merchant_id, file_name)
     if key is None:
         raise missing_photo()
     storage = await run_in_threadpool(media.get_storage)
+    visible = await db.scalar(select(MediaAsset.id).where(
+        MediaAsset.merchant_id == UUID(merchant_id),
+        or_(MediaAsset.object_key == key, MediaAsset.thumb_key == key),
+    ))
+    await db.rollback()
+    if visible is None:
+        raise missing_photo()
     try:
         asset = await run_in_threadpool(storage.read, key, head=request.method == "HEAD")
     except AppError:

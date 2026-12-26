@@ -6,12 +6,11 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.api.v1.operations import can_retain
 from app.models.enums import BookingStatus
 from app.schemas.api import ServiceValues
 from app.schemas.appointments import AppointmentSelection
 from app.services.appointments import resolve_appointment
-from app.services.payment_policy import effective_advance_rule
+from app.services.payment_policy import can_retain, effective_advance_rule
 
 
 def service(**overrides):
@@ -95,3 +94,32 @@ async def test_combined_quote_counts_variant_and_addon_only_when_full(base_mode,
     )
     assert quote.total.total_price == Decimal(96)
     assert quote.total.advance == Decimal(amount)
+
+@pytest.mark.parametrize("mode", ("NONE", "ADVANCE", "FULL"))
+@pytest.mark.parametrize("actor", ("online", "customer_through_owner", "business"))
+@pytest.mark.parametrize("hours_before", (25, 24, 23))
+def test_money_matrix(mode, actor, hours_before):
+    from app.services.change_policy import cancel_booking
+    from app.services.customer_messages import refund_text
+
+    amount = {"NONE": 0, "ADVANCE": 25, "FULL": 100}[mode]
+    now = datetime(2030, 1, 7, 4, 30, tzinfo=UTC) - timedelta(hours=hours_before)
+    booking = SimpleNamespace(
+        advance_status="RECEIVED" if amount else "PAY_AT_VENUE", booking_date=date(2030, 1, 7),
+        booking_status=BookingStatus.CONFIRMED, start_time=time(10),
+        advance_rule="REFUND_UNTIL" if amount else None,
+        advance_refund_hours=24 if amount else 0, amount_paid=amount, amount_to_pay=amount,
+        refund_due=False, retention_disclosed=bool(amount),
+        cancelled_by_customer=actor != "business",
+    )
+    cancel_booking(booking, now=now)
+    retained = can_retain(booking, "Asia/Kolkata")
+    assert retained is bool(amount and actor != "business" and hours_before <= 24)
+    if not amount:
+        assert not booking.refund_due and not refund_text(booking, retained)
+    else:
+        assert booking.refund_due
+        assert refund_text(booking, retained) == (
+            "As per the rule you accepted, the payment is not returned."
+            if retained else f"We will return your ₹{amount}."
+        )

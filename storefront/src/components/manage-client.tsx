@@ -87,6 +87,12 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       await axios.post(`${apiBaseUrl}/manage/${encodeURIComponent(token)}/cancel`);
       setBooking((current) => ({ ...current, booking_status: "CANCELLED", can_cancel: false, can_reschedule: false, refund_due: current.refund_due || ["CLAIMED", "RECEIVED"].includes(current.advance_status ?? "") }));
       setMessage("Your booking has been cancelled.");
+      try {
+        const { data } = await axios.get<ManagedBooking>(apiBaseUrl + "/manage/" + encodeURIComponent(token));
+        setBooking(data);
+      } catch {
+        setMessage("Your booking was cancelled. Refresh to see the updated details.");
+      }
     } catch (requestFailure) {
       setError(requestError(requestFailure));
     } finally {
@@ -148,9 +154,8 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           <PaymentTerms business={booking.business_name} amount={Number(booking.amount_to_pay)}
             rule={booking.advance_rule} hours={booking.advance_refund_hours} cutoff={booking.change_cutoff_hours}
             cancellationAllowed={booking.customer_cancellations_allowed} />}
-        {booking.refund_due && <p className="mt-3 text-sm">{booking.advance_status === "CLAIMED"
-          ? "Your claimed advance needs owner review. Receipt has not been verified; contact the business about any refund."
-          : "Contact the business to arrange your refund directly. Refunds are handled offline."}</p>}
+        {booking.refund_due && <p className="mt-3 text-sm">{booking.refund_message ||
+          "Contact the business to check your refund."}</p>}
       </section>
 
       {booking.booking_status === "PENDING_PAYMENT" && booking.payment && booking.hold_expires_at && <PaymentPanel payment={booking.payment} expiresAt={booking.hold_expires_at} serverNow={booking.server_now} token={token} business={booking.business_name}
