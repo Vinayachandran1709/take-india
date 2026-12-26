@@ -41,11 +41,11 @@ test('booking link survives sign in and unavailable bookings get a clear error',
   await expect(page.getByText(/TI-SYNTHETIC-1/)).toBeVisible();
   await capture390(page, 'booking-detail');
   await page.goto(DASH + '/dashboard');
-  await expect(page.getByRole('link', { name: 'Synthetic appointment' })).toHaveAttribute('href', '/dashboard/bookings/' + id);
+  await expect(page.getByRole('link', { name: 'Synthetic appointment', exact: true })).toHaveAttribute('href', '/dashboard/bookings/' + id);
   const waiting = page.getByRole('region', { name: 'Payments to check (1)' });
   await expect(waiting.getByRole('link', { name: /Synthetic Customer.*₹25.*Synthetic appointment.*min ago/ })).toHaveAttribute('href', '/dashboard/bookings/' + id);
   await capture390(page, 'agenda');
-  await page.getByRole('link', { name: 'Synthetic appointment' }).click();
+  await page.getByRole('link', { name: 'Synthetic appointment', exact: true }).click();
   await page.getByRole('link', { name: '← All bookings' }).click();
   await expect(page.getByRole('heading', { name: 'Bookings', exact: true })).toBeVisible();
   await expect(page.getByText(/TI-SYNTHETIC-1/)).toBeVisible();

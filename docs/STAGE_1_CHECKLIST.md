@@ -45,24 +45,24 @@ The initial five rows refer to the reviewed packages at c902280. Corrections, la
 | 6-22 Link "Test with ₹1" (upi://pay with the saved UPI ID, am=1.00, tn=typein test), shown only when a UPI ID is saved. | 22535c4 and QR fixture follow-up | Source review and 52 mocked cases | DONE |
 | 6-23 Checkbox "The ₹1 reached my account" and a button "Turn on the button", disabled until ticked. When on, show "The button is on." and "Turn off". | 22535c4 and QR fixture follow-up | Source review and 52 mocked cases | DONE |
 | 6-24 **Tests:** button hidden by default; changing the UPI ID turns it off; an old hold with the previous UPI ID has no button; tr only in the button link; reference cleaning; duplicate warning stays inside one tenant; ₹2,000 shows "Save QR" and ₹2,000.01 does not; copy failure. | 22535c4 and QR fixture follow-up | Source review and 52 mocked cases | DONE |
-| 7-01 Helper effective_payment_mode(service): use the column; if NULL, work it out from the amounts as in the migration backfill. | — | — | OPEN |
-| 7-02 advance_token_amount stays in step, so existing code keeps working: NONE → 0; FULL → equal to price; ADVANCE → more than 0 and not above the price. | — | — | OPEN |
-| 7-03 ServiceCreate and ServiceUpdate accept payment_mode. If a request sends only advance_token_amount, derive the mode. If the price changes on a FULL service, update the amount too. FULL with price 0 is rejected: "Set a price before asking for full payment." Free demo always becomes NONE. | — | — | OPEN |
-| 7-04 The check "Each variant price must cover the configured advance" applies only to ADVANCE. | — | — | OPEN |
-| 7-05 resolve_appointment: NONE adds 0, ADVANCE adds that service's advance, FULL adds that service's price (the chosen variant plus its add-ons). Add these across combined services and never exceed the total. | — | — | OPEN |
-| 7-06 ensure_advance_ready and the "Remove advances first" check in update_merchant apply to ADVANCE and FULL. | — | — | OPEN |
-| 7-07 Return payment_mode in ServiceOut and PublicServiceOut. | — | — | OPEN |
+| 7-01 Helper effective_payment_mode(service): use the column; if NULL, work it out from the amounts as in the migration backfill. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-02 advance_token_amount stays in step, so existing code keeps working: NONE → 0; FULL → equal to price; ADVANCE → more than 0 and not above the price. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-03 ServiceCreate and ServiceUpdate accept payment_mode. If a request sends only advance_token_amount, derive the mode. If the price changes on a FULL service, update the amount too. FULL with price 0 is rejected: "Set a price before asking for full payment." Free demo always becomes NONE. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-04 The check "Each variant price must cover the configured advance" applies only to ADVANCE. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-05 resolve_appointment: NONE adds 0, ADVANCE adds that service's advance, FULL adds that service's price (the chosen variant plus its add-ons). Add these across combined services and never exceed the total. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-06 ensure_advance_ready and the "Remove advances first" check in update_merchant apply to ADVANCE and FULL. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-07 Return payment_mode in ServiceOut and PublicServiceOut. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
 | 7-08 Dashboard: replace the "UPI advance" field in Create a service, ServicePricingEditor and onboarding with a select "How do customers pay?": "At the visit", "A fixed advance now (UPI)", "The full amount now (UPI)". Show "Advance amount (₹)" only for the second choice. Onboarding shows the UPI ID and payee name fields for the second and third choices. | — | — | OPEN |
 | 7-09  / --- / --- /  | — | — | OPEN |
 | 7-10  /  REFUND_UNTIL + hours  /  The money is returned if the customer cancels more than that many hours before. After that the business may keep it. 0 hours = always returned  /  | — | — | OPEN |
 | 7-11  /  KEEP  /  The business may keep it if the customer cancels. The customer can still move the booking  /  | — | — | OPEN |
 | 7-12 Settings, inside "Direct UPI advances": replace the retain checkbox with two radio buttons under "If a customer cancels after paying": "Return the money if they cancel more than [hours] hours before" and "Do not return the money. They can still move the booking." Note below: "If you cancel, you must return the money or agree on a new time." | — | — | OPEN |
-| 7-13 PATCH /merchant/me accepts advance_rule and advance_refund_hours. Keep retain_advance in step for older code: true when the rule is KEEP, or when hours are above 0. If only the old retain_advance is sent, map true → KEEP and false → REFUND_UNTIL with 0 hours. | — | — | OPEN |
-| 7-14 On every booking with an online payment, copy the rule and hours to booking.advance_rule and booking.advance_refund_hours. Later changes by the owner do not affect old bookings. | — | — | OPEN |
-| 7-15 Customer agreement: when the rule is KEEP or hours are above 0, the tick box is required and the API returns the existing POLICY_REQUIRED error without it. retention_disclosed records it. With 0 hours, show the text without a tick box. | — | — | OPEN |
-| 7-16 Replace retain_advance in PublicMerchantOut, the service page and BookingForm with advance_rule and advance_refund_hours. Update every test that sends or reads the old checkbox. | — | — | OPEN |
-| 7-17 In customer_messages.refund_text, change the KEEP text to: "As per the rule you accepted, the payment is not returned." | — | — | OPEN |
-| 7-18 can_retain(booking) takes the merchant timezone. Keep all existing conditions, and add: rule is KEEP (or NULL with retention_disclosed), or the rule is REFUND_UNTIL and the time between cancelled_at and the start is not more than the agreed hours. Update every caller. cancelled_by_customer is now also true for "The customer asked to cancel". | — | — | OPEN |
+| 7-13 PATCH /merchant/me accepts advance_rule and advance_refund_hours. Keep retain_advance in step for older code: true when the rule is KEEP, or when hours are above 0. If only the old retain_advance is sent, map true → KEEP and false → REFUND_UNTIL with 0 hours. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-14 On every booking with an online payment, copy the rule and hours to booking.advance_rule and booking.advance_refund_hours. Later changes by the owner do not affect old bookings. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-15 Customer agreement: when the rule is KEEP or hours are above 0, the tick box is required and the API returns the existing POLICY_REQUIRED error without it. retention_disclosed records it. With 0 hours, show the text without a tick box. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-16 Replace retain_advance in PublicMerchantOut, the service page and BookingForm with advance_rule and advance_refund_hours. Update every test that sends or reads the old checkbox. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-17 In customer_messages.refund_text, change the KEEP text to: "As per the rule you accepted, the payment is not returned." | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 7-18 can_retain(booking) takes the merchant timezone. Keep all existing conditions, and add: rule is KEEP (or NULL with retention_disclosed), or the rule is REFUND_UNTIL and the time between cancelled_at and the start is not more than the agreed hours. Update every caller. cancelled_by_customer is now also true for "The customer asked to cancel". | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
 | 7-19 Dashboard card: rename "No refund due (retained per policy)" to "Keep the money (customer accepted this rule)". | — | — | OPEN |
 | 7-20 Text shown before payment, on the service page and the manage page: | — | — | OPEN |
 | 7-21 KEEP: "If you cancel, {business} keeps the {amount} you paid. You can still move your booking until {cutoff} hours before." | — | — | OPEN |
@@ -71,18 +71,18 @@ The initial five rows refer to the reviewed packages at c902280. Corrections, la
 | 7-24 Always add: "If {business} cancels, your money is returned." | — | — | OPEN |
 | 7-25 Tick box: "I understand and agree." | — | — | OPEN |
 | 7-26 Leave out "until {cutoff} hours before" if the merchant has no single cutoff. If online cancellation is off, add "To cancel, message the business." | — | — | OPEN |
-| 7-27 **Tests:** all modes with variants, add-ons and combined services; old requests without payment_mode; both rules on each side of the hour limit; exactly at the limit; business cancellation can never be retained; settings changes do not affect old bookings. | — | — | OPEN |
-| 8-01 Created only by the job in Package 4, for bookings with status PAYMENT_UNDER_REVIEW and advance status CLAIMED: | — | — | OPEN |
-| 8-02 First reminder: at least 30 minutes after payment_claimed_at. | — | — | OPEN |
-| 8-03 Second and last reminder: at least 3 hours after payment_claimed_at **and** at least 2 hours 30 minutes after the first reminder was created. | — | — | OPEN |
-| 8-04 No reminders from 9:00 PM to 8:00 AM in the merchant's timezone. They become due after 8:00 AM. | — | — | OPEN |
-| 8-05 Skip bookings that have already started. | — | — | OPEN |
-| 8-06 Check the status again when creating and again just before sending. If the owner has already answered, do not send; set failed with error_code="resolved" and send no email. | — | — | OPEN |
-| 8-07 If a retry of a reminder falls between 9:00 PM and 8:00 AM, move next_attempt_at to 8:00 AM. Other alerts are sent at any hour. | — | — | OPEN |
-| 8-08 Use the two dedupe keys, so two job runs at once cannot create the same reminder twice. | — | — | OPEN |
-| 8-09 Never cancel, confirm or release a booking automatically. | — | — | OPEN |
+| 7-27 **Tests:** all modes with variants, add-ons and combined services; old requests without payment_mode; both rules on each side of the hour limit; exactly at the limit; business cancellation can never be retained; settings changes do not affect old bookings. | 5367973 | 428 guarded unit and 56 PostgreSQL cases | DONE |
+| 8-01 Created only by the job in Package 4, for bookings with status PAYMENT_UNDER_REVIEW and advance status CLAIMED: | 658733c | 59 guarded PostgreSQL cases with synthetic providers | DONE |
+| 8-02 First reminder: at least 30 minutes after payment_claimed_at. | 658733c | 59 guarded PostgreSQL cases with synthetic providers | DONE |
+| 8-03 Second and last reminder: at least 3 hours after payment_claimed_at **and** at least 2 hours 30 minutes after the first reminder was created. | 658733c | 59 guarded PostgreSQL cases with synthetic providers | DONE |
+| 8-04 No reminders from 9:00 PM to 8:00 AM in the merchant's timezone. They become due after 8:00 AM. | 658733c | 59 guarded PostgreSQL cases with synthetic providers | DONE |
+| 8-05 Skip bookings that have already started. | 658733c | 59 guarded PostgreSQL cases with synthetic providers | DONE |
+| 8-06 Check the status again when creating and again just before sending. If the owner has already answered, do not send; set failed with error_code="resolved" and send no email. | 658733c | 59 guarded PostgreSQL cases with synthetic providers | DONE |
+| 8-07 If a retry of a reminder falls between 9:00 PM and 8:00 AM, move next_attempt_at to 8:00 AM. Other alerts are sent at any hour. | 658733c | 59 guarded PostgreSQL cases with synthetic providers | DONE |
+| 8-08 Use the two dedupe keys, so two job runs at once cannot create the same reminder twice. | 658733c | 59 guarded PostgreSQL cases with synthetic providers | DONE |
+| 8-09 Never cancel, confirm or release a booking automatically. | 658733c | 59 guarded PostgreSQL cases with synthetic providers | DONE |
 | 8-10 Agenda: put payments waiting for a check at the very top. Heading "Payments to check ({total})", each row showing customer, amount, service, when and time since the claim, linking to the booking. This replaces the current single amber link. | — | — | OPEN |
-| 8-11 **Tests:** 29 and 30 minutes, 3 hours, night hours, a claim at 10 PM, payment answered between creation and sending, never a third reminder. | — | — | OPEN |
+| 8-11 **Tests:** 29 and 30 minutes, 3 hours, night hours, a claim at 10 PM, payment answered between creation and sending, never a third reminder. | 658733c | 59 guarded PostgreSQL cases with synthetic providers | DONE |
 | 9-01  / --- / --- / --- /  | — | — | OPEN |
 | 9-02  /  Show start times every  /  slot_interval_minutes  /  15, 30, 60 minutes  /  | — | — | OPEN |
 | 9-03  /  Customers must book at least  /  min_notice_minutes  /  No limit (0), 1 hour, 2 hours, 4 hours, 12 hours, 1 day, 2 days before  /  | — | — | OPEN |
