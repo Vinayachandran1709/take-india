@@ -601,3 +601,4 @@ Official contracts checked: [Cloudflare Siteverify](https://developers.cloudflar
 [Railway headers](https://docs.railway.com/networking/public-networking/specs-and-limits) on 17 December; Meta/Razorpay references in
 the earlier 16 December close-out evidence. Dependencies added only where necessary: qrcode 8.3 for local QR generation,
 sentry-sdk 2.78.0 for requested monitoring, and isolated test-only Playwright 1.66.0. No identity/storage/queue/provider platform was added.
+\n\n## 27 December 2026, Asia/Calcutta — Stage 1\n\nUse the Stage 1 founder setup guide before any shared migration or release. The old API expects revision 10ac00000006. Pair a compatible API with the migration and keep backups and the Stage 1 alert job separate from application services.\n\nSee [Stage 1 founder setup](stage-1-founder-setup.md).\n
