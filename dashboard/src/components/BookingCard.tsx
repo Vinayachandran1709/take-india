@@ -1,6 +1,8 @@
+import { useState } from 'react'
+import { MessageSheet } from './MessageSheet'
 import { rupees } from '../lib/money'
 import { displayTime, whenText } from '../lib/time'
-import type { OwnerBooking } from '../lib/types'
+import type { MessageKind, OwnerBooking } from '../lib/types'
 import type { useBookingCardActions } from '../lib/useBookingCardActions'
 import { OwnerReschedule } from './OwnerReschedule'
 import { PrivateLink } from './PrivateLink'
@@ -12,6 +14,7 @@ export function BookingCard({ booking, slug, actions }: {
 }) {
   const { editing, setEditing, choosingCancel, setChoosingCancel, busy,
     stopUpdates, cancel, attendance, paymentAction, reload } = actions
+  const [messageKind, setMessageKind] = useState<MessageKind>()
   return <article className="panel">
   <div className="flex flex-wrap justify-between gap-3">
     <div><h2>{booking.service_title}</h2><p className="mt-1">{whenText(booking.booking_date, booking.start_time)}–{displayTime(booking.end_time)}</p></div>
@@ -30,7 +33,7 @@ export function BookingCard({ booking, slug, actions }: {
   {booking.can_message && <button className="secondary mt-3" disabled={!!busy} onClick={() => void stopUpdates(booking)}>Stop WhatsApp updates</button>}
   {booking.advance_status === 'CLAIMED' && <strong className="mt-2 block rounded bg-amber-100 p-3 text-amber-950">Unverified UPI · Check your bank before confirming</strong>}
   {!!Object.keys(booking.intake_responses ?? {}).length && <details className="mt-2"><summary>Intake answers</summary>{Object.entries(booking.intake_responses ?? {}).map(([key,value]) => <p className="break-words" key={key}>{key} · {String(value)}</p>)}</details>}
-  {['CONFIRMED','PENDING_PAYMENT','PAYMENT_UNDER_REVIEW'].includes(booking.booking_status) && <PrivateLink id={booking.id} phone={booking.customer_phone} consent={booking.can_message} pending={booking.booking_status === 'PENDING_PAYMENT'} />}
+  {['CONFIRMED','PENDING_PAYMENT','PAYMENT_UNDER_REVIEW'].includes(booking.booking_status) && <PrivateLink id={booking.id} />}
   {booking.can_retain && <button className="secondary mt-3" disabled={!!busy} onClick={() => void paymentAction(booking, 'retained')}>No refund due (retained per policy)</button>}
   {booking.refund_resolution === 'retained' && <p>Advance retained per policy</p>}
   {booking.advance_status === 'RECEIVED' && ['CONFIRMED','COMPLETED'].includes(booking.booking_status) && Number(booking.total_amount) > Number(booking.amount_paid) && <button className="secondary mt-3" disabled={!!busy} onClick={() => void paymentAction(booking, 'balance')}>Balance {rupees(Number(booking.total_amount) - Number(booking.amount_paid))} received offline</button>}
@@ -56,5 +59,12 @@ export function BookingCard({ booking, slug, actions }: {
     </div> : <button className="secondary mt-3 min-h-11" disabled={!!busy} onClick={() => setChoosingCancel(booking.id)}>Cancel booking</button>
   )}
   {editing === booking.id && booking.booking_status === 'CONFIRMED' && <OwnerReschedule booking={booking} slug={slug} onClose={() => setEditing('')} onDone={() => { setEditing(''); reload() }} />}
+    {booking.can_message && <div className="mt-4 flex flex-wrap gap-2">
+      {booking.pending_message_kind && <button className="secondary min-h-11" onClick={() => setMessageKind(booking.pending_message_kind ?? undefined)}>Send message</button>}
+      {booking.can_send_reminder && <button className="secondary min-h-11" onClick={() => setMessageKind('REMINDER')}>Send reminder</button>}
+      {booking.can_send_payment_link && <button className="secondary min-h-11" onClick={() => setMessageKind('PAYMENT_LINK')}>Send payment link</button>}
+    </div>}
+    {messageKind && <MessageSheet id={booking.id} kind={messageKind} name={booking.customer_name}
+      onClose={() => setMessageKind(undefined)} onTaskChanged={reload} />}
   </article>
 }

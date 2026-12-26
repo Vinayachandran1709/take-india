@@ -10,7 +10,6 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
-from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1 import confirmed_bookings
 from app.core.database import get_db
@@ -20,13 +19,13 @@ from app.v1_main import app
 
 
 @pytest.mark.parametrize(
-    ("function_name", "template_name"),
+    ("template_name", "parameters"),
     [
-        ("send_booking_confirmation", "booking_confirmation_v1"),
-        ("send_reschedule_confirmation", "reschedule_confirmation_v1"),
+        ("owner_new_booking_v1", ("Example", "Yoga", "07 Jan 2030, 10:00 AM", "Pay at visit")),
+        ("owner_booking_changed_v1", ("Example", "Yoga", "07 Jan 2030, 10:00 AM")),
     ],
 )
-async def test_meta_template_payload_and_authorization(monkeypatch, function_name, template_name):
+async def test_meta_template_payload_and_authorization(monkeypatch, template_name, parameters):
     captured = {}
 
     def handle(request: httpx.Request) -> httpx.Response:
@@ -49,18 +48,11 @@ async def test_meta_template_payload_and_authorization(monkeypatch, function_nam
             whatsapp_phone_number_id="123456789",
             whatsapp_api_token=SecretStr("test-only-token"),
             whatsapp_api_version="v25.0",
-            whatsapp_booking_confirmation_template="booking_confirmation_v1",
-            whatsapp_reschedule_confirmation_template="reschedule_confirmation_v1",
         ),
     )
 
-    await getattr(whatsapp_service, function_name)(
-        "+919876543210",
-        "Yoga",
-        "Example Studio",
-        "07 Jan 2030, 10:00 AM",
-        "https://example.test/manage/token",
-    )
+    url = "https://owner.example.test/dashboard/bookings/synthetic"
+    await whatsapp_service._send_template(template_name, "+919876543210", *parameters, url)
 
     assert captured["url"] == "https://graph.facebook.com/v25.0/123456789/messages"
     assert captured["authorization"] == "Bearer test-only-token"
@@ -68,26 +60,16 @@ async def test_meta_template_payload_and_authorization(monkeypatch, function_nam
     template = captured["payload"]["template"]
     assert template["name"] == template_name
     assert template["language"] == {"code": "en"}
-    assert [item["text"] for item in template["components"][0]["parameters"]] == [
-        "Yoga",
-        "Example Studio",
-        "07 Jan 2030, 10:00 AM",
-        "https://example.test/manage/token",
-    ]
+    assert [item["text"] for item in template["components"][0]["parameters"]] == [*parameters, url]
 
 
-@pytest.mark.parametrize(
-    "function_name", ["send_booking_confirmation", "send_reschedule_confirmation"]
-)
-async def test_missing_meta_credentials_skips_network(monkeypatch, function_name):
+async def test_missing_meta_credentials_skips_network(monkeypatch):
     monkeypatch.setattr(
         whatsapp_service,
         "get_settings",
         lambda: SimpleNamespace(
             whatsapp_phone_number_id=None,
             whatsapp_api_token=None,
-            whatsapp_booking_confirmation_template="booking_confirmation_v1",
-            whatsapp_reschedule_confirmation_template="reschedule_confirmation_v1",
         ),
     )
 
@@ -95,63 +77,19 @@ async def test_missing_meta_credentials_skips_network(monkeypatch, function_name
         raise AssertionError("An HTTP client must not be created without credentials")
 
     monkeypatch.setattr(whatsapp_service.httpx, "AsyncClient", fail_if_client_created)
-    await getattr(whatsapp_service, function_name)(
-        "+919876543210",
-        "Yoga",
-        "Example Studio",
-        "07 Jan 2030, 10:00 AM",
-        "https://example.test/manage/token",
-    )
+    result = await whatsapp_service._send_template("owner_new_booking_v1", "+919876543210")
+    assert not result.accepted and result.error_code == "unconfigured"
 
 
-async def test_notification_details_query_is_tenant_scoped():
-    service_id, merchant_id, customer_id = uuid4(), uuid4(), uuid4()
-
-    class Result:
-        def one_or_none(self):
-            return (
-                "Yoga",
-                "Example Studio",
-                "+919876543210",
-                "A Customer",
-                "+919999999999",
-                "owner@example.test",
-            )
-
-    class Database:
-        async def execute(self, statement):
-            sql = str(statement.compile(compile_kwargs={"literal_binds": True}))
-            assert service_id.hex in sql
-            assert merchant_id.hex in sql
-            assert customer_id.hex in sql
-            assert "JOIN merchants" in sql
-            assert "JOIN customers" in sql
-            assert "customers.merchant_id = merchants.id" in sql
-            return Result()
-
-    assert await confirmed_bookings.get_notification_details(
-        Database(), service_id, merchant_id, customer_id
-    ) == (
-        "Yoga",
-        "Example Studio",
-        "+919876543210",
-        "A Customer",
-        "+919999999999",
-        "owner@example.test",
-    )
-
-
+@pytest.mark.parametrize("confirmed", [True, False])
 @pytest.mark.parametrize("consent", [True, False])
-@pytest.mark.parametrize("details_available", [True, False])
-async def test_whatsapp_task_runs_only_after_booking_commit(
-    monkeypatch, consent, details_available,
-):
+async def test_customer_draft_atomic_and_owner_only_after_commit(monkeypatch, consent, confirmed):
     from app.services.turnstile import get_turnstile_verifier
 
     events = []
     booking = SimpleNamespace(
         booking_reference="TI-20300107-WHATSAPP",
-        booking_status=BookingStatus.CONFIRMED,
+        booking_status=BookingStatus.CONFIRMED if confirmed else BookingStatus.PENDING_PAYMENT,
         payment_status=PaymentStatus.PENDING,
         booking_date=date(2030, 1, 7),
         start_time=time(10),
@@ -187,31 +125,14 @@ async def test_whatsapp_task_runs_only_after_booking_commit(
         events.append("confirm")
         return booking
 
-    async def details(db, service_id, merchant_id, customer_id):
-        assert "commit" in events
-        assert (service_id, merchant_id, customer_id) == (
-            booking.service_id,
-            booking.merchant_id,
-            booking.customer_id,
-        )
-        events.append("details")
-        if not details_available:
-            raise SQLAlchemyError("synthetic notification lookup failure")
-        return (
-            "Yoga",
-            "Example Studio",
-            "+919876543210",
-            "A Customer",
-            "+919999999999",
-            "owner@example.test",
-        )
-
-    async def send(*args, **kwargs):
-        events.append("send")
-        assert args[0:2] == (booking.merchant_id, booking.id)
+    async def add_task(db, item, kind, now):
+        assert events[-1] == "confirm"
+        assert item is booking and kind == "CONFIRMED"
+        if item.whatsapp_consent_at:
+            events.append("draft")
 
     async def queue(db, item, kind, key, now):
-        assert events[-1] == "confirm" and kind == "OWNER_NEW_BOOKING"
+        assert events[-1] == ("draft" if consent else "confirm") and kind == "OWNER_NEW_BOOKING"
         events.append("queued")
         return item.id
 
@@ -222,8 +143,7 @@ async def test_whatsapp_task_runs_only_after_booking_commit(
     monkeypatch.setattr(confirmed_bookings, "queue_booking_alert", queue)
     monkeypatch.setattr(confirmed_bookings, "deliver_owner_alert", owner_alert)
     monkeypatch.setattr(confirmed_bookings, "confirm_booking_without_payment", confirm)
-    monkeypatch.setattr(confirmed_bookings, "get_notification_details", details)
-    monkeypatch.setattr(confirmed_bookings, "dispatch_booking_message", send)
+    monkeypatch.setattr(confirmed_bookings, "add_message_task", add_task)
 
     async def allow_booking(*_args, **_kwargs):
         return None
@@ -248,10 +168,9 @@ async def test_whatsapp_task_runs_only_after_booking_commit(
         app.dependency_overrides.pop(get_db, None)
 
     assert response.status_code == 201
-    expected = ["begin", "confirm", "queued", "commit"]
-    if consent:
-        expected.append("details")
-    expected.append("owner")
-    if consent and details_available:
-        expected.append("send")
+    expected = ["begin", "confirm"]
+    if confirmed:
+        expected += (["draft"] if consent else []) + ["queued", "commit", "owner"]
+    else:
+        expected += ["commit"]
     assert events == expected

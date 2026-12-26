@@ -48,6 +48,7 @@ os.environ.update({"ENVIRONMENT": "test", "TAKE_INDIA_ENV_FILE": str(ROOT / "__N
     "CORS_ORIGINS": "http://127.0.0.1:3517,http://127.0.0.1:3300",
     "RAZORPAY_KEY_ID": "rzp_test_synthetic", "RAZORPAY_PLAN_ID": "plan_synthetic",
     "WHATSAPP_PHONE_NUMBER_ID": "synthetic_sender", "WHATSAPP_BUSINESS_ACCOUNT_ID": "synthetic_waba",
+    "WHATSAPP_PUBLIC_NUMBER": "919000000099",
     "APP_REVISION": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
                                   capture_output=True, text=True, check=True).stdout.strip()})
 if Path(os.environ["TAKE_INDIA_ENV_FILE"]).exists():
@@ -79,6 +80,7 @@ from app.core import auth_limits, booking_limits, observability
 from app.core.auth_limits import AuthRateLimiter
 from app.core.database import SessionLocal, engine
 from app.models import BillingPayment, Booking, Merchant, MessageLog, Service
+from app.services import owner_alerts
 from app.services.trial_reminders import run_trial_reminders
 from app.v1_main import app
 from fastapi import FastAPI, Request
@@ -149,6 +151,7 @@ def observe_database_error(context):
 event.listen(engine.sync_engine, "handle_error", observe_database_error)
 logger = logging.getLogger(__name__)
 app.dependency_overrides[get_clock] = lambda: lambda: state.now
+owner_alerts.utc_now = lambda: state.now
 RealClient = httpx.AsyncClient
 
 
@@ -359,6 +362,32 @@ async def webhook(path, body, *, bad=False, event_id=None):
         result = await client.post(f"http://127.0.0.1:3999/api/v1/webhooks/{path}",
                                    content=raw, headers=headers)
     return {"http_status": result.status_code, "result": result.json()}
+
+
+@control.post("/verify-alert-phone")
+async def verify_alert_phone(request: Request):
+    data = await request.json()
+    code, phone = data.get("code", ""), data.get("phone", "")
+    if not re.fullmatch(r"[A-Z2-9]{6}", code) or not re.fullmatch(r"9190000000[0-9]{2}", phone):
+        return JSONResponse({"error": "Invalid synthetic contact"}, status_code=400)
+    message = {"type": "text", "from": phone, "id": str(uuid4()),
+               "timestamp": str(int(datetime.now(UTC).timestamp())), "text": {"body": f"VERIFY {code}"}}
+    value = {"metadata": {"phone_number_id": "synthetic_sender"},
+             "messaging_product": "whatsapp", "messages": [message], "contacts": [{"wa_id": phone}]}
+    result = await webhook("whatsapp", {"object": "whatsapp_business_account", "entry": [
+        {"id": "synthetic_waba", "changes": [{"field": "messages", "value": value}]},
+    ]})
+    return {"http_status": result["http_status"]}
+
+
+@control.post("/retry-owner-alerts")
+async def retry_owner_alerts(request: Request):
+    merchant_id = UUID((await request.json())["merchant_id"])
+    async with SessionLocal() as db:
+        ids = list(await db.scalars(select(MessageLog.id).where(
+            MessageLog.merchant_id == merchant_id, *owner_alerts.can_claim(state.now),
+        ).limit(20)))
+    return {"results": [await owner_alerts.deliver_owner_alert(identifier) for identifier in ids]}
 
 
 @control.post("/inbound-probe")

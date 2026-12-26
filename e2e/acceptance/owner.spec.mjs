@@ -72,9 +72,9 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await page.getByLabel('Full name').fill('Synthetic Browser Customer');
     await page.getByLabel('Mobile number').fill('9000000002');
     await expect(page.getByRole('checkbox', { name: /WhatsApp/ })).toHaveCount(0);
-    await expect(page.getByText(/you agree to receive booking updates for/)).toBeVisible();
+    await expect(page.getByText(/can message you on WhatsApp about this booking/)).toBeVisible();
     const confirmed = page.waitForResponse(response => response.url() === `${API}/bookings/initiate` && response.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
+    await page.getByRole('button', { name: mode === 'BATCH' ? 'Hold my time and pay' : 'Confirm booking', exact: true }).click();
     const customerBooking = await result(await confirmed, 201);
     if (mode === 'BATCH') {
       await expect(page.getByRole('heading', { name: 'Advance ₹25', exact: true })).toBeVisible();
@@ -85,7 +85,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     expect(persisted.bookings.length).toBe(1);
     expect(persisted.bookings[0].status).toBe(mode==='BATCH'?'PAYMENT_UNDER_REVIEW':'CONFIRMED');
     expect(persisted.bookings[0].advance).toBe(mode === 'BATCH' ? 'CLAIMED' : 'PAY_AT_VENUE');
-    const manageLink = page.getByRole('link', { name: 'View or manage this booking', exact: true });
+    const manageLink = page.getByRole('link', { name: 'View or change this booking', exact: true });
     const manageUrl = new URL(await manageLink.getAttribute('href'), STORE).href;
     await manageLink.click();
     await expect(page).toHaveURL(manageUrl);
@@ -119,9 +119,10 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await change.getByRole('button', { name: 'Confirm reschedule', exact: true }).click();
     await result(await moved);
     await expect(change).toHaveCount(0);
-    // Original customer bearer link remains valid after the owner issues a new reschedule link.
+    // The original private link shows the rescheduled date.
     await page.goto(manageUrl);
-    await expect(page.getByText(newDate, { exact: true })).toBeVisible();
+    const movedDate = mode === 'BATCH' ? /^Mon, 14 Jan, / : /^Tue, 8 Jan, /;
+    await expect(page.locator('dd').filter({ hasText: movedDate })).toBeVisible();
     await page.goto(`${DASH}/dashboard/bookings`);
     await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('all');
     const manual = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add booking', exact: true }) });
@@ -131,7 +132,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await manual.getByLabel('Available time', { exact: true }).selectOption({ index: 1 });
     await manual.getByLabel('Customer name', { exact: true }).fill('Synthetic Manual Customer');
     await manual.getByLabel('Customer phone', { exact: true }).fill('9000000003');
-    await expect(manual.getByRole('checkbox', { name: /The customer agreed to WhatsApp/ })).not.toBeChecked();
+    await expect(manual.getByRole('checkbox', { name: 'The customer agreed that we can message them on WhatsApp about this booking.' })).not.toBeChecked();
     const manualCreated = page.waitForResponse(response => response.url() === `${API}/bookings/manual` && response.request().method() === 'POST');
     await manual.getByRole('button', { name: 'Add booking', exact: true }).click();
     const savedManual = await result(await manualCreated, 201);

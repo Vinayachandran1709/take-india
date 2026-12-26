@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { API, STORE, createOwner, book, bookingId, result, control, snapshot } from '../full/helpers.mjs';
+import { API, DASH, STORE, createOwner, book, bookingId, result, control, snapshot, verifyAlertPhone, clock } from '../full/helpers.mjs';
 
 async function setupPair(page, browser) {
   const a = await createOwner(page.request);
@@ -10,6 +10,7 @@ async function setupPair(page, browser) {
       business_name: `Synthetic Business ${index ? 'Beta' : 'Alpha'}`, phone_number: `900000001${index}`,
       timezone: index ? 'Asia/Dubai' : 'Asia/Kolkata',
     }));
+    await verifyAlertPhone(owner, `900000001${index}`);
     owner.service = await result(await owner.call('PATCH', `/services/${owner.service.id}`, { title: `Synthetic ${index ? 'Beta Class' : 'Alpha Appointment'}` }));
   }
   return { a, b, context };
@@ -23,16 +24,22 @@ test('shared sender keeps same-phone bookings template parameters links consent 
     await control(a.request, 'idle', {});
     let inbox = await control(a.request, 'inbox');
     for (const [index, owner] of [a, b].entries()) {
-      const booking = bookings[index], saved = await snapshot(owner);
-      expect(saved.bookings.length).toBe(1); expect(saved.logs.length).toBe(2);
+      const saved = await snapshot(owner);
+      expect(saved.bookings.length).toBe(1); expect(saved.logs.length).toBe(1);
       expect(saved.logs.every(log => log.booking_id === saved.bookings[0].id)).toBe(true);
-      const customer = inbox.messages.find(message => message.id === saved.logs.find(row => row.template === 'booking_confirmation_v1').provider_id);
-      expect(customer.recipient === '919000000002' && customer.language === 'en').toBe(true);
-      expect(JSON.stringify(customer.parameters) === JSON.stringify([owner.service.title, owner.merchant.business_name,
-        '07 Jan 2030, 10:00 AM', `${STORE}/manage/${booking.management_token}`])).toBe(true);
+      const drafts = await result(await owner.call('GET', '/merchants/me/message-tasks'));
+      expect(drafts.items.map(task => [task.booking_id, task.kind])).toEqual([[saved.bookings[0].id, 'CONFIRMED']]);
+      const draft = await result(await owner.call('POST', `/merchants/me/bookings/${saved.bookings[0].id}/message-preview`, { kind: 'CONFIRMED' }));
+      expect(draft.text).toContain(owner.merchant.business_name);
+      expect(draft.text).toContain(owner.service.title);
+      expect(draft.text).toContain('Mon, 7 Jan, 10:00 AM');
+      const link = draft.text.split('View or change your booking: ')[1];
+      expect(link.startsWith(STORE + '/manage/') && link !== STORE + '/manage/' + bookings[index].management_token).toBe(true);
+      expect((await owner.request.get(link.replace(STORE, API))).status()).toBe(200);
+      expect(inbox.messages.some(message => message.recipient === '919000000002')).toBe(false);
       const alert = inbox.messages.find(message => message.id === saved.logs.find(row => row.template === 'owner_new_booking_v1').provider_id);
       expect(alert.recipient === `91900000001${index}`).toBe(true);
-      expect(JSON.stringify(alert.parameters) === JSON.stringify(['Synthetic Customer', owner.service.title, '07 Jan 2030, 10:00 AM', 'Pay at venue', 'https://app.typein.co/'])).toBe(true);
+      expect(JSON.stringify(alert.parameters) === JSON.stringify(['Synthetic Customer', owner.service.title, 'Mon, 7 Jan, 10:00 AM', '₹100, pay at visit', `${DASH}/dashboard/bookings/${saved.bookings[0].id}`])).toBe(true);
     }
     // Rescheduling remains in merchant-local wall time for each timezone, with its own manage token.
     for (const [index, owner] of [a, b].entries()) {
@@ -45,20 +52,28 @@ test('shared sender keeps same-phone bookings template parameters links consent 
     await control(a.request, 'idle', {});
     inbox = await control(a.request, 'inbox');
     for (const [index, owner] of [a, b].entries()) {
-      const message = inbox.messages.find(row => row.template === 'reschedule_confirmation_v1' && row.parameters[1] === owner.merchant.business_name);
-      expect(JSON.stringify(message.parameters) === JSON.stringify([owner.service.title, owner.merchant.business_name,
-        index ? '14 Jan 2030, 10:00 AM' : '08 Jan 2030, 11:00 AM', `${STORE}/manage/${bookings[index].management_token}`])).toBe(true);
+      const message = inbox.messages.find(row => row.template === 'owner_booking_changed_v1' && row.recipient === `91900000001${index}`);
+      expect(message.parameters.slice(0, 3)).toEqual(['Synthetic Customer', owner.service.title,
+        index ? 'Moved to Mon, 14 Jan, 10:00 AM' : 'Moved to Tue, 8 Jan, 11:00 AM']);
+      expect((await result(await owner.call('GET', '/merchants/me/message-tasks'))).total).toBe(0);
+      expect((await owner.request.get(`${API}/manage/${bookings[index].management_token}`)).status()).toBe(200);
     }
     await result(await a.request.post(`${API}/manage/${bookings[0].management_token}/cancel`));
     await result(await b.call('POST', `/merchants/me/bookings/${await bookingId(b, bookings[1].booking_reference)}/cancel`));
     await control(a.request, 'idle', {});
     inbox = await control(a.request, 'inbox');
-    expect(inbox.messages.some(row => row.template === 'booking_cancelled_v1' &&
-      JSON.stringify(row.parameters) === JSON.stringify([a.service.title, a.merchant.business_name, '08 Jan 2030, 11:00 AM', `${STORE}/${a.merchant.slug}`]))).toBe(true);
-    expect(inbox.messages.some(row => row.template === 'booking_cancelled_by_business_v1' &&
-      JSON.stringify(row.parameters) === JSON.stringify([b.merchant.business_name, b.service.title, '14 Jan 2030, 10:00 AM', `${STORE}/${b.merchant.slug}`]))).toBe(true);
+    expect(inbox.messages.every(row => ['owner_new_booking_v1', 'owner_booking_changed_v1'].includes(row.template) &&
+      row.recipient !== '919000000002')).toBe(true);
+    expect((await result(await a.call('GET', '/merchants/me/message-tasks'))).total).toBe(0);
+    const bTask = (await result(await b.call('GET', '/merchants/me/message-tasks'))).items[0];
+    expect(bTask.kind).toBe('CANCELLED_BY_BUSINESS');
+    expect((await a.call('POST', `/merchants/me/bookings/${bTask.booking_id}/message-preview`, { kind: bTask.kind })).status()).toBe(404);
+    const cancelled = await result(await b.call('POST', `/merchants/me/bookings/${bTask.booking_id}/message-preview`, { kind: bTask.kind }));
+    expect(cancelled.text).toContain(`Book another time: ${STORE}/${b.merchant.slug}`);
+    const aId = await bookingId(a, bookings[0].booking_reference);
     expect(inbox.messages.some(row => row.template === 'owner_booking_changed_v1' && row.recipient === '919000000010' &&
-      JSON.stringify(row.parameters) === JSON.stringify(['Synthetic Customer', a.service.title, 'Cancelled by customer', 'https://app.typein.co/']))).toBe(true);
+      JSON.stringify(row.parameters) === JSON.stringify(['Synthetic Customer', a.service.title,
+        'Cancelled by customer', `${DASH}/dashboard/bookings/${aId}`]))).toBe(true);
     const aLog = (await snapshot(a)).logs[0], bBefore = await snapshot(b);
     await control(a.request, 'whatsapp-status', { id: aLog.provider_id, status: 'delivered' });
     expect((await control(a.request, 'whatsapp-status', { id: aLog.provider_id, status: 'delivered' })).result.status).toBe('duplicate');
@@ -69,20 +84,29 @@ test('shared sender keeps same-phone bookings template parameters links consent 
     const noConsentState = await snapshot(a);
     const added = noConsentState.logs.filter(row => row.booking_id === noConsentState.bookings.find(row => row.reference === noConsent.booking_reference).id);
     expect(added.length === 1 && added[0].template === 'owner_new_booking_v1').toBe(true);
+    expect((await result(await a.call('GET', '/merchants/me/message-tasks'))).total).toBe(0);
   } finally { await context.close(); }
 });
 
 test('shared sender paused rate-limited and rejected sends remain bounded without crossing owner fallbacks', async ({ page, browser }, info) => {
   const { a, b, context } = await setupPair(page, browser);
   try {
-    for (const [code, attempts, start_time] of [[132015, 1, '10:00'], [130429, 3, '11:00'], [131026, 1, '12:00']]) {
+    for (const [code, attempts, start_time] of [[132015, 1, '10:00'], [130429, 5, '11:00'], [131026, 1, '12:00']]) {
       await control(a.request, 'provider-mode', { whatsapp_error_code: code });
       const booking = await book(a, { start_time, whatsapp_consent: true });
       await control(a.request, 'idle', {});
+      if (code === 130429) {
+        for (const time of ['00:01', '00:06', '00:36', '02:36']) {
+          const activeClock = await clock(a.request, `2030-01-01T${time}:00+00:00`);
+          expect(activeClock.now).toContain(time);
+          const retry = await control(a.request, 'retry-owner-alerts', { merchant_id: a.merchant.id });
+          expect(retry.results).toEqual([time === '02:36' ? 'failed' : 'queued']);
+        }
+      }
       const saved = await snapshot(a), id = saved.bookings.find(row => row.reference === booking.booking_reference).id;
       expect(saved.bookings.find(row => row.id === id).status).toBe('CONFIRMED');
       const logs = saved.logs.filter(row => row.booking_id === id);
-      expect(logs.length).toBe(2);
+      expect(logs.length).toBe(1);
       expect(logs.every(row => row.status === 'failed' && row.attempts === attempts)).toBe(true);
       const inbox = await control(a.request, 'inbox');
       expect(inbox.emails.every(mail => mail.to === a.email)).toBe(true);
@@ -91,11 +115,11 @@ test('shared sender paused rate-limited and rejected sends remain bounded withou
     const inbox = await control(a.request, 'inbox');
     info.annotations.push({ type: 'typein-metric', description: JSON.stringify({ name: 'send_attempts', value: inbox.whatsapp_attempts.length }) });
     expect(inbox.emails.length).toBe(3);
-    expect(inbox.whatsapp_attempts.length).toBe(10); // two recipients x (1 + 3 + 1)
+    expect(inbox.whatsapp_attempts.length).toBe(7); // one owner per booking, attempts 1 + 5 + 1
     await control(a.request, 'provider-mode', {});
     await book(b, { whatsapp_consent: true }); await control(b.request, 'idle', {});
     const recovered = (await snapshot(b)).logs;
-    expect(recovered.length).toBe(2);
+    expect(recovered.length).toBe(1);
     expect(recovered.every(row => row.status === 'sent' && row.attempts === 1)).toBe(true);
     expect((await control(b.request, 'inbox')).emails.every(mail => mail.to !== b.email)).toBe(true);
   } finally { await context.close(); }

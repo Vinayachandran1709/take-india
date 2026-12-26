@@ -9,7 +9,7 @@ from uuid import uuid4
 import pytest
 from fastapi import BackgroundTasks, Response
 
-from app.api.v1 import confirmed_bookings, manage
+from app.api.v1 import manage
 from app.core.exceptions import AppError
 from app.models.enums import BookingStatus, PaymentStatus
 from app.schemas.manage import PaymentClaimRequest
@@ -235,22 +235,15 @@ async def test_owner_received_is_attested_idempotent_and_tenant_locked():
     assert "FOR UPDATE" in str(db.queries[0])
 
 
-async def test_not_received_cancels_once_without_refund_obligation(monkeypatch):
+async def test_not_received_cancels_once_without_refund_obligation():
     db = OwnerDatabase()
     db.booking.refund_due = True
-    sent = []
-
-    async def send(*args, **kwargs):
-        assert db.commits == 1
-        sent.append(args)
-
-    monkeypatch.setattr("app.api.v1.operations.dispatch_booking_message", send)
     async with client_for(db) as client:
         url = f"/api/v1/merchants/me/bookings/{db.booking.id}/payment/not-received"
         assert (await client.post(url)).status_code == 200
         assert (await client.post(url)).status_code == 200
-    assert db.commits == len(sent) == 1
-    assert sent[0][3] == "booking_cancelled_by_business_v1"
+    assert db.commits == 1
+    assert [task.kind for task in db.added] == ["PAYMENT_NOT_RECEIVED"]
     assert db.booking.advance_status == "NOT_RECEIVED"
     assert db.booking.booking_status == BookingStatus.CANCELLED
     assert not db.booking.refund_due
@@ -300,7 +293,7 @@ async def test_late_unclaimed_receipt_is_once_keeps_capacity_closed_and_flags_re
     async def forbidden(*args, **kwargs):
         pytest.fail("Late receipt must not enqueue a confirmation")
 
-    monkeypatch.setattr("app.api.v1.operations.enqueue_confirmation", forbidden)
+    monkeypatch.setattr("app.api.v1.operations.add_message_task", forbidden)
     async with client_for(db) as client:
         url = f"/api/v1/merchants/me/bookings/{db.booking.id}/payment/received"
         for _ in range(2):
@@ -335,11 +328,11 @@ async def test_receipt_expiry_serialized_orders_never_reopen_an_expired_hold(
     db.customer.total_bookings_count = 0
     calls = []
 
-    async def enqueue(*args, **kwargs):
-        assert db.commits == 1
+    async def enqueue(session, booking, kind, now):
+        assert session is db and db.commits == 0 and kind == "CONFIRMED"
         calls.append(1)
 
-    monkeypatch.setattr("app.api.v1.operations.enqueue_confirmation", enqueue)
+    monkeypatch.setattr("app.api.v1.operations.add_message_task", enqueue)
     async with client_for(db) as client:
         response = await client.post(
             f"/api/v1/merchants/me/bookings/{db.booking.id}/payment/received",
@@ -373,13 +366,3 @@ async def test_offline_refund_review_requires_attestation(advance, outcome, code
         result = await client.post(url, json={"outcome": outcome, "owner_attested": True})
     assert result.status_code == code
     assert db.booking.refund_due is (code != 200)
-
-
-async def test_awaiting_advance_does_not_enqueue_confirmation(monkeypatch):
-    async def forbidden(*args):
-        pytest.fail("An unpaid hold is not a confirmed booking")
-
-    monkeypatch.setattr(confirmed_bookings, "get_notification_details", forbidden)
-    await confirmed_bookings.enqueue_confirmation(
-        None, SimpleNamespace(booking_status=BookingStatus.PENDING_PAYMENT), None, BackgroundTasks()
-    )

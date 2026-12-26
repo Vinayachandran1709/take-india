@@ -119,7 +119,13 @@ export type AgendaResponse = {
   bookings: AgendaBooking[]
 }
 
+export type MessageKind = 'CONFIRMED' | 'MOVED' | 'CANCELLED_BY_BUSINESS' | 'CANCELLED_AS_ASKED' |
+  'PAYMENT_NOT_RECEIVED' | 'REMINDER' | 'PAYMENT_LINK'
+
 export type OwnerBooking = {
+  pending_message_kind?: MessageKind | null
+  can_send_reminder?: boolean
+  can_send_payment_link?: boolean
   appointment_items?: { label: string; price: string; minutes: number }[] | null
   is_demo: boolean
   id: string

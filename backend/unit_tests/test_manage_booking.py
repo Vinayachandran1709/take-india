@@ -22,14 +22,6 @@ from app.v1_main import app
 NOW = datetime(2030, 1, 6, 0, 0, tzinfo=UTC)
 
 
-@pytest.fixture(autouse=True)
-def prevent_external_messages(monkeypatch):
-    async def stub(*args, **kwargs):
-        return None
-
-    monkeypatch.setattr(manage_module, "dispatch_booking_message", stub)
-
-
 class FakeResult:
     def __init__(self, row):
         self.row = row
@@ -228,20 +220,13 @@ async def test_cancel_locks_booking_and_commits_only_when_permitted():
 
 @pytest.mark.parametrize("action", ["cancel", "reschedule"])
 @pytest.mark.parametrize("consent", [True, False])
-async def test_manage_notifications_respect_consent_after_commit(monkeypatch, action, consent):
+async def test_customer_changes_supersede_draft(monkeypatch, action, consent):
     token, booking, service, merchant = booking_data()
     booking.whatsapp_consent_at = NOW if consent else None
     db = FakeDatabase(booking, service, merchant)
-    sent = []
-
-    async def send(*args, **kwargs):
-        assert db.commits == 1
-        sent.append((args, kwargs))
-
     async def resource(*args, **kwargs):
         return None
 
-    monkeypatch.setattr(manage_module, "dispatch_booking_message", send)
     monkeypatch.setattr(booking_changes, "appointment_resource", resource)
     async with client_for(db) as client:
         response = await client.post(
@@ -251,26 +236,17 @@ async def test_manage_notifications_respect_consent_after_commit(monkeypatch, ac
         )
     assert response.status_code == 200
     assert db.owner_alert[0] == ("OWNER_CANCELLED" if action == "cancel" else "OWNER_MOVED")
-    assert len(sent) == int(consent)
-    if consent:
-        assert sent[0][0][2] == db.customer.phone_number
+    assert sum("UPDATE customer_message_tasks" in str(query) for query in db.statements) == 1
 
 
 async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
     token, booking, service, merchant = booking_data()
     db = FakeDatabase(booking, service, merchant)
-    sent = []
-
     async def available_resource(*args, **kwargs):
         assert kwargs["exclude_booking_id"] == booking.id
         return None
 
-    async def send(*args, **kwargs):
-        assert db.commits == 1
-        sent.append((args, kwargs))
-
     monkeypatch.setattr(booking_changes, "appointment_resource", available_resource)
-    monkeypatch.setattr(manage_module, "dispatch_booking_message", send)
     async with client_for(db) as client:
         response = await client.post(
             f"/api/v1/manage/{token}/reschedule",
@@ -289,12 +265,7 @@ async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
     assert db.statements[2]._for_update_arg is not None
     assert "FROM bookings" in str(db.statements[2])
     assert db.owner_alert[0] == "OWNER_MOVED"
-    assert len(sent) == 1
-    assert sent[0][0][2:5] == (
-        "+919876543210",
-        "reschedule_confirmation_v1",
-        ("Yoga", "Example Studio", "08 Jan 2030, 11:00 AM", f"https://typein.co/manage/{token}"),
-    )
+    assert sum("UPDATE customer_message_tasks" in str(query) for query in db.statements) == 1
 
     service.reschedule_cutoff_hours = None
     async with client_for(db) as client:
@@ -304,7 +275,7 @@ async def test_reschedule_updates_end_time_and_rejects_cutoff(monkeypatch):
         )
     assert denied.status_code == 400
     assert db.commits == 1
-    assert len(sent) == 1
+    assert sum("UPDATE customer_message_tasks" in str(query) for query in db.statements) == 1
 
 
 async def test_batch_reschedule_reassigns_matching_schedule():

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { API, DASH, STORE, DAY, result, control, clock, snapshot, createOwner, ownerSession,
-  intent, publicBooking, book, bookingId, claim, exception, billingEvent, restrictRequests } from './helpers.mjs';
+  intent, publicBooking, book, bookingId, claim, exception, billingEvent, restrictRequests , verifyAlertPhone } from './helpers.mjs';
 
 test('salon customer selects nail-style options and a second consecutive service', async ({ page }) => {
   const owner = await createOwner(page.request, { vertical: 'NAIL_STUDIO', advance: '25' });
@@ -29,7 +29,7 @@ test('salon customer selects nail-style options and a second consecutive service
   await page.getByRole('button', { name: '10:00 AM', exact: true }).click();
   await page.getByLabel('Full name').fill('Synthetic Appointment');
   await page.getByLabel('Mobile number').fill('9000000005');
-  await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
+  await page.getByRole('button', { name: 'Hold my time and pay', exact: true }).click();
   await expect(page.getByText('Complete your advance payment', { exact: true })).toBeVisible();
   const bookings = await result(await owner.call('GET', '/merchants/me/bookings?period=all'));
   expect(bookings.items[0].appointment_items.map(item => item.kind)).toEqual(['service', 'add_on', 'service']);
@@ -44,7 +44,7 @@ test('studio trial uses shared capacity and appears on the owner class roster', 
   await page.getByRole('button', { name: /10:00 AM–11:00 AM/ }).click();
   await page.getByLabel('Full name').fill('Synthetic Trial');
   await page.getByLabel('Mobile number').fill('9000000008');
-  await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
   await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
   const rosterPath = `/merchants/me/bookings?period=all&class_date=${DAY}&class_schedule_id=${owner.batches[0].id}`;
   const roster = await result(await owner.call('GET', rosterPath));
@@ -73,7 +73,7 @@ for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal s
     await page.getByLabel('Business name', { exact: true }).fill(`Synthetic ${id}`);
     await page.getByLabel('Owner name', { exact: true }).fill('Synthetic Owner');
     await page.getByLabel('Business type', { exact: true }).selectOption(vertical);
-    await page.getByLabel('Customer-facing phone').fill('9000000001');
+    await page.getByLabel('Business WhatsApp number (customers message this number)').fill('9000000001');
     await page.getByLabel('City', { exact: true }).fill('Chennai');
     await page.getByLabel('Booking link name').fill(`synthetic-${id}`);
     await page.getByRole('button', { name: 'Save business details' }).click();
@@ -96,6 +96,7 @@ for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal s
     const merchant = await result(await page.request.get(`${API}/auth/me`, { headers: { Origin: DASH } }));
     const nonce = await result(await page.request.get(`${API}/auth/csrf`, { headers: { Origin: DASH } }));
     const owner = await ownerSession(page.request, merchant, email, password, nonce.csrf_token);
+    await verifyAlertPhone(owner);
     await page.goto(`/${merchant.slug}`);
     await expect(page.getByText(label, { exact: true })).toBeVisible();
     if (vertical === 'SALON') {
@@ -107,14 +108,14 @@ for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal s
     await page.getByRole('button', { name: vertical === 'YOGA_DANCE' ? /10:00 AM–11:00 AM/ : '10:00 AM', exact: vertical !== 'YOGA_DANCE' }).click();
     await page.getByLabel('Full name').fill('Synthetic Customer');
     await page.getByLabel('Mobile number').fill('9000000002');
-    await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
     await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
     const saved = await snapshot(owner);
     expect(saved.bookings.length === 1 && saved.bookings[0].status === 'CONFIRMED').toBe(true);
     await control(owner.request, 'idle', {});
     const notified = (await snapshot(owner)).logs;
-    expect(notified.length).toBe(2);
-    expect(notified.map(row => row.template).sort()).toEqual(['booking_confirmation_v1', 'owner_new_booking_v1']);
+    expect(notified.map(row => row.template)).toEqual(['owner_new_booking_v1']);
+    expect((await result(await owner.call('GET', '/merchants/me/message-tasks'))).items.map(item => item.kind)).toEqual(['CONFIRMED']);
     const download = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Add to calendar (.ics)' }).click();
     expect((await download).suggestedFilename()).toBe('typein-booking.ics');
@@ -166,11 +167,14 @@ test('advance hold claim receipt not-received and late receipt preserve capacity
   expect(state.logs.map(l=>l.template)).toEqual(['owner_new_booking_v1']);
   expect((await publicBooking(owner,{start_time:'11:00'})).status()).toBe(409);
   const id = state.bookings[0].id;
+  const pendingDrafts = async () => (await result(await owner.call('GET', '/merchants/me/message-tasks'))).items;
   await result(await owner.call('POST', `/merchants/me/bookings/${id}/payment/received`, { received: true }));
   await result(await owner.call('POST', `/merchants/me/bookings/${id}/payment/received`, { received: true }));
+  expect((await pendingDrafts()).map(row => [row.booking_id, row.kind])).toEqual([[id, 'CONFIRMED']]);
   await result(await owner.call('POST', `/merchants/me/bookings/${id}/cancel`));
   await control(owner.request, 'idle', {});
-  expect((await snapshot(owner)).logs.length).toBe(3);
+  expect((await pendingDrafts()).map(row => [row.booking_id, row.kind])).toEqual([[id, 'CANCELLED_BY_BUSINESS']]);
+  expect((await snapshot(owner)).logs.map(row => row.template)).toEqual(['owner_new_booking_v1']);
   state = await snapshot(owner);
   expect(state.bookings[0].refund_due && state.bookings[0].advance === 'RECEIVED').toBe(true);
   const other = await book(owner, { customer_phone: '9000000003', start_time: '11:00' });
@@ -212,9 +216,11 @@ test('strict cutoff boundaries owner attestation and old manage links work on th
   await result(await owner.call('POST', `/merchants/me/bookings/${id}/reschedule`, { ...target, customer_agreed: true }));
   managed = await result(await owner.request.get(url));
   expect(managed.booking_date === '2030-01-08' && managed.start_time === '11:00:00' && !managed.refund_due).toBe(true);
-  // Original bearer link still works; no merchant subscription permission is added.
-  await clock(owner.request, '2030-02-02T00:00:00+00:00');
+  // Original link works until seven days after the moved visit ends.
+  await clock(owner.request, '2030-01-15T06:29:59+00:00');
   expect((await owner.request.get(url)).status()).toBe(200);
+  await clock(owner.request, '2030-01-15T06:30:00+00:00');
+  expect((await owner.request.get(url)).status()).toBe(404);
 });
 
 test('all five exceptions stale-preview rejection overlapping resources and idempotent cancellation', async ({ page }) => {
@@ -228,12 +234,14 @@ test('all five exceptions stale-preview rejection overlapping resources and idem
   await result(await refreshed.confirm());
   await control(owner.request, 'idle', {});
   const notifications = (await snapshot(owner)).logs;
-  expect(notifications.length).toBe(4);
+  expect(notifications.length).toBe(2);
   for (const booking of (await snapshot(owner)).bookings) {
     expect(notifications.filter(row => row.booking_id === booking.id).map(row => row.template).sort()).toEqual([
-      'booking_cancelled_by_business_v1', 'owner_new_booking_v1',
+      'owner_new_booking_v1',
     ]);
   }
+  expect((await result(await owner.call('GET', '/merchants/me/message-tasks'))).items.map(item => item.kind))
+    .toEqual(['CANCELLED_BY_BUSINESS', 'CANCELLED_BY_BUSINESS']);
   const count = (await snapshot(owner)).logs.length;
   await result(await refreshed.confirm());
   const closed = await snapshot(owner);
@@ -301,8 +309,9 @@ test('manual overrides attendance customer definitions safe CSV and tenant isola
   await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
 });
 
-test('all six notification triggers signed receipts dedupe order and owner fallback use actual logs', async ({ page }) => {
+test('owner-only notification triggers signed receipts dedupe order and fallback use actual logs', async ({ page }) => {
   const owner = await createOwner(page.request);
+  await verifyAlertPhone(owner);
   const first = await book(owner, { whatsapp_consent: true });
   await result(await owner.request.post(`${API}/manage/${first.management_token}/reschedule`, { data: { new_booking_date: '2030-01-08', new_start_time: '11:00' } }));
   await result(await owner.request.post(`${API}/manage/${first.management_token}/cancel`));
@@ -311,8 +320,7 @@ test('all six notification triggers signed receipts dedupe order and owner fallb
   await control(owner.request, 'idle', {});
   let inbox = await control(owner.request, 'inbox');
   expect(new Set(inbox.messages.map(message => message.template))).toEqual(new Set([
-    'booking_confirmation_v1', 'reschedule_confirmation_v1', 'booking_cancelled_v1',
-    'booking_cancelled_by_business_v1', 'owner_new_booking_v1', 'owner_booking_changed_v1',
+    'owner_new_booking_v1', 'owner_booking_changed_v1',
   ]));
   const id = inbox.messages[0].id;
   const counts = (await snapshot(owner)).inbox_counts;
@@ -329,9 +337,9 @@ test('all six notification triggers signed receipts dedupe order and owner fallb
   await control(owner.request, 'idle', {});
   const saved = await snapshot(owner);
   expect(saved.bookings.find(b => b.reference === unaffected.booking_reference).status).toBe('CONFIRMED');
-  expect(saved.logs.filter(row => row.status === 'failed' && row.attempts === 1).length).toBe(2);
+  expect(saved.logs.filter(row => row.status === 'failed' && row.attempts === 1).length).toBe(1);
   inbox = await control(owner.request, 'inbox');
-  expect(inbox.emails.filter(mail => mail.to === owner.email && mail.subject === 'typein booking update').length).toBe(1);
+  expect(inbox.emails.filter(mail => mail.to === owner.email && mail.subject === 'typein: New booking').length).toBe(1);
 });
 
 test('trial Checkout is transitional cancellation preserves trial and resubscription is owned', async ({ page, browser }) => {

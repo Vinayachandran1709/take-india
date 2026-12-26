@@ -21,17 +21,17 @@ test('blank booking date and one optional generic note require an explicit discl
   await expect(note).toHaveCount(1); expect(await note.getAttribute('required')).toBeNull();
   await expect(page.getByLabel('Note for the business (optional)')).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: /WhatsApp/ })).toHaveCount(0);
-  await expect(page.getByText(/you agree to receive booking updates for/)).toBeVisible();
+  await expect(page.getByText(/can message you on WhatsApp about this booking/)).toBeVisible();
   await page.getByLabel('Booking date', { exact: true }).fill(DAY);
   await page.getByRole('button', { name: '10:00 AM', exact: true }).click();
   await page.getByLabel('Full name').fill('Synthetic Input Customer');
   await page.getByLabel('Mobile number').fill('9000000002');
   const submitted = page.waitForResponse(response => response.url() === `${API}/bookings/initiate` && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Confirm booking & WhatsApp updates', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
   const saved = await result(await submitted, 201);
   expect(saved.booking_status).toBe('CONFIRMED');
   await control(page.request, 'idle', {});
-  expect((await snapshot(owner)).logs.map(row => row.template).sort()).toEqual(['booking_confirmation_v1', 'owner_new_booking_v1']);
+  expect((await snapshot(owner)).logs.map(row => row.template).sort()).toEqual(['owner_new_booking_v1']);
 });
 
 test('no customer cancellation keeps rescheduling and internally assigned staff with no public names', async ({ page, browser }) => {
@@ -88,7 +88,8 @@ test('owner and private-link withdrawals are tenant-scoped idempotent and stop f
     return totals;
   }, {});
   const before = counts(baselineLogs);
-  expect(before.booking_confirmation_v1).toBe(1);
+  expect(before.booking_confirmation_v1).toBeUndefined();
+  expect((await result(await owner.call('GET', '/merchants/me/message-tasks'))).total).toBe(1);
   expect(before.owner_new_booking_v1).toBe(1);
   const otherContext = await browser.newContext();
   try {
@@ -98,6 +99,7 @@ test('owner and private-link withdrawals are tenant-scoped idempotent and stop f
   for (let n = 0; n < 2; n++) expect((await result(await owner.call('POST', `/merchant/bookings/${id}/whatsapp/stop`, {}))).whatsapp_updates_enabled).toBe(false);
   const rows = await result(await owner.call('GET', '/merchants/me/bookings?period=all'));
   expect(rows.items[0].can_message).toBe(false);
+  expect((await result(await owner.call('GET', '/merchants/me/message-tasks'))).total).toBe(0);
   await result(await page.request.post(`${API}/manage/${saved.management_token}/reschedule`, { data: { new_booking_date: DAY, new_start_time: '11:00' } }));
   await control(page.request, 'idle', {});
   const afterReschedule = (await snapshot(owner)).logs;
@@ -106,8 +108,8 @@ test('owner and private-link withdrawals are tenant-scoped idempotent and stop f
     owner_booking_changed_v1: (before.owner_booking_changed_v1 ?? 0) + 1 });
   expect((await page.request.post(`${API}/manage/${'a'.repeat(64)}/whatsapp/stop`)).status()).toBe(404);
   await page.goto(`${STORE}/manage/${saved.management_token}`);
-  await page.getByRole('button', { name: 'Stop WhatsApp updates for this booking', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('WhatsApp updates for this booking are off');
+  await page.getByRole('button', { name: 'Stop WhatsApp messages from ' + owner.merchant.business_name, exact: true }).click();
+  await expect(page.getByRole('status')).toContainText(owner.merchant.business_name + ' has been asked not to message you on WhatsApp.');
   for (let n = 0; n < 2; n++) await result(await page.request.post(`${API}/manage/${saved.management_token}/whatsapp/stop`));
   await result(await page.request.post(`${API}/manage/${saved.management_token}/cancel`));
   await control(page.request, 'idle', {});
@@ -115,7 +117,7 @@ test('owner and private-link withdrawals are tenant-scoped idempotent and stop f
   expect(finalLogs.length).toBe(baseline + 2);
   expect(counts(finalLogs)).toEqual({ ...before,
     owner_booking_changed_v1: (before.owner_booking_changed_v1 ?? 0) + 2 });
-  expect(finalLogs.filter(row => row.template === 'booking_confirmation_v1').length).toBe(1);
+  expect(finalLogs.filter(row => row.template === 'booking_confirmation_v1').length).toBe(0);
   expect(finalLogs.filter(row => ['reschedule_confirmation_v1', 'booking_cancelled_v1'].includes(row.template)).length).toBe(0);
 });
 

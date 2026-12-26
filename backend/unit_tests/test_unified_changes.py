@@ -90,15 +90,8 @@ class OwnerDatabase(Database):
         self.added.append(value)
 
 
-async def test_owner_cancel_is_once_and_business_notification_is_after_commit(monkeypatch):
+async def test_owner_cancel_makes_one_business_cancellation_draft():
     db = OwnerDatabase()
-    sent = []
-
-    async def send(*args, **kwargs):
-        assert db.commits == 1
-        sent.append((args, kwargs))
-
-    monkeypatch.setattr(operations, "dispatch_booking_message", send)
     async with client_for(db) as client:
         path = f"/api/v1/merchants/me/bookings/{db.booking.id}/cancel"
         first = await client.post(path)
@@ -106,8 +99,7 @@ async def test_owner_cancel_is_once_and_business_notification_is_after_commit(mo
     assert first.status_code == second.status_code == 200
     assert db.commits == 1
     assert db.booking.refund_due is True
-    assert len(sent) == 1
-    assert sent[0][0][3] == "booking_cancelled_by_business_v1"
+    assert [task.kind for task in db.added] == ["CANCELLED_BY_BUSINESS"]
     assert "FOR UPDATE" in str(db.queries[0])
     assert db.merchant.id in db.queries[0].compile().params.values()
 
@@ -138,18 +130,12 @@ async def test_owner_reschedule_keeps_old_link_refund_and_shared_validation(monk
     db = OwnerDatabase()
     db.booking.refund_due = True
     calls = []
-    sent = []
 
     async def move(session, booking, service, merchant, payload, now):
         calls.append((session, booking.id, merchant.id))
         booking.booking_date, booking.start_time = payload.new_booking_date, payload.new_start_time
 
-    async def send(*args, **kwargs):
-        assert db.commits == 1
-        sent.append(args)
-
     monkeypatch.setattr(operations, "move_booking", move)
-    monkeypatch.setattr(operations, "dispatch_booking_message", send)
     async with client_for(db) as client:
         result = await client.post(
             f"/api/v1/merchants/me/bookings/{db.booking.id}/reschedule", json={
@@ -158,22 +144,17 @@ async def test_owner_reschedule_keeps_old_link_refund_and_shared_validation(monk
             },
         )
     assert result.status_code == 200
-    assert len(calls) == len(sent) == len(db.added) == 1
-    assert sent[0][3] == "reschedule_confirmation_v1"
+    assert len(calls) == len(db.added) == 1
+    assert db.added[0].kind == "MOVED"
     assert db.booking.refund_due is True
     assert db.booking.management_token_hash == "a" * 64
-    assert len(db.added[0].token_hash) == 64
-    assert not hasattr(db.added[0], "token")
+    assert db.added[0].booking_id == db.booking.id
     assert db.added[0].merchant_id == db.merchant.id
 
 
-async def test_owner_cancel_absent_booking_and_consent_are_safe(monkeypatch):
+async def test_owner_cancel_absent_booking_and_consent_are_safe():
     db = OwnerDatabase()
 
-    async def forbidden(*args, **kwargs):
-        pytest.fail("No notification without consent")
-
-    monkeypatch.setattr(operations, "dispatch_booking_message", forbidden)
     db.booking.whatsapp_consent_at = None
     async with client_for(db) as client:
         result = await client.post(f"/api/v1/merchants/me/bookings/{db.booking.id}/cancel")
@@ -181,17 +162,14 @@ async def test_owner_cancel_absent_booking_and_consent_are_safe(monkeypatch):
         missing = await client.post(f"/api/v1/merchants/me/bookings/{uuid4()}/cancel")
     assert result.status_code == 200
     assert missing.status_code == 404
+    assert not db.added
 
 @pytest.mark.parametrize("payload,customer", [
     (None, False), ({"reason": "BUSINESS"}, False), ({"reason": "CUSTOMER_REQUEST"}, True),
 ])
-async def test_owner_cancellation_reason_and_timestamp(payload, customer, monkeypatch):
+async def test_owner_cancellation_reason_and_timestamp(payload, customer):
     db = OwnerDatabase()
 
-    async def notify(*args, **kwargs):
-        pass
-
-    monkeypatch.setattr(operations, "notify_owner_action", notify)
     async with client_for(db) as client:
         result = await client.post(
             f"/api/v1/merchants/me/bookings/{db.booking.id}/cancel", json=payload,
@@ -200,3 +178,6 @@ async def test_owner_cancellation_reason_and_timestamp(payload, customer, monkey
     assert db.booking.cancelled_by_customer is customer
     assert db.booking.cancelled_at == NOW
     assert db.commits == 1
+    assert [task.kind for task in db.added] == [
+        "CANCELLED_AS_ASKED" if customer else "CANCELLED_BY_BUSINESS",
+    ]

@@ -5,12 +5,11 @@ import json
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, BackgroundTasks, Response
+from fastapi import APIRouter, Response
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
-from app.api.v1.operations import notify_owner_action
 from app.core.clock import require_aware_utc
 from app.core.exceptions import AppError
 from app.models import BatchSchedule, Booking, Merchant, ScheduleException, Service, StaffMember
@@ -18,6 +17,7 @@ from app.models.enums import BookingMode
 from app.schemas.exceptions import ExceptionConfirmation, ExceptionDraft, ExceptionOperation
 from app.services.availability_service import local_datetime, occupying_booking
 from app.services.change_policy import cancel_booking
+from app.services.customer_messages import add_message_task
 from app.services.schedule_exceptions import (
     conflicts,
     daily_sessions,
@@ -390,7 +390,6 @@ async def confirm_exception(
     merchant: CurrentMerchant,
     db: DatabaseSession,
     clock: CurrentClock,
-    background_tasks: BackgroundTasks,
 ):
     operation = payload.operation
     await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
@@ -469,6 +468,7 @@ async def confirm_exception(
             )
         else:
             cancel_booking(booking, now=now)
+            await add_message_task(db, booking, "CANCELLED_BY_BUSINESS", now)
     await persist(db)
     await persist(db, commit=True)
     if kept:
@@ -478,6 +478,4 @@ async def confirm_exception(
             "cancelled": 0,
             "idempotent": False,
         }
-    for booking, service in affected:
-        await notify_owner_action(db, merchant, booking, service, background_tasks)
     return {"exception": output(result), "cancelled": len(affected), "idempotent": False}

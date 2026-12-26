@@ -112,18 +112,18 @@ async def preview(client, body):
             "confirm_cancellations": True}, result
 
 
-async def test_cancellation_requires_preview_and_attestation_then_notifies_once_after_commit(
+async def test_cancellation_requires_preview_and_attestation_then_creates_one_draft_in_transaction(
     monkeypatch,
 ):
     db = ExceptionDatabase()
     sent = []
 
-    async def notify(session, merchant, booking, service, tasks):
-        assert db.commits == 1
+    async def notify(session, booking, kind, now):
+        assert session is db and db.commits == 0 and kind == "CANCELLED_BY_BUSINESS"
         assert booking.booking_status == BookingStatus.CANCELLED
         sent.append(booking.id)
 
-    monkeypatch.setattr(endpoints, "notify_owner_action", notify)
+    monkeypatch.setattr(endpoints, "add_message_task", notify)
     async with client_for(db) as client:
         confirmation, result = await preview(client, operation(db, "CANCEL_SESSION"))
         assert len(result["affected"]) == 1
@@ -161,10 +161,10 @@ async def test_changed_capacity_and_teacher_cancel_existing_bookings_without_mov
     db = ExceptionDatabase()
     teacher_id = next(iter(db.teachers))
 
-    async def notify(*args):
-        assert db.commits == 1
+    async def notify(session, booking, kind, now):
+        assert session is db and db.commits == 0 and kind == "CANCELLED_BY_BUSINESS"
 
-    monkeypatch.setattr(endpoints, "notify_owner_action", notify)
+    monkeypatch.setattr(endpoints, "add_message_task", notify)
     async with client_for(db) as client:
         confirmation, _ = await preview(client, operation(db, "CHANGE_SESSION",
             start_time="13:00", end_time="14:00", max_capacity=1,
@@ -186,9 +186,9 @@ async def test_overlap_rejected_with_explanation_but_independent_staff_off_allow
     db = ExceptionDatabase()
 
     async def notify(*args):
-        pass
+        pytest.fail("An unaffected booking should not create a message task")
 
-    monkeypatch.setattr(endpoints, "notify_owner_action", notify)
+    monkeypatch.setattr(endpoints, "add_message_task", notify)
     first, second = db.teachers
     async with client_for(db) as client:
         for teacher in (first, second):
@@ -208,9 +208,9 @@ async def test_extra_session_has_distinct_dated_capacity_identity_and_removal_pr
     db = ExceptionDatabase()
 
     async def notify(*args):
-        pass
+        pytest.fail("An unaffected booking should not create a message task")
 
-    monkeypatch.setattr(endpoints, "notify_owner_action", notify)
+    monkeypatch.setattr(endpoints, "add_message_task", notify)
     async with client_for(db) as client:
         confirmation, result = await preview(client, operation(db, "EXTRA_SESSION",
             service_id=str(db.service.id), start_time="15:00", end_time="16:00", max_capacity=3))

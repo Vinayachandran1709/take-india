@@ -53,3 +53,28 @@ Verified means local code review and applicable automated tests only. See [test 
 - Owner email and WhatsApp checks, dashboard controls and verification page added. Inbound verification uses the existing signed webhook and stores digests instead of raw codes.
 - Ruff passed. Focused Python suite 51 passed. Contact settings and email confirmation browser checks passed on desktop and mobile. Synthetic mobile captures are in work/stage-1-screens.
 - No provider operation or shared migration performed. Next package is 4.
+
+## 26 December 2026, Asia/Calcutta — Stage 1 Package 4
+
+- Stage 1 worktree commit d492ac9 adds transactional owner alerts and a bounded delivery worker. The template set remains v1. Alert links target the booking on the configured dashboard.
+- Ruff and the 412-test guarded unit suite passed. The guarded fresh PostgreSQL suite passed all 50 checks, including rollback, double-claim protection and idempotent owner email fallback. Run e8ae013399b1dc9dd40a2cdab8159249. No real provider call or shared migration.
+
+## 26 December 2026, Asia/Calcutta — Stage 1 Package 5
+
+- Replaced automated customer booking WhatsApp sends with tenant-scoped owner drafts. Protected private links were checked against the seven-day expiry requested by Package 5. Only the signed inbound reply and verified owner alert worker can reach the WhatsApp transport.
+- Reproduced the inherited verification timeout by holding the booking page's JavaScript. The rendered date field accepted input before the change handler existed, and the time slot never appeared. The booking date now enables after hydration. The original verification assertions are retained.
+- Both frontend type, lint and production build checks passed in the isolated worktree. Browser artifacts and guarded database checks are recorded below when complete. No push, deployment, shared migration, real email or WhatsApp send.
+
+- PostgreSQL passed 51 of 51 on disposable target 05b7474f4bc5e1b3b0e0adfa9100e303. The first run found that the new test used the same slug and email for both synthetic owners. The test now uses distinct merchants and checks cross-account reads and writes, one pending draft, token hashing and repeated status updates.
+- A later mocked run timed out on the class timetable in desktop Chrome. Holding its JavaScript reproduced the same early-input loss on desktop and mobile. Both date inputs now share the hydration check. The existing timetable and verification assertions remain.
+- The guarded Python suite passed 409, Node passed 51, and the offline release checks passed 113. See the Stage 1 browser and screenshot artifacts under work. Packages 6–15 remain outside this run.
+- All 48 mocked browser cases passed on desktop and mobile, including the original expired-verification journey and both delayed-script checks. The stand-alone waitlist suite passed all 42 with its synthetic loopback origin configured.
+- The first full browser and acceptance runs stopped before creating containers because the local Docker engine was offline. No browser case or database operation started in those runs.
+- After Docker recovered, I stopped the first full browser run when the old onboarding phone label repeatedly blocked signup. The full and acceptance test locators now use the current phone and manual-booking consent labels. The form readiness check covers all booking fields, including service selections and customer details.
+
+## 27 December 2026, Asia/Calcutta — Stage 1 browser verification
+
+- The current storefront passed route type generation, TypeScript, lint and production build. Mocked Chromium passed all 48 cases and all 13 captures are 390 pixels wide.
+- After the engine recovered, the first completed guarded runs passed 60 of 62 full cases and 10 of 14 acceptance cases. The failing expectations used the raw management date or counted customer provider sends removed by Package 5. The tests now check the formatted moved date, the exact replacement draft and the retained owner-only provider alert. The all-owner messaging scenarios already passed in both viewports.
+- Final guarded runs passed 62 of 62 full cases and 14 of 14 acceptance cases on test commit 9cdb2a402d7abae95140178e14d8bc2f3744de3a. The latest mocked report passed all 48. Every browser case passed on its first attempt in those final runs, with no global, browser or server errors recorded. All 13 mobile captures were checked at exactly 390 pixels.
+- Package 5 is complete in the local worktree. The next package is 6. There was no push, deployment, shared migration or real provider operation.

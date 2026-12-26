@@ -13,8 +13,8 @@ from app.services.whatsapp_service import send_payload
 
 WINDOW = timedelta(hours=24)
 TEXT = (
-    "This typein number sends booking updates only. For help, open the business's "
-    "booking page and tap Call or WhatsApp to contact the business directly."
+    "This number only sends booking alerts to business owners. "
+    "To talk to a business, open its booking page and tap WhatsApp."
 )
 USER_TYPES = {
     "text",

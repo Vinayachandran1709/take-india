@@ -1,5 +1,6 @@
 import { displayTime } from '../lib/time'
 import { TimeInput } from './TimeInput'
+import { MessageSheet } from './MessageSheet'
 import { PrivateLink } from '../components/PrivateLink'
 import { useEffect, useState, type FormEvent } from 'react'
 
@@ -29,7 +30,9 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
   const [slots, setSlots] = useState<{ key: string; items: Slot[]; quote?: Quote }>({ key: '', items: [] })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [pending, setPending] = useState<{id:string; phone:string; consent:boolean}>()
+  const [pending, setPending] = useState<string>()
+  const [draft, setDraft] = useState<{id: string; name: string; kind: 'CONFIRMED' | 'PAYMENT_LINK'}>()
+  const [showDraft, setShowDraft] = useState(false)
   const [message, setMessage] = useState('')
   const key = JSON.stringify([serviceId, date, variant, extras, addons])
   const service = options?.services.find((item) => item.id === serviceId)
@@ -80,7 +83,12 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
     setBusy(true); setError(''); setMessage(''); setPending(undefined)
     try {
       const { data } = await api.post<{ owner_booking_id: string; booking_reference: string; booking_status: string }>('/bookings/manual', payload)
-      if (data.booking_status === 'PENDING_PAYMENT') setPending({id:data.owner_booking_id,phone:String(values.get('phone')),consent:values.has('consent')})
+      setPending(data.booking_status === 'PENDING_PAYMENT' ? data.owner_booking_id : undefined)
+      setShowDraft(false)
+      setDraft(values.has('consent') ? {
+        id: data.owner_booking_id, name: String(values.get('name')),
+        kind: data.booking_status === 'CONFIRMED' ? 'CONFIRMED' : 'PAYMENT_LINK',
+      } : undefined)
       setMessage(`${data.booking_reference}: ${data.booking_status === 'CONFIRMED' ? 'confirmed' : 'Pending payment (30 minutes) — mark received only after checking the actual payment'}.`)
       selectService(''); setDate(''); form.reset(); onDone()
     } catch (error) { setError(errorMessage(error)) }
@@ -121,8 +129,13 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
       <label>Customer phone<input required name="phone" type="tel" /></label>
       <label>Customer note (optional)<textarea name="note" maxLength={500}/></label>
       {ready && fields.map((field) => field.field_type === 'FILE_UPLOAD' ? null : field.field_type === 'BOOLEAN' ? <label className="flex items-center gap-2" key={field.id}><input type="checkbox" checked={Boolean(custom[field.field_label])} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.checked })} />{field.field_label}</label> : <label key={field.id}>{field.field_label}{field.is_required ? ' *' : ''}{field.field_type === 'DROPDOWN' ? <select required={field.is_required} value={String(custom[field.field_label] ?? '')} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.value })}><option value="">Choose</option>{field.options?.map((option) => <option key={option}>{option}</option>)}</select> : <input required={field.is_required} value={String(custom[field.field_label] ?? '')} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.value })} />}</label>)}
-      <label className="sm:col-span-2 flex items-start gap-2"><input type="checkbox" name="consent" />The customer agreed to WhatsApp updates about this booking. Send their confirmation if available.</label>
+      <label className="sm:col-span-2 flex items-start gap-2"><input type="checkbox" name="consent" />The customer agreed that we can message them on WhatsApp about this booking.</label>
       <button className="primary" disabled={busy || !ready || !chosen}>{busy ? 'Saving…' : 'Add booking'}</button>
-    </form>{pending && <PrivateLink {...pending} pending />}{error && <p role="alert" className="mt-3 text-red-700">{error}</p>}{message && <p role="status" className="mt-3">{message}</p>}
+    </form>{pending && <PrivateLink id={pending} />}
+    {draft && <button className="secondary mt-3 min-h-11" onClick={() => setShowDraft(true)}>
+      {draft.kind === 'CONFIRMED' ? 'Send confirmation on WhatsApp' : 'Send payment link'}
+    </button>}
+    {draft && showDraft && <MessageSheet {...draft} onClose={() => setShowDraft(false)}
+      onTaskChanged={onDone} />}{error && <p role="alert" className="mt-3 text-red-700">{error}</p>}{message && <p role="status" className="mt-3">{message}</p>}
   </section>
 }

@@ -1,5 +1,7 @@
 "use client";
 import { displayTime } from "@/lib/time";
+import { useHydrated } from "@/lib/use-hydrated";
+import { waLink, whenText } from "@/lib/whatsapp";
 import { TimeInput } from '@/components/time-input';
 
 
@@ -25,7 +27,9 @@ function shortTime(value: string): string {
   return displayTime(value);
 }
 
-export function BookingForm({ retainAdvance, slug, service, otherServices = [], businessName, minDate, initialDate, initialSession }: { retainAdvance?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; minDate: string; initialDate: string; initialSession: string }) {
+export function BookingForm({ retainAdvance, slug, service, otherServices = [], businessName, businessPhone, businessVertical, minDate, initialDate, initialSession }: { retainAdvance?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; businessPhone?: string | null; businessVertical?: string | null; minDate: string; initialDate: string; initialSession: string }) {
+  const hydrated = useHydrated();
+  const [copyStatus, setCopyStatus] = useState("");
   const [selection, setSelection] = useState<AppointmentSelection>({ variant_id: null, add_on_ids: [], additional_service_ids: [] });
   const [useDemo, setUseDemo] = useState(false);
   const [bookingDate, setBookingDate] = useState(initialDate);
@@ -158,6 +162,20 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
   }
 
   if (result) {
+    const confirmed = result.booking_status === "CONFIRMED";
+    const date = whenText(result.booking_date, result.start_time);
+    const title = businessVertical === "BEAUTY_CLINIC" || businessVertical === "HEALTH_WELLNESS" ? "a visit" : service.title;
+    const message = "Hi " + businessName + ", I booked " + title + " for " + date + ". Name: " + name + ". Booking " + result.booking_reference + ".";
+    const managePath = result.management_token ? "/manage/" + encodeURIComponent(result.management_token) : null;
+    async function copyBookingLink() {
+      if (!managePath) return;
+      try {
+        await navigator.clipboard.writeText(new URL(managePath, window.location.origin).href);
+        setCopyStatus("Link copied. Save it to change your booking later.");
+      } catch {
+        setCopyStatus("Could not copy the link. Open the booking and copy its address.");
+      }
+    }
     return (
       <section className="rounded-3xl border border-[#b8dbc8] bg-[#f3fbf6] p-6 shadow-sm sm:p-8">
         <CheckCircle2 className="text-[var(--brand)]" size={38} aria-hidden="true" />
@@ -165,104 +183,110 @@ export function BookingForm({ retainAdvance, slug, service, otherServices = [], 
           {result.booking_status === "PENDING_PAYMENT" ? "Complete your advance payment" : result.booking_status === "PAYMENT_UNDER_REVIEW" ? "Payment under review" : "Booking confirmed!"}
         </p>
         <h2 className="mt-2 text-3xl font-bold tracking-tight">{result.booking_reference}</h2>
-        <dl className="mt-6 grid grid-cols-2 gap-4 text-sm">
-          <div><dt className="text-[var(--muted)]">Date</dt><dd className="mt-1 font-semibold">{result.booking_date}</dd></div>
-          <div><dt className="text-[var(--muted)]">Time</dt><dd className="mt-1 font-semibold">{shortTime(result.start_time)}–{shortTime(result.end_time)}</dd></div>
-        </dl>
-        <p className="mt-6 rounded-2xl bg-white p-4 text-sm leading-6 text-[var(--muted)]">
-          {result.booking_status === "PENDING_PAYMENT" ? "Your space is temporarily held; the booking is not confirmed yet." : result.advance_status === "CLAIMED" ? "Your slot is held until the business verifies your advance. Please wait for confirmation." : "Booking confirmed."} {whatsappConsent && result.booking_status === "CONFIRMED"
-            ? "If WhatsApp updates are available, we will send this booking's details there."
-            : "Use the link below to view or manage your booking."}
-        </p>
+        <p className="mt-6 text-sm font-semibold">{date}–{shortTime(result.end_time)}</p>
+        {!confirmed && <p className="mt-6 rounded-2xl bg-white p-4 text-sm leading-6 text-[var(--muted)]">
+          {result.booking_status === "PENDING_PAYMENT" ? "Your space is temporarily held; the booking is not confirmed yet." : "Your slot is held until the business verifies your advance. Please wait for confirmation."}
+          {" "}Use the link below to view or manage your booking.
+        </p>}
         {result.payment && result.hold_expires_at && <PaymentPanel payment={result.payment} expiresAt={result.hold_expires_at} serverNow={result.server_now} token={result.management_token}
           onClaimed={() => setResult({ ...result, booking_status: "PAYMENT_UNDER_REVIEW", advance_status: "CLAIMED", payment: null, hold_expires_at: null })} />}
-        {result.management_token && <Link className="mt-5 inline-block rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white"
-          href={`/manage/${encodeURIComponent(result.management_token)}`}>
-          View or manage this booking
-        </Link>}
-        {result.management_token && result.booking_status === "CONFIRMED" && <a className="mt-4 block font-semibold text-[var(--brand)] underline" href={`${apiBaseUrl}/manage/${encodeURIComponent(result.management_token)}/calendar`} referrerPolicy="no-referrer">Add to calendar (.ics)</a>}
+        {confirmed && businessPhone && <a className="mt-5 inline-block rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white"
+          href={waLink(businessPhone, message)} target="_blank" rel="noopener noreferrer">
+          Send details to {businessName} on WhatsApp
+        </a>}
+        {managePath && <Link className="mt-5 inline-block rounded-xl border border-[var(--border)] px-5 py-3 font-bold"
+          href={managePath}>View or change this booking</Link>}
+        {confirmed && managePath && <>
+          <button className="mt-4 block min-h-11 rounded-xl border border-[var(--border)] px-4 py-3 font-semibold"
+            onClick={() => void copyBookingLink()}>Copy my booking link</button>
+          {copyStatus && <p role="status" className="mt-2">{copyStatus}</p>}
+          <a className="mt-4 block font-semibold text-[var(--brand)] underline" href={apiBaseUrl + managePath + "/calendar"} referrerPolicy="no-referrer">Add to calendar (.ics)</a>
+        </>}
+        {confirmed && <p className="mt-5 text-sm">Save your booking link. {businessName} can message you on WhatsApp if anything changes.</p>}
       </section>
     );
   }
 
   return (
-    <form id="booking-form" onSubmit={submit} className="min-w-0 scroll-mt-5 space-y-7">
-      {service.booking_mode === "APPOINTMENT" && <AppointmentOptions service={service} otherServices={otherServices}
-        selection={selection} quote={quote} onChange={value => {
-          setSelection(value); setAvailabilityState("loading"); setSelectedSlot(null); setStaffId(""); setAgreed(false);
-        }} />}
-      <section className="min-w-0 overflow-hidden rounded-3xl border border-[var(--border)] bg-white p-5 shadow-sm sm:p-7">
-        <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarDays size={19} /> Choose a date</h2>
-        {Boolean(service.demo_seats_per_session) && <label className="mt-4 flex gap-2">
-          <input type="checkbox" checked={useDemo} onChange={event => {
-            setUseDemo(event.target.checked); setSelectedSlot(null); setAgreed(false);
-          }} /> Book a free trial seat · one per person at this business
-        </label>}
-        <label className="mt-4 block text-sm font-semibold">Booking date<input type="date" min={minDate} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4 outline-none focus:border-[var(--brand)]" /></label>
-        <div className="mt-5">
-          {availabilityState === "loading" && <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><LoaderCircle className="animate-spin" size={17} /> Checking live availability…</p>}
-          {availabilityState === "error" && <p className="text-sm text-red-700">Availability could not be loaded. Try another date.</p>}
-          {bookingDate && availabilityState === "ready" && service.booking_mode !== "CUSTOM_ORDER" &&
-            !slots.some(slot => slot.available && (!useDemo || slot.demo_seats_remaining)) &&
-            <p className="rounded-xl bg-[#fff7e8] p-4 text-sm text-[#7b5717]">
-              {useDemo ? "No free trial seats are available on this date." : "No times are available on this date."}
-            </p>}
-          {service.booking_mode === "APPOINTMENT" && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {slots.filter((slot) => slot.available).map((slot) => (
-                <button key={slot.start_time} type="button" onClick={() => { setSelectedSlot(slot); setStaffId(""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedSlot?.start_time === slot.start_time ? "border-[var(--brand)] bg-[#edf7f1] text-[var(--brand)]" : "border-[var(--border)]"}`}>
-                  {shortTime(slot.start_time)}
-                </button>
-              ))}
-            </div>
+    <form id="booking-form" onSubmit={submit} className="min-w-0 scroll-mt-5">
+      <fieldset disabled={!hydrated} className="min-w-0 space-y-7">
+        {service.booking_mode === "APPOINTMENT" && <AppointmentOptions service={service} otherServices={otherServices}
+          selection={selection} quote={quote} onChange={value => {
+            setSelection(value); setAvailabilityState("loading"); setSelectedSlot(null); setStaffId(""); setAgreed(false);
+          }} />}
+        <section className="min-w-0 overflow-hidden rounded-3xl border border-[var(--border)] bg-white p-5 shadow-sm sm:p-7">
+          <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarDays size={19} /> Choose a date</h2>
+          {Boolean(service.demo_seats_per_session) && <label className="mt-4 flex gap-2">
+            <input type="checkbox" checked={useDemo} onChange={event => {
+              setUseDemo(event.target.checked); setSelectedSlot(null); setAgreed(false);
+            }} /> Book a free trial seat · one per person at this business
+          </label>}
+          <label className="mt-4 block text-sm font-semibold">Booking date<input type="date" min={minDate} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4 outline-none focus:border-[var(--brand)]" /></label>
+          <div className="mt-5">
+            {availabilityState === "loading" && <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><LoaderCircle className="animate-spin" size={17} /> Checking live availability…</p>}
+            {availabilityState === "error" && <p className="text-sm text-red-700">Availability could not be loaded. Try another date.</p>}
+            {bookingDate && availabilityState === "ready" && service.booking_mode !== "CUSTOM_ORDER" &&
+              !slots.some(slot => slot.available && (!useDemo || slot.demo_seats_remaining)) &&
+              <p className="rounded-xl bg-[#fff7e8] p-4 text-sm text-[#7b5717]">
+                {useDemo ? "No free trial seats are available on this date." : "No times are available on this date."}
+              </p>}
+            {service.booking_mode === "APPOINTMENT" && (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {slots.filter((slot) => slot.available).map((slot) => (
+                  <button key={slot.start_time} type="button" onClick={() => { setSelectedSlot(slot); setStaffId(""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedSlot?.start_time === slot.start_time ? "border-[var(--brand)] bg-[#edf7f1] text-[var(--brand)]" : "border-[var(--border)]"}`}>
+                    {shortTime(slot.start_time)}
+                  </button>
+                ))}
+              </div>
+            )}
+            {service.booking_mode === "BATCH" && (
+              <div className="space-y-2">
+                {slots.filter((slot) => slot.available && (!useDemo || slot.demo_seats_remaining)).map((slot) => (
+                  <button key={slot.batch_schedule_id} type="button" onClick={() => setSelectedSlot(slot)} className={`flex w-full items-center justify-between rounded-xl border p-4 text-left ${selectedSlot?.batch_schedule_id === slot.batch_schedule_id ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
+                    <span><span className="block font-semibold">{shortTime(slot.start_time)}–{shortTime(slot.end_time)}</span><span className="text-xs text-[var(--muted)]">{slot.remaining_capacity} seats remaining{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}</span></span><Users size={18} />
+                  </button>
+                ))}
+              </div>
+            )}
+            {service.booking_mode === "CUSTOM_ORDER" && slots.length > 0 && (
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-sm font-semibold">From<TimeInput required value={customStart} min={slots[0].start_time} max={slots[0].end_time} onChange={(event) => setCustomStart(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" /></label>
+                <label className="text-sm font-semibold">Until<TimeInput required value={customEnd} min={slots[0].start_time} max={slots[0].end_time} onChange={(event) => setCustomEnd(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" /></label>
+                <p className="col-span-2 text-xs leading-5 text-[var(--muted)]">Allowed business window: {slots[0].business_open_time}–{slots[0].business_close_time}</p>
+              </div>
+            )}
+          </div>
+          {service.booking_mode === "APPOINTMENT" && selectedSlot && (selectedSlot.available_staff?.length ?? 0) > 0 && (
+            <label className="mt-5 block text-sm font-semibold">Preferred professional (optional)<select value={staffId} onChange={(event) => setStaffId(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] bg-white px-3"><option value="">Assign anyone available</option>{selectedSlot.available_staff?.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
           )}
-          {service.booking_mode === "BATCH" && (
-            <div className="space-y-2">
-              {slots.filter((slot) => slot.available && (!useDemo || slot.demo_seats_remaining)).map((slot) => (
-                <button key={slot.batch_schedule_id} type="button" onClick={() => setSelectedSlot(slot)} className={`flex w-full items-center justify-between rounded-xl border p-4 text-left ${selectedSlot?.batch_schedule_id === slot.batch_schedule_id ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
-                  <span><span className="block font-semibold">{shortTime(slot.start_time)}–{shortTime(slot.end_time)}</span><span className="text-xs text-[var(--muted)]">{slot.remaining_capacity} seats remaining{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}</span></span><Users size={18} />
-                </button>
-              ))}
-            </div>
-          )}
-          {service.booking_mode === "CUSTOM_ORDER" && slots.length > 0 && (
-            <div className="grid grid-cols-2 gap-3">
-              <label className="text-sm font-semibold">From<TimeInput required value={customStart} min={slots[0].start_time} max={slots[0].end_time} onChange={(event) => setCustomStart(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" /></label>
-              <label className="text-sm font-semibold">Until<TimeInput required value={customEnd} min={slots[0].start_time} max={slots[0].end_time} onChange={(event) => setCustomEnd(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-3" /></label>
-              <p className="col-span-2 text-xs leading-5 text-[var(--muted)]">Allowed business window: {slots[0].business_open_time}–{slots[0].business_close_time}</p>
-            </div>
-          )}
-        </div>
-        {service.booking_mode === "APPOINTMENT" && selectedSlot && (selectedSlot.available_staff?.length ?? 0) > 0 && (
-          <label className="mt-5 block text-sm font-semibold">Preferred professional (optional)<select value={staffId} onChange={(event) => setStaffId(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] bg-white px-3"><option value="">Assign anyone available</option>{selectedSlot.available_staff?.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
-        )}
-      </section>
+        </section>
 
-      <section className="min-w-0 overflow-hidden rounded-3xl border border-[var(--border)] bg-white p-5 shadow-sm sm:p-7">
-        <h2 className="text-lg font-bold">Your details</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-semibold">Full name<input required value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
-          <label className="text-sm font-semibold">Mobile number<input required type="tel" inputMode="tel" placeholder="9876543210" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
-        </div>
-        {service.booking_mode === "BATCH" && <p className="mt-4">One seat per booking. For two or more seats, leave a note or contact the business. A note does not reserve extra seats.</p>}
-        <label className="mt-3 block">Anything we should know? (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>
+        <section className="min-w-0 overflow-hidden rounded-3xl border border-[var(--border)] bg-white p-5 shadow-sm sm:p-7">
+          <h2 className="text-lg font-bold">Your details</h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <label className="text-sm font-semibold">Full name<input required value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
+            <label className="text-sm font-semibold">Mobile number<input required type="tel" inputMode="tel" placeholder="9876543210" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
+          </div>
+          {service.booking_mode === "BATCH" && <p className="mt-4">One seat per booking. For two or more seats, leave a note or contact the business. A note does not reserve extra seats.</p>}
+          <label className="mt-3 block">Anything we should know? (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>
 
-        <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>
-        {retainAdvance && advance > 0 && <label className="mt-4 block"><input type="checkbox" required checked={agreed} onChange={event => setAgreed(event.target.checked)} /> I agree that if I cancel, the business keeps my advance. This applies only when I cancel.</label>}
-        {intakeFields.length > 0 && <div className="mt-5 grid gap-4">{intakeFields.map((field) => {
-          if (field.field_type === "FILE_UPLOAD") return null;
-          if (field.field_type === "BOOLEAN") return <label key={field.id} className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={Boolean(responses[field.field_label])} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.checked })} className="size-5 accent-[var(--brand)]" />{field.field_label}{field.is_required && " *"}</label>;
-          if (field.field_type === "DROPDOWN") return <label key={field.id} className="text-sm font-semibold">{field.field_label}{field.is_required && " *"}<select required={field.is_required} value={String(responses[field.field_label] ?? "")} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.value })} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] bg-white px-3"><option value="">Choose one</option>{field.options?.map((option) => <option key={option}>{option}</option>)}</select></label>;
-          return <label key={field.id} className="text-sm font-semibold">{field.field_label}{field.is_required && " *"}<input required={field.is_required} value={String(responses[field.field_label] ?? "")} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.value })} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>;
-        })}</div>}
-      </section>
+          <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>
+          {retainAdvance && advance > 0 && <label className="mt-4 block"><input type="checkbox" required checked={agreed} onChange={event => setAgreed(event.target.checked)} /> I agree that if I cancel, the business keeps my advance. This applies only when I cancel.</label>}
+          {intakeFields.length > 0 && <div className="mt-5 grid gap-4">{intakeFields.map((field) => {
+            if (field.field_type === "FILE_UPLOAD") return null;
+            if (field.field_type === "BOOLEAN") return <label key={field.id} className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={Boolean(responses[field.field_label])} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.checked })} className="size-5 accent-[var(--brand)]" />{field.field_label}{field.is_required && " *"}</label>;
+            if (field.field_type === "DROPDOWN") return <label key={field.id} className="text-sm font-semibold">{field.field_label}{field.is_required && " *"}<select required={field.is_required} value={String(responses[field.field_label] ?? "")} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.value })} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] bg-white px-3"><option value="">Choose one</option>{field.options?.map((option) => <option key={option}>{option}</option>)}</select></label>;
+            return <label key={field.id} className="text-sm font-semibold">{field.field_label}{field.is_required && " *"}<input required={field.is_required} value={String(responses[field.field_label] ?? "")} onChange={(event) => setResponses({ ...responses, [field.field_label]: event.target.value })} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>;
+          })}</div>}
+        </section>
 
-      {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
-      <BookingVerification key={verificationAttempt} onToken={setVerification} />
-      <p className="text-sm leading-6">By selecting “Confirm booking &amp; WhatsApp updates”, you agree to receive booking updates for {businessName} on WhatsApp from typein. These include your private booking management link. You can ask the business to stop these updates.</p>
-      <button type="submit" disabled={!canSubmit || submitting || !verification} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] font-bold text-white shadow-lg transition hover:bg-[#0b583c] disabled:cursor-not-allowed disabled:opacity-50">
-        {submitting ? <><LoaderCircle className="animate-spin" size={19} /> Confirming booking…</> : <><Clock3 size={19} /> Confirm booking &amp; WhatsApp updates</>}
-      </button>
+        {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+        <BookingVerification key={verificationAttempt} onToken={setVerification} />
+        <p className="text-sm leading-6">By confirming, you agree that {businessName} can message you on WhatsApp about this booking. You can stop this any time from your booking page.</p>
+        <button type="submit" disabled={!canSubmit || submitting || !verification} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] font-bold text-white shadow-lg transition hover:bg-[#0b583c] disabled:cursor-not-allowed disabled:opacity-50">
+          {submitting ? <><LoaderCircle className="animate-spin" size={19} /> Confirming booking…</> : <><Clock3 size={19} /> {advance > 0 ? "Hold my time and pay" : "Confirm booking"}</>}
+        </button>
+      </fieldset>
     </form>
   );
 }

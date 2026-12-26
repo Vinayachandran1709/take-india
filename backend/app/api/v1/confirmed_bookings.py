@@ -1,13 +1,11 @@
 """V1 booking submission without the payment checkout flow."""
 
-import logging
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
-from sqlalchemy import and_, func, select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
@@ -17,20 +15,18 @@ from app.api.dependencies import (
     require_billing_access,
 )
 from app.core.booking_limits import limit_public_booking
-from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
-from app.models import Booking, Customer, Merchant, Service
+from app.models import Booking, Merchant, Service
 from app.schemas.api import BookingInitiateRequest, BookingInitiateResponse
 from app.services.billing_service import billing_summary
 from app.services.booking_service import confirm_booking_without_payment
+from app.services.customer_messages import add_message_task
 from app.services.owner_alerts import NEW, deliver_owner_alert, queue_booking_alert
 from app.services.turnstile import verify_public_booking
 from app.services.upi import payment_instructions
-from app.services.whatsapp_service import dispatch_booking_message
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
-logger = logging.getLogger(__name__)
 
 
 @router.post(
@@ -44,7 +40,6 @@ async def create_owner_booking(
     db: DatabaseSession,
     clock: CurrentClock,
     response: Response,
-    background_tasks: BackgroundTasks,
 ) -> BookingInitiateResponse:
     """An authenticated owner can override the public per-phone limit."""
     response.headers["Cache-Control"] = "no-store"
@@ -59,9 +54,10 @@ async def create_owner_booking(
     if service_id is None:
         raise AppError("NOT_FOUND", "Service not found", 404)
     booking = await confirm_booking_without_payment(db, payload, clock=clock, owner_override=True)
-    token, booking.management_token_hash = new_management_token()
+    _, booking.management_token_hash = new_management_token()
+    if booking.booking_status == "CONFIRMED":
+        await add_message_task(db, booking, "CONFIRMED", clock())
     await db.commit()
-    await enqueue_confirmation(db, booking, token, background_tasks, owner_alert=False)
     return BookingInitiateResponse.model_validate(booking).model_copy(
         update={
             "management_token": None,
@@ -82,31 +78,6 @@ async def require_booking_access(db: AsyncSession, service_id: UUID, now: dateti
         raise AppError(
             "subscription_required", "This business is not accepting bookings right now", 403
         )
-
-
-async def get_notification_details(
-    db: AsyncSession, service_id: UUID, merchant_id: UUID, customer_id: UUID
-) -> tuple[str, str, str, str, str, str] | None:
-    """Fetch the service, merchant, and customer from the same tenant."""
-    result = await db.execute(
-        select(
-            Service.title,
-            Merchant.business_name,
-            Customer.phone_number,
-            Customer.full_name,
-            func.coalesce(Merchant.owner_alert_phone, Merchant.phone_number),
-            Merchant.email,
-        )
-        .select_from(Service)
-        .join(Merchant, Merchant.id == Service.merchant_id)
-        .join(
-            Customer,
-            and_(Customer.id == customer_id, Customer.merchant_id == Merchant.id),
-        )
-        .where(Service.id == service_id, Service.merchant_id == merchant_id)
-    )
-    row = result.one_or_none()
-    return tuple(row) if row is not None else None
 
 
 @router.post(
@@ -143,6 +114,8 @@ async def create_confirmed_booking(
         booking = await confirm_booking_without_payment(db, payload, clock=clock)
         booking.captcha_token_hash = verification
         token, booking.management_token_hash = new_management_token()
+        if booking.booking_status == "CONFIRMED":
+            await add_message_task(db, booking, "CONFIRMED", clock())
         alert_id = await queue_booking_alert(
             db, booking, NEW, f"new:{booking.id}", clock()
         ) if booking.booking_status == "CONFIRMED" else None
@@ -155,41 +128,4 @@ async def create_confirmed_booking(
             "server_now": clock(),
         }
     )
-    await enqueue_confirmation(db, booking, token, background_tasks)
     return booking_response
-
-
-async def enqueue_confirmation(db, booking, token, background_tasks, *, owner_alert=True):
-    reviewing = booking.booking_status == "PAYMENT_UNDER_REVIEW"
-    if reviewing or booking.booking_status != "CONFIRMED" or booking.whatsapp_consent_at is None:
-        return
-    try:
-        details = await get_notification_details(
-            db, booking.service_id, booking.merchant_id, booking.customer_id
-        )
-    except SQLAlchemyError:
-        logger.warning("WhatsApp confirmation details unavailable after booking commit")
-        details = None
-
-    if details is not None:
-        service_title, business_name, phone_number, customer_name, owner_phone, owner_email = (
-            details
-        )
-        customer_name = getattr(booking, "customer_display_name", None) or customer_name
-        service_title = getattr(booking, "service_title", None) or service_title
-        datetime_str = datetime.combine(booking.booking_date, booking.start_time).strftime(
-            "%d %b %Y, %I:%M %p"
-        )
-        settings = get_settings()
-        manage_url = f"{settings.public_storefront_url.rstrip('/')}/manage/{token}"
-        if not reviewing and booking.whatsapp_consent_at is not None and token is not None:
-            background_tasks.add_task(
-                dispatch_booking_message,
-                booking.merchant_id,
-                booking.id,
-                phone_number,
-                settings.whatsapp_booking_confirmation_template,
-                (service_title, business_name, datetime_str, manage_url),
-            )
-    else:
-        logger.warning("WhatsApp confirmation skipped: booking details were not found")

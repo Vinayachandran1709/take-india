@@ -10,13 +10,18 @@ async function capture390(page, name) {
   await page.setViewportSize({ width: 390, height: 844 });
   const dir = resolve('..', 'work', 'stage-1-screens');
   await mkdir(dir, { recursive: true });
-  await page.screenshot({ path: resolve(dir, name + '.png'), fullPage: true });
+  await page.screenshot({ path: resolve(dir, name + '.png'), fullPage: true, scale: 'css' });
 }
 
 test.beforeEach(async ({ page, request }) => {
   await request.post('http://127.0.0.1:3999/__reset');
+  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: "window.turnstile={render:(_el, options)=>{queueMicrotask(()=>options.callback(crypto.randomUUID()));return 'synthetic';},remove:()=>{}};",
+  }));
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.origin === 'https://challenges.cloudflare.com' && url.pathname === '/turnstile/v0/api.js') return route.fallback();
     return ['http:', 'https:'].includes(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)
       ? route.abort() : route.continue();
   });
@@ -62,4 +67,64 @@ test('owner alert contact checks support email and WhatsApp', async ({ page }) =
   await page.getByRole('button', { name: 'Confirm email' }).click();
   await expect(page.getByRole('status')).toHaveText('Email confirmed.');
   await expect(page.getByRole('link', { name: 'Open dashboard' })).toBeVisible();
+});
+
+test('customer opens business WhatsApp and owner opens the draft without an automatic send', async ({ page, context }) => {
+  const store = 'http://127.0.0.1:3300';
+  const opened = [];
+  await context.route('https://wa.me/**', route => {
+    opened.push(new URL(route.request().url()));
+    return route.fulfill({ body: 'Synthetic WhatsApp destination' });
+  });
+  await page.goto(store + '/synthetic-type-4/services/00000000-0000-4000-8000-000000000003');
+  await page.getByLabel('Booking date', { exact: true }).fill('2030-01-07');
+  await page.getByRole('button', { name: /10:00 AM/ }).first().click();
+  await page.getByLabel('Full name').fill('Synthetic Customer');
+  await page.getByLabel('Mobile number').fill('9000000002');
+  await expect(page.getByRole('button', { name: 'Confirm booking', exact: true })).toBeEnabled();
+  await capture390(page, 'booking-form');
+  await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
+  await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
+  const businessLink = page.getByRole('link', { name: 'Send details to Synthetic Studio on WhatsApp' });
+  await expect(businessLink).toHaveAttribute('rel', 'noopener noreferrer');
+  const href = new URL(await businessLink.getAttribute('href'));
+  expect(href.pathname).toBe('/919000000001');
+  expect(href.searchParams.get('text')).toBe('Hi Synthetic Studio, I booked a visit for Mon, 7 Jan, 10:00 AM. Name: Synthetic Customer. Booking TI-SYNTHETIC-1.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await capture390(page, 'booking-result');
+  const popupReady = page.waitForEvent('popup');
+  await businessLink.click();
+  const popup = await popupReady;
+  await expect(popup.getByText('Synthetic WhatsApp destination')).toBeVisible();
+  await popup.close();
+  expect(opened).toHaveLength(1);
+
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: text => { window.mockCopied = text; return Promise.resolve(); } },
+  }));
+  await page.getByRole('button', { name: 'Copy my booking link' }).click();
+  await expect(page.getByRole('status')).toHaveText('Link copied. Save it to change your booking later.');
+  expect(await page.evaluate(() => window.mockCopied)).toContain('/manage/');
+  await page.getByRole('link', { name: 'View or change this booking' }).click();
+  await expect(page.getByRole('button', { name: 'Stop WhatsApp messages from Synthetic Studio' })).toBeVisible();
+  await capture390(page, 'manage');
+  await login(page, '/dashboard');
+  const messages = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Messages to send (1)' }) });
+  await expect(messages.getByText(/Synthetic Customer/)).toBeVisible();
+  await capture390(page, 'agenda-messages');
+  await messages.getByRole('button', { name: 'Send', exact: true }).click();
+  const draft = page.getByRole('dialog', { name: 'Message Synthetic Customer' });
+  await expect(draft.getByRole('textbox', { name: 'Message' })).toHaveValue(/View or change your booking/);
+  await expect(draft.getByRole('link', { name: 'Open WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/919000000002/);
+  await expect(draft.getByText(/tap send/)).toBeVisible();
+  expect(await draft.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await capture390(page, 'message-sheet');
+  const ownerPopup = page.waitForEvent('popup');
+  await draft.getByRole('link', { name: 'Open WhatsApp' }).click();
+  const openedDraft = await ownerPopup;
+  await expect(openedDraft.getByText('Synthetic WhatsApp destination')).toBeVisible();
+  await openedDraft.close();
+  expect(opened).toHaveLength(2);
+  await expect(page.getByRole('heading', { name: /Messages to send/ })).toHaveCount(0);
+  await expect(page.getByText(/Delivered|Message sent/)).toHaveCount(0);
 });

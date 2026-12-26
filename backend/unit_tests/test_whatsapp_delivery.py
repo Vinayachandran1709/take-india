@@ -21,29 +21,13 @@ from app.v1_main import app
     ("template", "parameters"),
     [
         (
-            "booking_confirmation_v1",
-            ("Haircut", "Studio", "07 Dec 2026 10:00", "https://typein.co/manage/x"),
-        ),
-        (
-            "reschedule_confirmation_v1",
-            ("Haircut", "Studio", "08 Dec 2026 10:00", "https://typein.co/manage/x"),
-        ),
-        (
-            "booking_cancelled_v1",
-            ("Haircut", "Studio", "07 Dec 2026 10:00", "https://typein.co/studio"),
-        ),
-        (
-            "booking_cancelled_by_business_v1",
-            ("Studio", "Haircut", "07 Dec 2026 10:00", "https://typein.co/studio"),
-        ),
-        (
             "owner_new_booking_v1",
-            ("Anita", "Haircut", "07 Dec 2026 10:00", "Pay at venue", "https://app.typein.co/"),
+            ("Anita", "Haircut", "07 Dec 2026 10:00", "Pay at venue", "https://dashboard.example.test/dashboard/bookings/example"),
         ),
-        ("owner_booking_changed_v1", ("Anita", "Haircut", "Cancelled", "https://app.typein.co/")),
+        ("owner_booking_changed_v1", ("Anita", "Haircut", "Cancelled", "https://dashboard.example.test/dashboard/bookings/example")),
     ],
 )
-async def test_all_template_senders_use_approved_parameter_order(monkeypatch, template, parameters):
+async def test_owner_templates_use_approved_parameter_order(monkeypatch, template, parameters):
     seen = {}
 
     def handle(request):
@@ -61,23 +45,11 @@ async def test_all_template_senders_use_approved_parameter_order(monkeypatch, te
         whatsapp_business_account_id="selected-template-account",
         whatsapp_api_token=SecretStr("dummy"),
         whatsapp_api_version="v25.0",
-        whatsapp_booking_confirmation_template="booking_confirmation_v1",
-        whatsapp_reschedule_confirmation_template="reschedule_confirmation_v1",
-        whatsapp_booking_cancelled_template="booking_cancelled_v1",
-        whatsapp_booking_cancelled_by_business_template="booking_cancelled_by_business_v1",
         whatsapp_owner_new_booking_template="owner_new_booking_v1",
         whatsapp_owner_booking_changed_template="owner_booking_changed_v1",
     )
     monkeypatch.setattr(whatsapp_service, "get_settings", lambda: settings)
-    names = {
-        "booking_confirmation_v1": whatsapp_service.send_booking_confirmation,
-        "reschedule_confirmation_v1": whatsapp_service.send_reschedule_confirmation,
-        "booking_cancelled_v1": whatsapp_service.send_booking_cancelled,
-        "booking_cancelled_by_business_v1": whatsapp_service.send_booking_cancelled_by_business,
-        "owner_new_booking_v1": whatsapp_service.send_owner_new_booking,
-        "owner_booking_changed_v1": whatsapp_service.send_owner_booking_changed,
-    }
-    result = await names[template]("+919876543210", *parameters)
+    result = await whatsapp_service._send_template(template, "+919876543210", *parameters)
     assert result.accepted and result.provider_message_id == "wamid.mock"
     assert seen["body"]["messaging_account_id"] == "selected-template-account"
     assert seen["body"]["template"]["name"] == template
@@ -94,202 +66,6 @@ def test_retry_classifier_distinguishes_transient_and_permanent_errors():
     assert not whatsapp_service.classify_error(400, "131026")
     assert not whatsapp_service.classify_error(400, "131048")
     assert not whatsapp_service.classify_error(401, "190")
-
-
-class FakeLogSession:
-    def __init__(self, state):
-        self.state = state
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, *_):
-        return None
-
-    def add(self, record):
-        assert self.state.get("merchant_lock") == record.merchant_id
-        self.state["record"] = record
-
-    async def execute(self, query):
-        sql = str(query)
-        assert "merchants.id" in sql and "FOR UPDATE" in sql
-        self.state["merchant_lock"] = query.compile().params["id_1"]
-
-    async def get(self, _model, _id):
-        return self.state["record"]
-
-    async def scalar(self, query):
-        from datetime import UTC, datetime
-
-        params = query.compile().params
-        assert "id_1" in params and "merchant_id_1" in params
-        return self.state.get("consent", datetime(2030, 1, 1, tzinfo=UTC))
-
-    async def commit(self):
-        self.state["commits"] += 1
-
-
-async def test_withdrawal_stops_queued_customer_retry_but_keeps_owner_alerts(monkeypatch):
-    state = {"commits": 0, "consent": None}
-    calls = []
-    monkeypatch.setattr(whatsapp_service, "SessionLocal", lambda: FakeLogSession(state))
-
-    async def send(*args):
-        calls.append(args[0])
-        return whatsapp_service.SendResult(False, retryable=True, error_code="130429")
-
-    async def withdraw_during_wait(_):
-        state["consent"] = None
-
-    monkeypatch.setattr(whatsapp_service, "_send_template", send)
-    monkeypatch.setattr(whatsapp_service.asyncio, "sleep", withdraw_during_wait)
-    args = (uuid4(), uuid4(), "+919000000002")
-    await whatsapp_service.dispatch_booking_message(*args, "booking_confirmation_v1", ())
-    assert calls == [] and state["record"].attempts == 0
-    assert state["record"].error_code == "consent_withdrawn"
-    state["consent"] = True
-    await whatsapp_service.dispatch_booking_message(*args, "reschedule_confirmation_v1", ())
-    assert calls == ["reschedule_confirmation_v1"]
-    assert state["record"].attempts == 1 and state["record"].error_code == "consent_withdrawn"
-    await whatsapp_service.dispatch_booking_message(
-        *args,
-        "owner_booking_changed_v1",
-        (),
-        max_attempts=1,
-    )
-    assert calls[-1] == "owner_booking_changed_v1"
-
-
-async def test_log_insert_takes_merchant_lock_before_booking_foreign_key(monkeypatch):
-    state = {"commits": 0}
-    merchant_id, booking_id = uuid4(), uuid4()
-    monkeypatch.setattr(whatsapp_service, "SessionLocal", lambda: FakeLogSession(state))
-
-    async def send(*args):
-        assert state["merchant_lock"] == merchant_id
-        assert state["commits"] == 1
-        return whatsapp_service.SendResult(True, provider_message_id="synthetic")
-
-    monkeypatch.setattr(whatsapp_service, "_send_template", send)
-    await whatsapp_service.dispatch_booking_message(
-        merchant_id, booking_id, "+919000000001", "owner_new_booking_v1", ()
-    )
-    assert state["commits"] == 2
-    assert state["record"].status == "sent"
-
-
-async def test_retry_is_bounded_and_owner_email_fallback_runs(monkeypatch):
-    state = {"commits": 0}
-    attempts = []
-    emails = []
-    monkeypatch.setattr(whatsapp_service, "SessionLocal", lambda: FakeLogSession(state))
-
-    async def send(*_args):
-        attempts.append(True)
-        return whatsapp_service.SendResult(False, retryable=True, error_code="130429")
-
-    async def email(*args, **kwargs):
-        assert kwargs["idempotency_key"].startswith("owner-alert/")
-        assert kwargs["max_attempts"] == 3
-        emails.append(args)
-        return True
-
-    async def no_delay(_seconds):
-        return None
-
-    monkeypatch.setattr(whatsapp_service, "_send_template", send)
-    monkeypatch.setattr(whatsapp_service, "send_email", email)
-    monkeypatch.setattr(whatsapp_service.asyncio, "sleep", no_delay)
-    await whatsapp_service.dispatch_booking_message(
-        uuid4(),
-        uuid4(),
-        "+919876543210",
-        "owner_new_booking_v1",
-        ("Anita", "Haircut", "Now", "Pay at venue", "https://app.typein.co/"),
-        owner_email="owner@example.test",
-    )
-    assert len(attempts) == 3
-    assert state["record"].attempts == 3
-    assert state["record"].status == "failed"
-    assert state["record"].error_code == "130429"
-    assert state["commits"] == 4
-    assert len(emails) == 1 and emails[0][0] == "owner@example.test"
-
-
-@pytest.mark.parametrize("accepted", [True, False])
-async def test_dispatch_stops_after_acceptance_or_permanent_failure(monkeypatch, accepted):
-    state = {"commits": 0}
-    calls, emails = [], []
-    monkeypatch.setattr(whatsapp_service, "SessionLocal", lambda: FakeLogSession(state))
-
-    async def send(*_args):
-        calls.append(True)
-        return whatsapp_service.SendResult(
-            accepted,
-            provider_message_id="wamid.mock" if accepted else None,
-            error_code=None if accepted else "131026",
-        )
-
-    async def email(*_args, **_kwargs):
-        emails.append(True)
-
-    monkeypatch.setattr(whatsapp_service, "_send_template", send)
-    monkeypatch.setattr(whatsapp_service, "send_email", email)
-    await whatsapp_service.dispatch_booking_message(
-        uuid4(),
-        uuid4(),
-        "+919876543210",
-        "owner_new_booking_v1",
-        (),
-        owner_email="owner@example.test",
-    )
-    assert len(calls) == 1 and len(emails) == (0 if accepted else 1)
-    assert state["record"].attempts == 1
-    assert state["record"].status == ("sent" if accepted else "failed")
-
-
-async def test_dispatch_database_failure_does_not_raise_or_send(monkeypatch):
-    def unavailable():
-        raise RuntimeError("synthetic log failure")
-
-    async def unexpected(*_args):
-        pytest.fail("No send is allowed without the application delivery log")
-
-    monkeypatch.setattr(whatsapp_service, "SessionLocal", unavailable)
-    monkeypatch.setattr(whatsapp_service, "_send_template", unexpected)
-    await whatsapp_service.dispatch_booking_message(
-        uuid4(),
-        uuid4(),
-        "+919876543210",
-        "booking_confirmation_v1",
-        (),
-    )
-
-
-async def test_controlled_dispatch_can_disable_retries_and_email(monkeypatch):
-    state = {"commits": 0}
-    attempts = []
-    monkeypatch.setattr(whatsapp_service, "SessionLocal", lambda: FakeLogSession(state))
-
-    async def ambiguous(*_args):
-        attempts.append(True)
-        return whatsapp_service.SendResult(False, retryable=True, error_code="transport")
-
-    async def forbidden_email(*_args):
-        pytest.fail("The controlled single-message action must not send fallback email")
-
-    monkeypatch.setattr(whatsapp_service, "_send_template", ambiguous)
-    monkeypatch.setattr(whatsapp_service, "send_email", forbidden_email)
-    await whatsapp_service.dispatch_booking_message(
-        uuid4(),
-        uuid4(),
-        "+919876543210",
-        "booking_confirmation_v1",
-        (),
-        max_attempts=1,
-    )
-    assert len(attempts) == state["record"].attempts == 1
-    assert state["record"].error_code == "transport"
 
 
 class FakeWebhookDB:

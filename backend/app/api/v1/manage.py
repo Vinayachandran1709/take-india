@@ -1,18 +1,15 @@
 """Passwordless customer booking management using opaque bearer links."""
 
 import hashlib
-import logging
 import re
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentClock, DatabaseSession
 from app.core.clock import require_aware_utc
-from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.models import Booking, BookingManagementLink, Customer, Merchant, Service
 from app.models.enums import BookingStatus
@@ -27,13 +24,12 @@ from app.services.booking_changes import move_booking
 from app.services.booking_service import _COUNTED_BOOKING_STATUSES, PUBLIC_BOOKINGS_PER_PHONE_24H
 from app.services.calendar_export import booking_calendar
 from app.services.change_policy import cancel_booking, customer_permissions
+from app.services.customer_messages import supersede_message_tasks
 from app.services.owner_alerts import CANCEL, CHECK, MOVE, deliver_owner_alert, queue_booking_alert
 from app.services.upi import effective_booking_status, payment_instructions
-from app.services.whatsapp_service import dispatch_booking_message
 
 router = APIRouter(prefix="/manage", tags=["management"])
 _TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
-logger = logging.getLogger(__name__)
 
 
 def _private_response(response: Response) -> None:
@@ -42,7 +38,7 @@ def _private_response(response: Response) -> None:
 
 
 async def _get_booking_by_token(
-    db: AsyncSession, token: str, *, for_update: bool = False
+    db: AsyncSession, token: str, now: datetime, *, for_update: bool = False
 ) -> tuple[Booking, Service, Merchant]:
     if _TOKEN_PATTERN.fullmatch(token) is None:
         raise HTTPException(status_code=404, detail="Booking not found")
@@ -81,7 +77,14 @@ async def _get_booking_by_token(
         ).one_or_none()
         if row is None:
             raise HTTPException(status_code=404, detail="Booking not found")
-    return row[0], row[1], row[2]
+    booking, service, merchant = row
+    end = local_datetime(booking.booking_date, booking.end_time, merchant.timezone)
+    if (require_aware_utc(now) >= end + timedelta(days=7)
+            and booking.booking_status != BookingStatus.PAYMENT_UNDER_REVIEW
+            and not (getattr(booking, "refund_due", False)
+                     or getattr(booking, "payment_review_required", False))):
+        raise HTTPException(status_code=404, detail="Booking not found")
+    return booking, service, merchant
 
 
 def _permissions(
@@ -92,7 +95,7 @@ def _permissions(
 
 @router.get("/{token}/calendar")
 async def download_calendar(token: str, db: DatabaseSession, clock: CurrentClock):
-    booking, service, merchant = await _get_booking_by_token(db, token)
+    booking, service, merchant = await _get_booking_by_token(db, token, clock())
     if effective_booking_status(booking, clock()) != BookingStatus.CONFIRMED:
         raise AppError(
             "CALENDAR_UNAVAILABLE",
@@ -112,10 +115,13 @@ async def download_calendar(token: str, db: DatabaseSession, clock: CurrentClock
 
 
 @router.post("/{token}/whatsapp/stop")
-async def stop_managed_whatsapp(token: str, db: DatabaseSession, response: Response):
+async def stop_managed_whatsapp(
+    token: str, db: DatabaseSession, clock: CurrentClock, response: Response
+):
     _private_response(response)
-    booking, _, _ = await _get_booking_by_token(db, token, for_update=True)
+    booking, _, _ = await _get_booking_by_token(db, token, clock(), for_update=True)
     booking.whatsapp_consent_at = None
+    await supersede_message_tasks(db, booking, clock())
     await db.commit()
     return {"whatsapp_updates_enabled": False}
 
@@ -125,7 +131,7 @@ async def get_managed_booking(
     token: str, db: DatabaseSession, clock: CurrentClock, response: Response
 ) -> ManageBookingResponse:
     _private_response(response)
-    booking, service, merchant = await _get_booking_by_token(db, token)
+    booking, service, merchant = await _get_booking_by_token(db, token, clock())
     can_cancel, can_reschedule = _permissions(booking, service, merchant, clock())
     return ManageBookingResponse(
         booking_reference=booking.booking_reference,
@@ -170,7 +176,7 @@ async def available_manage_slots(
     response: Response,
 ):
     _private_response(response)
-    booking, service, merchant = await _get_booking_by_token(db, token)
+    booking, service, merchant = await _get_booking_by_token(db, token, clock())
     _, allowed = _permissions(booking, service, merchant, clock())
     if not allowed or service.booking_mode != "APPOINTMENT" or not service.is_active:
         raise AppError("SLOT_UNAVAILABLE", "This appointment cannot be rescheduled online.", 409)
@@ -211,7 +217,7 @@ async def cancel_managed_booking(
     background_tasks: BackgroundTasks,
 ) -> dict[str, str]:
     _private_response(response)
-    booking, service, merchant = await _get_booking_by_token(db, token, for_update=True)
+    booking, service, merchant = await _get_booking_by_token(db, token, clock(), for_update=True)
     can_cancel, _ = _permissions(booking, service, merchant, clock())
     if not can_cancel:
         raise HTTPException(
@@ -222,30 +228,10 @@ async def cancel_managed_booking(
     booking.cancelled_by_customer = True
     cancel_booking(booking, now=now)
     alert_id = await queue_booking_alert(db, booking, CANCEL, f"cancel:{booking.id}", now)
-    when = local_datetime(booking.booking_date, booking.start_time, merchant.timezone).strftime(
-        "%d %b %Y, %I:%M %p"
-    )
+    await supersede_message_tasks(db, booking, now)
     await db.commit()
-    customer = await notification_customer(db, booking, merchant)
-    settings = get_settings()
     if alert_id is not None:
         background_tasks.add_task(deliver_owner_alert, alert_id)
-    booking_url = f"{settings.public_storefront_url.rstrip('/')}/{merchant.slug}"
-    if customer is not None:
-        if booking.whatsapp_consent_at is not None:
-            background_tasks.add_task(
-                dispatch_booking_message,
-                merchant.id,
-                booking.id,
-                customer.phone_number,
-                settings.whatsapp_booking_cancelled_template,
-                (
-                    (getattr(booking, "service_title", None) or service.title),
-                    merchant.business_name,
-                    when,
-                    booking_url,
-                ),
-            )
     return {"message": "Booking cancelled"}
 
 
@@ -259,7 +245,7 @@ async def reschedule_managed_booking(
     background_tasks: BackgroundTasks,
 ) -> dict[str, str]:
     _private_response(response)
-    booking, service, merchant = await _get_booking_by_token(db, token, for_update=True)
+    booking, service, merchant = await _get_booking_by_token(db, token, clock(), for_update=True)
     now_utc = require_aware_utc(clock())
     _, can_reschedule = _permissions(booking, service, merchant, now_utc)
     if not can_reschedule:
@@ -268,45 +254,15 @@ async def reschedule_managed_booking(
             detail="Rescheduling not permitted or cutoff time passed",
         )
 
-    new_start = await move_booking(db, booking, service, merchant, payload, now_utc)
+    await move_booking(db, booking, service, merchant, payload, now_utc)
     alert_id = await queue_booking_alert(
         db, booking, MOVE, f"move:{booking.id}:{now_utc.isoformat()}", now_utc
     )
-    service_title = getattr(booking, "service_title", None) or service.title
-    business_name = merchant.business_name
-    new_datetime_str = new_start.strftime("%d %b %Y, %I:%M %p")
-    settings = get_settings()
-    manage_url = f"{settings.public_storefront_url.rstrip('/')}/manage/{token}"
+    await supersede_message_tasks(db, booking, now_utc)
     await db.commit()
     if alert_id is not None:
         background_tasks.add_task(deliver_owner_alert, alert_id)
-    customer = await notification_customer(db, booking, merchant)
-    if customer is not None:
-        if booking.whatsapp_consent_at is not None:
-            background_tasks.add_task(
-                dispatch_booking_message,
-                merchant.id,
-                booking.id,
-                customer.phone_number,
-                settings.whatsapp_reschedule_confirmation_template,
-                (service_title, business_name, new_datetime_str, manage_url),
-            )
-    else:
-        logger.warning("WhatsApp reschedule confirmation skipped: customer phone was not found")
     return {"message": "Booking rescheduled"}
-
-
-async def notification_customer(db, booking, merchant):
-    try:
-        return await db.scalar(
-            select(Customer).where(
-                Customer.id == booking.customer_id,
-                Customer.merchant_id == merchant.id,
-            )
-        )
-    except SQLAlchemyError:
-        logger.warning("Post-commit booking notification lookup unavailable")
-        return None
 
 
 @router.post("/{token}/payment-claim")
@@ -319,7 +275,7 @@ async def claim_payment(
     background_tasks: BackgroundTasks,
 ):
     _private_response(response)
-    booking, service, merchant = await _get_booking_by_token(db, token, for_update=True)
+    booking, service, merchant = await _get_booking_by_token(db, token, clock(), for_update=True)
     if booking.booking_status == BookingStatus.PAYMENT_UNDER_REVIEW:
         return {"booking_status": booking.booking_status, "advance_status": "CLAIMED"}
     if booking.booking_status == BookingStatus.CONFIRMED and booking.advance_status in {

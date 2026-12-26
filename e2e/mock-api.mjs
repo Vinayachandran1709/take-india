@@ -26,17 +26,18 @@ const baselineMerchant = { ...merchant };
 const hours = [{ day_of_week: 1, is_closed: false, open_time: '10:00:00', close_time: '19:00:00' }];
 const verticals = ['SALON', 'BRIDAL_STUDIO', 'NAIL_STUDIO', 'YOGA_DANCE', 'BEAUTY_CLINIC', 'HEALTH_WELLNESS'];
 const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG3sAAAAASUVORK5CYII=';
-let token, status, ownerBooking, exceptions, confirmations, session, csrf;
+const taskId = '00000000-0000-4000-8000-000000000005';
+let token, status, ownerBooking, exceptions, confirmations, session, csrf, task;
 function reset() {
   Object.assign(merchant, baselineMerchant);
   merchant.onboarding_status = 'complete'; merchant.slug = 'synthetic-studio';
   session = null; csrf = randomBytes(32).toString('hex');
   token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT';
-  exceptions = []; confirmations = 0;
+  exceptions = []; confirmations = 0; task = null;
   ownerBooking = { id: bookingId, service_id: serviceId, service_title: services[0].title,
     booking_reference: 'TI-SYNTHETIC-1', customer_name: 'Synthetic Customer', customer_phone: '+919000000002',
     booking_date: '2030-01-07', start_time: '10:00:00', end_time: '11:00:00',
-    booking_status: 'PAYMENT_UNDER_REVIEW', advance_status: 'CLAIMED', is_demo: false,
+    booking_status: 'PAYMENT_UNDER_REVIEW', advance_status: 'CLAIMED', can_message: true, is_demo: false,
     payment_status: 'PENDING', total_amount: '100.00', amount_paid: '0.00',
     amount_to_pay: '25.00', payment_review_required: true, refund_due: false, payment_txn_ref: null };
 }
@@ -117,9 +118,34 @@ http.createServer(async (request, response) => {
     response.setHeader('Content-Type', 'text/calendar'); response.setHeader('Content-Disposition', 'attachment; filename="typein-booking.ics"');
     response.writeHead(200).end('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n'); return;
   }
-  if (path === '/api/v1/bookings/initiate') return reply(booking(), 201);
-  if (path === '/api/v1/bookings/manual') { ownerBooking.customer_name = input.customer_name; return reply({ owner_booking_id:bookingId, booking_reference: 'TI-SYNTHETIC-MANUAL', booking_status: 'PENDING_PAYMENT' }, 201); }
+  if (path === '/api/v1/bookings/initiate') {
+    if (input.service_id === demoId) {
+      status = 'CONFIRMED';
+      Object.assign(ownerBooking, { booking_status: status, customer_name: input.customer_name,
+        service_title: services[1].title, advance_status: 'PAY_AT_VENUE', can_send_reminder: true,
+        pending_message_kind: input.whatsapp_consent ? 'CONFIRMED' : null, payment_review_required: false });
+      if (input.whatsapp_consent) task = { id: taskId, booking_id: bookingId, kind: 'CONFIRMED',
+        customer_name: ownerBooking.customer_name, service_title: ownerBooking.service_title,
+        when: 'Mon, 7 Jan, 10:00 AM', created_at: new Date().toISOString() };
+    }
+    return reply(booking(), 201);
+  }
+  if (path === '/api/v1/bookings/manual') {
+    ownerBooking.customer_name = input.customer_name;
+    return reply({ owner_booking_id: bookingId, booking_reference: 'TI-SYNTHETIC-MANUAL', booking_status: 'PENDING_PAYMENT' }, 201);
+  }
   if (path === `/api/v1/manage/${token}`) return reply(booking());
+  if (path === '/api/v1/merchants/me/message-tasks') return reply({ items: task ? [task] : [], total: task ? 1 : 0 });
+  if (path === '/api/v1/merchants/me/bookings/' + bookingId + '/message-preview') {
+    const text = 'Hi Synthetic, your booking details are ready.\n\nView or change your booking: http://127.0.0.1:3300/manage/' + token;
+    return reply({ kind: input.kind, text, whatsapp_url: 'https://wa.me/919000000002?text=' + encodeURIComponent(text),
+      customer_phone: '+919000000002', task_id: task?.kind === input.kind ? task.id : null });
+  }
+  if (path === '/api/v1/merchants/me/message-tasks/' + taskId + '/status') {
+    task = null;
+    ownerBooking.pending_message_kind = null;
+    return reply({ status: input.status });
+  }
   if (path === `/api/v1/manage/${token}/payment-claim`) { status = 'PAYMENT_UNDER_REVIEW'; return reply({ booking_status: status, advance_status: 'CLAIMED' }); }
   if (path === '/api/v1/merchants/me/bookings') return reply({ items: [ownerBooking], total: 1, offset: 0, limit: 25, timezone: merchant.timezone, merchant_slug: merchant.slug });
   if (path === "/api/v1/merchants/me/agenda") return reply({

@@ -1,5 +1,6 @@
 "use client";
 import { displayTime } from '@/lib/time';
+import { whenText } from '@/lib/whatsapp';
 
 import { TimeInput } from '@/components/time-input';
 
@@ -37,7 +38,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
     setBusy(true); setError("");
     try {
       await axios.post(`${apiBaseUrl}/manage/${encodeURIComponent(token)}/whatsapp/stop`);
-      setWhatsappStopped(true); setMessage("WhatsApp updates for this booking are off. Messages already sent cannot be recalled.");
+      setWhatsappStopped(true); setMessage(booking.business_name + " has been asked not to message you on WhatsApp.");
     } catch (failure) { setError(requestError(failure)); }
     finally { setBusy(false); }
   }
@@ -128,7 +129,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           {booking.appointment_items.map((item, index) => <li key={index}>{item.label} · {item.minutes} min</li>)}
         </ul>}
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
-          <div><dt className="text-[var(--muted)]">Date</dt><dd className="font-semibold">{booking.booking_date}</dd></div>
+          <div><dt className="text-[var(--muted)]">Date</dt><dd className="font-semibold">{whenText(booking.booking_date, booking.start_time)}</dd></div>
           <div><dt className="text-[var(--muted)]">Time</dt><dd className="font-semibold">{displayTime(booking.start_time)}–{displayTime(booking.end_time)}</dd></div>
           <div><dt className="text-[var(--muted)]">Status</dt><dd className="font-semibold">{booking.booking_status.replaceAll("_", " ").toLowerCase()}</dd></div>
           <div><dt className="text-[var(--muted)]">Reference</dt><dd className="font-semibold">{booking.booking_reference}</dd></div>
@@ -149,7 +150,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       {booking.refund_resolution === "retained" && <p>Advance retained under the cancellation policy you accepted.</p>}
       {booking.booking_status === "EXPIRED" && <p className="mt-4">This hold expired. Do not pay; contact the business if you already paid.</p>}
 
-      {!whatsappStopped && <button type="button" disabled={busy} onClick={() => void stopUpdates()} className="mt-5 rounded-xl border border-[var(--border)] px-4 py-3 font-semibold">Stop WhatsApp updates for this booking</button>}
+      {!whatsappStopped && <button type="button" disabled={busy} onClick={() => void stopUpdates()} className="mt-5 rounded-xl border border-[var(--border)] px-4 py-3 font-semibold">Stop WhatsApp messages from {booking.business_name}</button>}
       {message && <p role="status" className="mt-5 rounded-2xl border border-[#b8dbc8] bg-[#f3fbf6] p-4 text-[var(--brand)]">{message}</p>}
       {error && <p role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</p>}
 

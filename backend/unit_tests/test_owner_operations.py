@@ -82,6 +82,8 @@ class Database:
 
     async def execute(self, query):
         self.queries.append(query)
+        if "UPDATE customer_message_tasks" in str(query):
+            return Result([])
         if query.column_descriptions[0]["entity"].__name__ == "Customer":
             return Result([(self.customer, 3, None, 1, 1)])
         return Result([(self.booking, "Synthetic Service", "Synthetic Customer", "+919000000001")])

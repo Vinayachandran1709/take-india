@@ -7,7 +7,6 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.api.dependencies import get_clock
-from app.api.v1 import confirmed_bookings
 from app.core import booking_limits
 from app.core.auth_limits import AuthRateLimiter
 from app.core.database import get_db
@@ -29,10 +28,6 @@ async def v1_client(session_maker, monkeypatch):
     async def verification(*_):
         return None
 
-    async def no_delivery(*_, **__):
-        return None
-
-    monkeypatch.setattr(confirmed_bookings, "enqueue_confirmation", no_delivery)
     monkeypatch.setattr(booking_limits, "creation_limiter", AuthRateLimiter())
     app.dependency_overrides.update(
         {

@@ -2,24 +2,30 @@
 
 import csv
 import io
-import logging
 from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, BackgroundTasks, Query, Response
+from fastapi import APIRouter, Query, Response
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
-from app.api.v1.confirmed_bookings import enqueue_confirmation
 from app.core.clock import require_aware_utc
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
-from app.models import Booking, BookingManagementLink, Customer, Merchant, Service, StaffMember
+from app.models import (
+    Booking,
+    BookingManagementLink,
+    Customer,
+    CustomerMessageTask,
+    Merchant,
+    Service,
+    StaffMember,
+)
 from app.models.enums import BookingStatus, PaymentStatus
 from app.schemas.api import AvailabilityResponse
 from app.schemas.operations import (
@@ -36,12 +42,19 @@ from app.schemas.operations import (
 from app.services.availability_service import local_datetime
 from app.services.booking_changes import move_booking
 from app.services.change_policy import cancel_booking
+from app.services.customer_messages import (
+    MessageKind,
+    add_message_task,
+    message_allowed,
+    preview,
+    supersede_message_tasks,
+    task_query,
+)
+from app.services.display import when_text
 from app.services.qr import qr_data_uri
 from app.services.upi import effective_booking_status
-from app.services.whatsapp_service import dispatch_booking_message
 
 router = APIRouter(prefix="/merchants/me", tags=["owner operations"])
-logger = logging.getLogger(__name__)
 
 
 @router.get("/available-slots", response_model=AvailabilityResponse)
@@ -78,7 +91,12 @@ def literal_search(value: str) -> str:
 
 def owner_booking_query(merchant_id: UUID):
     return (
-        select(Booking, Service.title, Customer.full_name, Customer.phone_number, StaffMember.name)
+        select(Booking, Service.title, Customer.full_name, Customer.phone_number, StaffMember.name,
+            select(CustomerMessageTask.kind).where(
+                CustomerMessageTask.booking_id == Booking.id,
+                CustomerMessageTask.merchant_id == Booking.merchant_id,
+                CustomerMessageTask.status == "PENDING",
+            ).correlate(Booking).scalar_subquery())
         .outerjoin(
             StaffMember,
             and_(
@@ -115,7 +133,7 @@ def can_correct(booking, now):
     )
 
 
-def owner_booking(row, now) -> OwnerBooking:
+def owner_booking(row, now, merchant) -> OwnerBooking:
     booking, title, name, phone, *staff = row
     return OwnerBooking(
         is_demo=getattr(booking, "is_demo", False),
@@ -127,6 +145,9 @@ def owner_booking(row, now) -> OwnerBooking:
         intake_responses=getattr(booking, "custom_field_responses", {}) or {},
         can_retain=can_retain(booking),
         can_message=getattr(booking, "whatsapp_consent_at", None) is not None,
+        pending_message_kind=staff[1] if len(staff) > 1 else None,
+        can_send_reminder=message_allowed("REMINDER", booking, merchant, now),
+        can_send_payment_link=message_allowed("PAYMENT_LINK", booking, merchant, now),
         refund_resolution=getattr(booking, "refund_resolution", None),
         appointment_items=getattr(booking, "appointment_items", None),
         staff_member_id=getattr(booking, "staff_member_id", None),
@@ -162,7 +183,7 @@ async def get_owner_booking(
     )).one_or_none()
     if row is None:
         raise AppError("NOT_FOUND", "Booking not found", 404)
-    return owner_booking(row, clock())
+    return owner_booking(row, clock(), merchant)
 
 
 @router.get("/bookings", response_model=BookingPage)
@@ -233,7 +254,7 @@ async def list_owner_bookings(
         ordering = tuple(column.desc() for column in ordering)
     rows = await db.execute(query.order_by(*ordering).offset(offset).limit(limit))
     return BookingPage(
-        items=[owner_booking(row, clock()) for row in rows.all()],
+        items=[owner_booking(row, clock(), merchant) for row in rows.all()],
         total=total,
         offset=offset,
         limit=limit,
@@ -268,8 +289,9 @@ async def mark_attendance(
         raise AppError(
             "INVALID_STATE", "Confirm a correction within 24 hours of marking attendance.", 409
         )
+    now = require_aware_utc(clock())
     starts_at = local_datetime(booking.booking_date, booking.start_time, merchant.timezone)
-    if starts_at > require_aware_utc(clock()):
+    if starts_at > now:
         raise AppError("INVALID_STATE", "Attendance can be marked after the booking starts", 409)
     customer = await db.scalar(
         select(Customer)
@@ -280,8 +302,9 @@ async def mark_attendance(
         .with_for_update()
     )
     if not correction:
-        booking.attendance_marked_at = clock()
+        booking.attendance_marked_at = now
     booking.booking_status = target
+    await supersede_message_tasks(db, booking, now)
     await db.flush()
     if customer is not None and (payload.attended or correction):
         customer.last_visit_date = await db.scalar(
@@ -316,55 +339,12 @@ async def owned_booking(db, merchant, booking_id):
     return row[0], row[1]
 
 
-async def notify_owner_action(db, merchant, booking, service, background_tasks, *, token=None):
-    """Called only after commit. A notification lookup/outage cannot undo the action."""
-    if booking.whatsapp_consent_at is None:
-        return
-    try:
-        customer = await db.scalar(
-            select(Customer).where(
-                Customer.id == booking.customer_id,
-                Customer.merchant_id == merchant.id,
-            )
-        )
-    except SQLAlchemyError:
-        logger.warning("Owner-action notification lookup unavailable after commit")
-        return
-    if customer is None:
-        return
-    settings = get_settings()
-    when = local_datetime(booking.booking_date, booking.start_time, merchant.timezone).strftime(
-        "%d %b %Y, %I:%M %p"
-    )
-    base = settings.public_storefront_url.rstrip("/")
-    if token is None:
-        template = settings.whatsapp_booking_cancelled_by_business_template
-        params = (
-            merchant.business_name,
-            (getattr(booking, "service_title", None) or service.title),
-            when,
-            f"{base}/{merchant.slug}",
-        )
-    else:
-        template = settings.whatsapp_reschedule_confirmation_template
-        params = (
-            (getattr(booking, "service_title", None) or service.title),
-            merchant.business_name,
-            when,
-            f"{base}/manage/{token}",
-        )
-    background_tasks.add_task(
-        dispatch_booking_message, merchant.id, booking.id, customer.phone_number, template, params
-    )
-
-
 @router.post("/bookings/{booking_id}/cancel")
 async def cancel_owner_booking(
     booking_id: UUID,
     merchant: CurrentMerchant,
     db: DatabaseSession,
     clock: CurrentClock,
-    background_tasks: BackgroundTasks,
     payload: OwnerCancelRequest | None = None,
 ):
     booking, service = await owned_booking(db, merchant, booking_id)
@@ -377,9 +357,11 @@ async def cancel_owner_booking(
     }:
         raise AppError("INVALID_STATE", "Only open bookings can be cancelled", 409)
     booking.cancelled_by_customer = payload is not None and payload.reason == "CUSTOMER_REQUEST"
-    cancel_booking(booking, now=clock())
+    now = clock()
+    cancel_booking(booking, now=now)
+    kind = "CANCELLED_AS_ASKED" if booking.cancelled_by_customer else "CANCELLED_BY_BUSINESS"
+    await add_message_task(db, booking, kind, now)
     await db.commit()
-    await notify_owner_action(db, merchant, booking, service, background_tasks)
     return {"booking_status": "CANCELLED", "refund_due": booking.refund_due}
 
 
@@ -390,7 +372,6 @@ async def reschedule_owner_booking(
     merchant: CurrentMerchant,
     db: DatabaseSession,
     clock: CurrentClock,
-    background_tasks: BackgroundTasks,
 ):
     booking, service = await owned_booking(db, merchant, booking_id)
     if booking.booking_status != BookingStatus.CONFIRMED:
@@ -400,16 +381,10 @@ async def reschedule_owner_booking(
         payload.new_start_time,
     ):
         return {"booking_status": "CONFIRMED"}
-    await move_booking(db, booking, service, merchant, payload, require_aware_utc(clock()))
-    token = None
-    if booking.whatsapp_consent_at is not None:
-        token, digest = new_management_token()
-        db.add(
-            BookingManagementLink(token_hash=digest, booking_id=booking.id, merchant_id=merchant.id)
-        )
-    # The old token hash is never rotated; every prior link remains usable.
+    now = require_aware_utc(clock())
+    await move_booking(db, booking, service, merchant, payload, now)
+    await add_message_task(db, booking, "MOVED", now)
     await db.commit()
-    await notify_owner_action(db, merchant, booking, service, background_tasks, token=token)
     return {"booking_status": "CONFIRMED"}
 
 
@@ -420,7 +395,6 @@ async def record_received(
     merchant: CurrentMerchant,
     db: DatabaseSession,
     clock: CurrentClock,
-    background_tasks: BackgroundTasks,
 ):
     booking, _ = await owned_booking(db, merchant, booking_id)
     if booking.advance_status == "RECEIVED":
@@ -455,7 +429,6 @@ async def record_received(
             "This payment cannot be recorded here. Contact the customer.",
             409,
         )
-    token = None
     if is_late_receipt:
         # Same booking-row lock serializes receipt versus expiry/claim. No capacity
         # restoration, eligibility count, alias, confirmation or owner alert here.
@@ -475,13 +448,6 @@ async def record_received(
         customer.total_bookings_count += 1
         booking.booking_status = BookingStatus.CONFIRMED
         booking.hold_expires_at = None
-        if booking.whatsapp_consent_at is not None:
-            token, digest = new_management_token()
-            db.add(
-                BookingManagementLink(
-                    token_hash=digest, booking_id=booking.id, merchant_id=merchant.id
-                )
-            )
     paid = (
         booking.total_amount if booking.advance_status == "PAY_AT_VENUE" else booking.amount_to_pay
     )
@@ -496,9 +462,9 @@ async def record_received(
         else PaymentStatus.ADVANCE_PAID
     )
     booking.payment_review_required = False
-    await db.commit()
     if is_active_hold:
-        await enqueue_confirmation(db, booking, token, background_tasks, owner_alert=False)
+        await add_message_task(db, booking, "CONFIRMED", now)
+    await db.commit()
     return {"advance_status": "RECEIVED", "refund_due": booking.refund_due}
 
 
@@ -508,7 +474,6 @@ async def record_not_received(
     merchant: CurrentMerchant,
     db: DatabaseSession,
     clock: CurrentClock,
-    background_tasks: BackgroundTasks,
 ):
     booking, service = await owned_booking(db, merchant, booking_id)
     if booking.advance_status == "NOT_RECEIVED":
@@ -522,11 +487,12 @@ async def record_not_received(
     }:
         raise AppError("INVALID_STATE", "This advance cannot be marked not received", 409)
     already_closed = booking.booking_status in {BookingStatus.CANCELLED, BookingStatus.EXPIRED}
-    cancel_booking(booking, now=clock(), payment_not_received=True)
+    now = clock()
+    cancel_booking(booking, now=now, payment_not_received=True)
     booking.payment_review_required = False
-    await db.commit()
     if not already_closed:
-        await notify_owner_action(db, merchant, booking, service, background_tasks)
+        await add_message_task(db, booking, "PAYMENT_NOT_RECEIVED", now)
+    await db.commit()
     return {"booking_status": booking.booking_status, "refund_due": False}
 
 
@@ -767,3 +733,81 @@ async def issue_link(
     db.add(BookingManagementLink(token_hash=digest, booking_id=booking.id, merchant_id=merchant.id))
     await db.commit()
     return {"url": f"{get_settings().public_storefront_url.rstrip('/')}/manage/{raw}"}
+
+
+class MessagePreviewRequest(BaseModel):
+    kind: MessageKind
+
+
+class MessageTaskStatusRequest(BaseModel):
+    status: Literal["OPENED", "DISMISSED"]
+
+
+@router.get("/message-tasks")
+async def list_message_tasks(
+    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock, response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    response.headers["Cache-Control"] = "no-store"
+    query = task_query(merchant, clock())
+    total = int(await db.scalar(select(func.count()).select_from(query.subquery())) or 0)
+    rows = await db.execute(query.order_by(
+        CustomerMessageTask.created_at.desc(), CustomerMessageTask.id.desc()
+    ).limit(limit))
+    return {"total": total, "items": [{
+        "id": task.id, "booking_id": booking.id, "kind": task.kind,
+        "customer_name": booking.customer_display_name or name,
+        "service_title": booking.service_title or title,
+        "when": when_text(booking.booking_date, booking.start_time), "created_at": task.created_at,
+    } for task, booking, name, title in rows.all()]}
+
+
+@router.post("/bookings/{booking_id}/message-preview")
+async def preview_booking_message(
+    booking_id: UUID, payload: MessagePreviewRequest, merchant: CurrentMerchant,
+    db: DatabaseSession, clock: CurrentClock, response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    booking, service = await owned_booking(db, merchant, booking_id)
+    if booking.whatsapp_consent_at is None:
+        raise AppError(
+            "NO_CONSENT",
+            "This customer has not agreed to WhatsApp messages. You can call them instead.",
+            409,
+        )
+    if not message_allowed(payload.kind, booking, merchant, clock()):
+        raise AppError("INVALID_STATE", "This message does not match the booking any more.", 409)
+    customer = await db.scalar(select(Customer).where(
+        Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
+    ))
+    if customer is None:
+        raise AppError("NOT_FOUND", "Booking not found", 404)
+    task = await db.scalar(select(CustomerMessageTask).where(
+        CustomerMessageTask.booking_id == booking.id,
+        CustomerMessageTask.merchant_id == merchant.id,
+        CustomerMessageTask.status == "PENDING", CustomerMessageTask.kind == payload.kind,
+    ))
+    data = preview(
+        db, payload.kind, booking, merchant, service.title, customer, task,
+        can_retain=can_retain(booking),
+    )
+    await db.commit()
+    return data
+
+
+@router.post("/message-tasks/{task_id}/status")
+async def set_message_task_status(
+    task_id: UUID, payload: MessageTaskStatusRequest, merchant: CurrentMerchant,
+    db: DatabaseSession, clock: CurrentClock, response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    task = await db.scalar(select(CustomerMessageTask).where(
+        CustomerMessageTask.id == task_id, CustomerMessageTask.merchant_id == merchant.id,
+    ).with_for_update())
+    if task is None:
+        raise AppError("NOT_FOUND", "Message task not found", 404)
+    if task.status == "PENDING":
+        task.status = payload.status
+        task.closed_at = clock()
+        await db.commit()
+    return {"status": task.status}

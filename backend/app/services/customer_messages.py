@@ -1,0 +1,162 @@
+"""Prepare customer text for the owner's WhatsApp. This module cannot send messages."""
+
+from datetime import timedelta
+from typing import Literal
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import and_, func, or_, select, update
+
+from app.core.config import get_settings
+from app.core.management_token import new_management_token
+from app.models import Booking, BookingManagementLink, Customer, CustomerMessageTask, Service
+from app.services.availability_service import local_datetime
+from app.services.display import first_name, rupee_text, service_words, wa_link, when_text
+
+MessageKind = Literal[
+    "CONFIRMED", "MOVED", "CANCELLED_BY_BUSINESS", "CANCELLED_AS_ASKED",
+    "PAYMENT_NOT_RECEIVED", "REMINDER", "PAYMENT_LINK",
+]
+
+
+async def supersede_message_tasks(db, booking, now):
+    await db.execute(update(CustomerMessageTask).where(
+        CustomerMessageTask.booking_id == booking.id,
+        CustomerMessageTask.merchant_id == booking.merchant_id,
+        CustomerMessageTask.status == "PENDING",
+    ).values(status="SUPERSEDED", closed_at=now))
+
+
+async def add_message_task(db, booking, kind, now):
+    if getattr(booking, "whatsapp_consent_at", None) is None:
+        return
+    await supersede_message_tasks(db, booking, now)
+    db.add(CustomerMessageTask(
+        merchant_id=booking.merchant_id, booking_id=booking.id, kind=kind, created_at=now,
+    ))
+
+
+def task_conditions(merchant, now):
+    start = func.timezone(merchant.timezone, Booking.booking_date + Booking.start_time)
+    future_kinds = CustomerMessageTask.kind.in_(("CONFIRMED", "MOVED"))
+    return (
+        CustomerMessageTask.merchant_id == merchant.id,
+        CustomerMessageTask.status == "PENDING",
+        or_(and_(future_kinds, start > now),
+            and_(~future_kinds, CustomerMessageTask.created_at >= now - timedelta(hours=48))),
+    )
+
+
+def task_query(merchant, now):
+    return (
+        select(CustomerMessageTask, Booking, Customer.full_name, Service.title)
+        .join(Booking, and_(Booking.id == CustomerMessageTask.booking_id,
+                            Booking.merchant_id == CustomerMessageTask.merchant_id))
+        .join(Customer, and_(Customer.id == Booking.customer_id,
+                             Customer.merchant_id == Booking.merchant_id))
+        .join(Service, and_(Service.id == Booking.service_id,
+                            Service.merchant_id == Booking.merchant_id))
+        .where(*task_conditions(merchant, now))
+    )
+
+
+def message_allowed(kind, booking, merchant, now):
+    if kind in {"CONFIRMED", "MOVED", "REMINDER"}:
+        return (
+            booking.booking_status == "CONFIRMED"
+            and local_datetime(booking.booking_date, booking.start_time, merchant.timezone) > now
+        )
+    if kind == "PAYMENT_LINK":
+        return (booking.booking_status == "PENDING_PAYMENT"
+                and booking.hold_expires_at is not None and booking.hold_expires_at > now)
+    if kind in {"CANCELLED_BY_BUSINESS", "CANCELLED_AS_ASKED"}:
+        return booking.booking_status == "CANCELLED"
+    return kind == "PAYMENT_NOT_RECEIVED" and booking.advance_status == "NOT_RECEIVED"
+
+
+def money_text(booking):
+    total, paid = booking.total_amount, booking.amount_paid
+    if booking.is_demo:
+        return "It is a free trial."
+    if not total:
+        return ""
+    if not paid:
+        return f"You can pay {rupee_text(total)} at your visit."
+    if paid >= total:
+        return f"We received your full payment of {rupee_text(paid)}."
+    return (
+        f"We received {rupee_text(paid)}. "
+        f"{rupee_text(total - paid)} is left to pay at your visit."
+    )
+
+
+def refund_text(booking, can_retain):
+    if not booking.refund_due:
+        return ""
+    if booking.advance_status == "CLAIMED":
+        return "We will check your payment and return it if we received it."
+    if booking.advance_status == "RECEIVED":
+        if can_retain:
+            return "As per the rule you accepted, the advance is not returned."
+        return f"We will return your {rupee_text(booking.amount_paid)}."
+    return ""
+
+
+def message_text(kind, booking, merchant, title, name, link=None, *, can_retain=False):
+    first = first_name(name)
+    service = service_words(merchant, getattr(booking, "service_title", None) or title)
+    when = when_text(booking.booking_date, booking.start_time)
+    business = merchant.business_name
+    full = f"your {service} at {business}"
+    amount = rupee_text(booking.amount_to_pay)
+    store = f"{get_settings().public_storefront_url.rstrip('/')}/{merchant.slug}"
+    change = f"View or change your booking: {link}"
+    if kind == "CONFIRMED":
+        lines = [f"Hi {first}, {full} is confirmed for {when}. {money_text(booking)}", change]
+    elif kind == "MOVED":
+        lines = [f"Hi {first}, {full} has moved to {when}.", change]
+    elif kind == "CANCELLED_BY_BUSINESS":
+        lines = [
+            f"Hi {first}, sorry, we had to cancel {full} on {when}. "
+            + refund_text(booking, can_retain),
+            f"Book another time: {store}",
+        ]
+    elif kind == "CANCELLED_AS_ASKED":
+        lines = [
+            f"Hi {first}, {full} on {when} is cancelled, as you asked. "
+            + refund_text(booking, can_retain),
+            f"Book another time: {store}",
+        ]
+    elif kind == "PAYMENT_NOT_RECEIVED":
+        lines = [
+            f"Hi {first}, we could not find your payment of {amount} for {full} on {when}, "
+            "so the booking is not confirmed. If you paid, please reply with a screenshot.",
+            f"Book again: {store}",
+        ]
+    elif kind == "REMINDER":
+        maps = getattr(merchant, "maps_url", None)
+        lines = [f"Hi {first}, a reminder: {full} is on {when}.",
+                 f"Directions: {maps}" if maps else "", change]
+    else:
+        hold = booking.hold_expires_at.astimezone(ZoneInfo(merchant.timezone))
+        lines = [
+            f"Hi {first}, {full} on {when} is held for you until "
+            f"{hold.hour % 12 or 12}:{hold.minute:02d} {'AM' if hold.hour < 12 else 'PM'}. "
+            f"Please pay {amount} to confirm it: {link}"
+        ]
+    return "\n\n".join(line.strip() for line in lines if line.strip())
+
+
+def preview(db, kind, booking, merchant, title, customer, task, *, can_retain=False):
+    link = None
+    if kind in {"CONFIRMED", "MOVED", "REMINDER", "PAYMENT_LINK"}:
+        token, digest = new_management_token()
+        db.add(BookingManagementLink(
+            token_hash=digest, booking_id=booking.id, merchant_id=merchant.id,
+        ))
+        link = f"{get_settings().public_storefront_url.rstrip('/')}/manage/{token}"
+    name = getattr(booking, "customer_display_name", None) or customer.full_name
+    draft = message_text(kind, booking, merchant, title, name, link, can_retain=can_retain)
+    return {
+        "kind": kind, "text": draft, "whatsapp_url": wa_link(customer.phone_number, draft),
+        "customer_phone": customer.phone_number, "task_id": task.id if task else None,
+    }

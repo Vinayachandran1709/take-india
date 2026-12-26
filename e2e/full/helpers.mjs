@@ -99,6 +99,14 @@ export async function createOwner(request, { vertical = 'SALON', mode = 'APPOINT
   return owner;
 }
 
+export async function verifyAlertPhone(owner, raw = '9000000001') {
+  const check = await result(await owner.call('POST', '/merchants/me/contact-check/phone', {}));
+  const verified = await control(owner.request, 'verify-alert-phone', { phone: '91' + raw, code: check.code });
+  expect(verified.http_status).toBe(200);
+  const contact = await result(await owner.call('GET', '/merchant/me'));
+  expect(contact.alert_phone_verified).toBe(true);
+}
+
 export function intent(owner, changes = {}) {
   return { service_id: owner.service.id, customer_name: 'Synthetic Customer', customer_phone: '9000000002',
     booking_date: DAY, ...(owner.service.booking_mode === 'BATCH' ? { batch_schedule_id: owner.batches[0].id } : { start_time: '10:00' }),

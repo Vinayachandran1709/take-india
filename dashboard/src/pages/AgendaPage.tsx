@@ -1,3 +1,4 @@
+import { MessagesToSend } from '../components/MessagesToSend'
 import { displayTime } from '../lib/time'
 import { CalendarDays, RefreshCw } from 'lucide-react'
 import { useSession } from '../lib/session'
@@ -36,6 +37,7 @@ export function AgendaPage() {
       {!agenda && !error && <div role="status" aria-label="Loading bookings" className="panel mt-8 h-48 animate-pulse" />}
       {error && <p role="alert" className="mt-8 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
 
+      <MessagesToSend />
       {agenda && [agenda.today, agenda.tomorrow].map((day) => {
         const bookings: AgendaBooking[] = agenda.bookings.filter((item) => item.booking_date === day)
         return (

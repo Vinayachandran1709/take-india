@@ -52,7 +52,7 @@ def test_calendar_observes_merchant_dst(day, expected):
 @pytest.mark.asyncio
 async def test_calendar_route_keeps_manage_access_private_and_requires_confirmation(monkeypatch):
     booking, service, merchant = sample()
-    async def lookup(db, token):
+    async def lookup(db, token, now):
         return booking, service, merchant
     monkeypatch.setattr(manage, "_get_booking_by_token", lookup)
     def now():

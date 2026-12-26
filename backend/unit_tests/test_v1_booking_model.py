@@ -183,7 +183,7 @@ async def test_public_cap_counts_cancelled_bookings_and_owner_can_override(monke
 
 
 async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
-    from fastapi import BackgroundTasks, Response
+    from fastapi import Response
 
     merchant = SimpleNamespace(id=uuid4())
     service_id = uuid4()
@@ -217,21 +217,22 @@ async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
         assert kwargs["owner_override"] is True
         return booking
 
-    async def enqueue(db, booking, token, tasks, **kwargs):
-        assert seen[-1] == "commit"
-        assert kwargs == {"owner_alert": False}
+    async def enqueue(db, item, kind, now):
+        assert item is booking and kind == "CONFIRMED"
+        assert "commit" not in seen
+        seen.append("draft")
 
     monkeypatch.setattr(confirmed_bookings, "require_billing_access", allow_access)
     monkeypatch.setattr(confirmed_bookings, "confirm_booking_without_payment", confirm)
-    monkeypatch.setattr(confirmed_bookings, "enqueue_confirmation", enqueue)
+    monkeypatch.setattr(confirmed_bookings, "add_message_task", enqueue)
     payload = SimpleNamespace(service_id=service_id)
     result = await confirmed_bookings.create_owner_booking(
-        payload, merchant, Database(), lambda: datetime.now(UTC), Response(), BackgroundTasks()
+        payload, merchant, Database(), lambda: datetime.now(UTC), Response()
     )
     assert result.management_token is None
     assert "services.merchant_id" in seen[0]
     assert merchant.id.hex in seen[0]
-    assert seen[-1] == "commit"
+    assert seen[-2:] == ["draft", "commit"]
 
 
 async def test_v1_http_response_issues_a_hashed_management_token(monkeypatch):
@@ -279,7 +280,6 @@ async def test_v1_http_response_issues_a_hashed_management_token(monkeypatch):
         return None
 
     monkeypatch.setattr(confirmed_bookings, "confirm_booking_without_payment", confirm)
-    monkeypatch.setattr(confirmed_bookings, "get_notification_details", no_notification_details)
     monkeypatch.setattr(confirmed_bookings, "queue_booking_alert", no_notification_details)
     monkeypatch.setattr(confirmed_bookings, "require_booking_access", allow_booking)
     monkeypatch.setitem(v1_app.dependency_overrides, get_turnstile_verifier, lambda: allow_booking)
