@@ -100,7 +100,7 @@ test('shared sender paused rate-limited and rejected sends remain bounded withou
           const activeClock = await clock(a.request, `2030-01-01T${time}:00+00:00`);
           expect(activeClock.now).toContain(time);
           const retry = await control(a.request, 'retry-owner-alerts', { merchant_id: a.merchant.id });
-          expect(retry.results).toEqual([time === '02:36' ? 'failed' : 'queued']);
+          expect(retry.results).toEqual([time === '02:36' ? 'emailed' : 'queued']);
         }
       }
       const saved = await snapshot(a), id = saved.bookings.find(row => row.reference === booking.booking_reference).id;

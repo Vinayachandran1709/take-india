@@ -34,12 +34,13 @@ let token, status, ownerBooking, exceptions, confirmations, session, csrf, task,
 let photos = [];
 let faqs = [];
 let whatsappUpdates = true;
+let legacyRequest = false;
 function reset() {
   Object.assign(merchant, baselineMerchant);
   merchant.onboarding_status = 'complete'; merchant.slug = 'synthetic-studio';
   session = null; csrf = randomBytes(32).toString('hex');
   token = randomBytes(32).toString('base64url'); status = 'PENDING_PAYMENT'; paymentAmount = '25.00';
-  exceptions = []; confirmations = 0; task = null; photos = []; faqs = []; whatsappUpdates = true;
+  exceptions = []; confirmations = 0; task = null; photos = []; faqs = []; whatsappUpdates = true; legacyRequest = false;
   ownerBooking = { id: bookingId, service_id: serviceId, service_title: services[0].title,
     booking_reference: 'TI-SYNTHETIC-1', customer_name: 'Synthetic Customer', customer_phone: '+919000000002',
     booking_date: '2030-01-07', start_time: '10:00:00', end_time: '11:00:00',
@@ -50,10 +51,10 @@ function reset() {
 }
 reset();
 function booking() {
-  return { booking_reference: 'TI-SYNTHETIC-1', booking_date: '2030-01-07', start_time: '10:00:00',
-    end_time: '11:00:00', booking_status: status, advance_status: status === 'PAYMENT_UNDER_REVIEW' ? 'CLAIMED' : status === 'CONFIRMED' ? 'RECEIVED' : 'AWAITING',
+  return { booking_reference: 'TI-SYNTHETIC-1', booking_date: '2030-01-07', start_time: ownerBooking.start_time,
+    end_time: ownerBooking.end_time, booking_status: status, advance_status: status === 'PAYMENT_UNDER_REVIEW' ? 'CLAIMED' : status === 'CONFIRMED' ? 'RECEIVED' : 'AWAITING',
     payment_status: 'PENDING', management_token: token, service_id: serviceId, merchant_id: merchantId,
-    merchant_slug: merchant.slug, booking_mode: 'APPOINTMENT', service_title: services[0].title,
+    merchant_slug: merchant.slug, booking_mode: legacyRequest ? 'CUSTOM_ORDER' : 'APPOINTMENT', service_title: services[0].title,
     business_name: merchant.business_name, business_phone: merchant.phone_number,
     business_vertical: merchant.business_vertical, customer_name: ownerBooking.customer_name,
     whatsapp_updates_enabled: whatsappUpdates,
@@ -91,6 +92,12 @@ http.createServer(async (request, response) => {
   const reply = (data, status = 200) => { response.writeHead(status).end(JSON.stringify(data)); };
   if (path === '/health') return reply({ mode: 'mocked-browser-no-db' });
   if (path === '/__reset') { reset(); return reply({ reset: true }); }
+  if (path === '/__legacy-request' && request.method === 'POST') {
+    legacyRequest = true;
+    status = 'CONFIRMED';
+    Object.assign(ownerBooking, { booking_status: status, advance_status: 'PAY_AT_VENUE' });
+    return reply({ management_token: token });
+  }
   if (path === '/__payment-amount' && request.method === 'POST') {
     if (!['2000.00', '2000.01'].includes(input.amount)) return reply({}, 400);
     paymentAmount = input.amount;
@@ -174,6 +181,20 @@ http.createServer(async (request, response) => {
   if (path.startsWith('/api/v1/storefront/synthetic-type-')) {
     const type = Number(path.split('-').at(-1));
     if (verticals[type]) return reply({ merchant: { ...merchant, slug: `synthetic-type-${type}`, business_vertical: verticals[type], address: 'Synthetic street', city: 'Chennai' }, services, hours, categories: ['Services'] });
+  }
+  if (legacyRequest && path.endsWith('/available-slots')) {
+    return reply({ booking_mode: 'CUSTOM_ORDER', available_slots: [
+      { start_time: '09:31', latest_start_time: '11:00', end_time: '12:00', available: true },
+      { start_time: '14:00', latest_start_time: '17:00', end_time: '18:00', available: true },
+    ] });
+  }
+  if (legacyRequest && path.endsWith('/reschedule') && request.method === 'POST') {
+    const start = input.new_start_time;
+    if (start < '14:00' || start > '17:00') return reply({ error: { message: 'Choose an available time' } }, 409);
+    const [hour, minute] = start.split(':');
+    ownerBooking.start_time = start;
+    ownerBooking.end_time = String(Number(hour) + 1).padStart(2, '0') + ':' + minute;
+    return reply({ booking_status: 'CONFIRMED' });
   }
   if (path.endsWith('/available-slots')) return reply({ available_slots: [{ start_time: '10:00', end_time: '11:00', available: true, available_staff: [], batch_schedule_id: demoId, remaining_capacity: 5, teacher_name: 'Synthetic Teacher' }] });
   if (path === `/api/v1/manage/${token}/calendar`) {

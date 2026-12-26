@@ -319,6 +319,8 @@ async def custom_order_availability(
     slots = []
     for opening, closing in business_windows(hours):
         allowed_start = max(local_datetime(booking_date, opening, merchant.timezone), earliest)
+        if allowed_start.second or allowed_start.microsecond:
+            allowed_start = allowed_start.replace(second=0, microsecond=0) + timedelta(minutes=1)
         window_end = local_datetime(booking_date, closing, merchant.timezone)
         if allowed_start < window_end:
             slots.append({

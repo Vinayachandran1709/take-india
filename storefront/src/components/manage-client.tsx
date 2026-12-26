@@ -37,6 +37,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [availabilityState, setAvailabilityState] = useState<"loading" | "ready" | "error">("loading");
   const [selectedStart, setSelectedStart] = useState("");
+  const [requestWindowIndex, setRequestWindowIndex] = useState(0);
   const [selectedBatch, setSelectedBatch] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -75,6 +76,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
     setBookingDate(value);
     setSelectedStart("");
     setSelectedBatch("");
+    setRequestWindowIndex(0);
     setAvailability(null);
     setAvailabilityState("loading");
     setError("");
@@ -131,6 +133,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
   }
 
   const slots: AvailabilitySlot[] = availability?.available_slots.filter((slot) => slot.available) ?? [];
+  const requestWindow = slots[requestWindowIndex];
   const locked = !booking.can_cancel && !booking.can_reschedule;
 
   return (
@@ -153,6 +156,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           ? `You can cancel or reschedule only when more than ${booking.change_cutoff_hours} hours remain. At or after the cutoff, contact the business.`
           : "Your original service change policy applies. Contact the business when self-service changes are unavailable."}</p>
         {Number(booking.amount_to_pay) > 0 && booking.advance_status !== "PAY_AT_VENUE" &&
+          !["CANCELLED", "EXPIRED"].includes(booking.booking_status) &&
           <PaymentTerms business={booking.business_name} amount={Number(booking.amount_to_pay)}
             rule={booking.advance_rule} hours={booking.advance_refund_hours} cutoff={booking.change_cutoff_hours}
             cancellationAllowed={booking.customer_cancellations_allowed} />}
@@ -186,10 +190,24 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           {availabilityState === "loading" && <p className="mt-4 flex items-center gap-2 text-sm text-[var(--muted)]"><LoaderCircle size={17} className="animate-spin" />Checking availability…</p>}
           {availabilityState === "error" && <p role="alert" className="mt-4 text-sm text-red-700">Availability could not be loaded. Try another date.</p>}
           {availabilityState === "ready" && slots.length === 0 && <p className="mt-4 text-sm text-[var(--muted)]">No times left on this date. Please choose another date.</p>}
-          {availabilityState === "ready" && booking.booking_mode === "CUSTOM_ORDER" && slots.length > 0 ? (
-            <label className="mt-5 block text-sm font-semibold">New start time
-              <TimeInput required disabled={!hydrated} min={slots[0].start_time.slice(0, 5)} max={(slots[0].latest_start_time ?? slots[0].end_time).slice(0, 5)} value={selectedStart} onChange={(event) => setSelectedStart(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
-            </label>
+          {availabilityState === "ready" && booking.booking_mode === "CUSTOM_ORDER" && requestWindow ? (
+            <>
+              {slots.length > 1 && <label className="mt-5 block text-sm font-semibold">Available time window
+                <select aria-label="Available time window" disabled={!hydrated} value={requestWindowIndex}
+                  onChange={event => { setRequestWindowIndex(Number(event.target.value)); setSelectedStart(""); }}
+                  className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4">
+                  {slots.map((slot, index) => <option key={slot.start_time} value={index}>
+                    {displayTime(slot.start_time)}–{displayTime(slot.latest_start_time ?? slot.end_time)}
+                  </option>)}
+                </select>
+              </label>}
+              <label className="mt-5 block text-sm font-semibold">New start time
+                <TimeInput aria-label="New start time" required disabled={!hydrated} min={requestWindow.start_time}
+                  max={requestWindow.latest_start_time ?? requestWindow.end_time} value={selectedStart}
+                  onChange={(event) => setSelectedStart(event.target.value)}
+                  className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" />
+              </label>
+            </>
           ) : availabilityState === "ready" && slots.length > 0 ? (
             <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Available times">
               {slots.map((slot) => (

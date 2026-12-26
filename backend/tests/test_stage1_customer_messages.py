@@ -2,15 +2,18 @@
 
 import asyncio
 import hashlib
-from datetime import time
+from datetime import time, timedelta
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
 from app.api.dependencies import DatabaseSession, get_clock, get_current_merchant
 from app.api.v1.operations import owner_booking_query
 from app.models import Booking, BookingManagementLink, Customer, CustomerMessageTask, Merchant
+from app.models.enums import BookingMode
 from app.services.customer_messages import add_message_task
+from app.services.session_service import opaque_token, token_hash
 from app.v1_main import app
 from tests.helpers import merchant, monday_hours, service
 from tests.test_booking_engine import booking_payload
@@ -110,7 +113,9 @@ async def test_upi_reference_flag_only_counts_bookings_inside_tenant(db):
     owner, booking = await fixture(db)
     other = await merchant(db, slug="other-reference", email="other-reference@example.test")
     other_service = await service(db, other.id, advance="0")
-    other_customer = Customer(merchant_id=other.id, full_name="Example", phone_number="+919000000008")
+    other_customer = Customer(
+        merchant_id=other.id, full_name="Example", phone_number="+919000000008",
+    )
     db.add(other_customer)
     await db.flush()
     booking.payment_txn_ref = "ABC123"
@@ -125,10 +130,13 @@ async def test_upi_reference_flag_only_counts_bookings_inside_tenant(db):
     await db.flush()
     assert (await db.execute(owner_booking_query(owner.id))).one()[-1] is False
 
-    db.add(Booking(merchant_id=owner.id, customer_id=booking.customer_id, service_id=booking.service_id,
-                   booking_reference="TI-MATCHING-REFERENCE", **duplicate))
+    db.add(Booking(
+        merchant_id=owner.id, customer_id=booking.customer_id, service_id=booking.service_id,
+        booking_reference="TI-MATCHING-REFERENCE", **duplicate,
+    ))
     await db.flush()
-    assert [row[-1] for row in (await db.execute(owner_booking_query(owner.id))).all()] == [True, True]
+    matches = (await db.execute(owner_booking_query(owner.id))).all()
+    assert [row[-1] for row in matches] == [True, True]
     assert (await db.execute(owner_booking_query(other.id))).one()[-1] is False
 
 async def test_booking_keeps_agreed_payment_rule_after_owner_changes_it(v1_client, db, monkeypatch):
@@ -193,3 +201,110 @@ async def test_cancel_and_payment_claim_race_can_record_late_verified_receipt(
     reread = (await v1_client.get(private)).json()
     assert reread["booking_status"] == "CANCELLED" and reread["amount_paid"] == "25.00"
     assert reread["refund_message"] == "We will return your ₹25."
+
+@pytest.mark.parametrize("timely_claim", (False, True))
+async def test_owner_customer_requested_cancellation_refunds_unclaimed_late_receipt(
+    v1_client, db, monkeypatch, timely_claim,
+):
+    owner = await merchant(db)
+    owner.upi_id = "studio@upi"
+    owner.upi_payee_name = "Example Studio"
+    owner.advance_rule = "KEEP"
+    offering = await service(db, owner.id, price="100", advance="25")
+    db.add(monday_hours(owner.id))
+    await db.commit()
+    identifier = owner.id
+    now = NOW
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: now)
+
+    async def current(session: DatabaseSession):
+        return await session.get(Merchant, identifier)
+
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, current)
+    held = await v1_client.post("/api/v1/bookings/initiate", json={
+        **booking_payload(str(offering.id)), "retention_acknowledged": True,
+    })
+    assert held.status_code == 201
+    private = f"/api/v1/manage/{held.json()['management_token']}"
+    booking = await db.scalar(select(Booking).where(Booking.merchant_id == identifier))
+    owned = f"/api/v1/merchants/me/bookings/{booking.id}"
+    if timely_claim:
+        response = await v1_client.post(private + "/payment-claim", json={})
+        assert response.status_code == 200
+    now += timedelta(minutes=1)
+    response = await v1_client.post(owned + "/cancel", json={"reason": "CUSTOMER_REQUEST"})
+    assert response.status_code == 200
+    now += timedelta(minutes=1)
+    response = await v1_client.post(owned + "/payment/received", json={"received": True})
+    assert response.status_code == 200 and response.json()["refund_due"] is True
+    owner_view = (await v1_client.get(owned)).json()
+    customer_view = (await v1_client.get(private)).json()
+    assert owner_view["booking_status"] == customer_view["booking_status"] == "CANCELLED"
+    assert owner_view["can_retain"] is timely_claim
+    message = (
+        "As per the rule you accepted, the payment is not returned." if timely_claim
+        else "We will return your ₹25."
+    )
+    assert customer_view["refund_message"] == message
+    resolved = await v1_client.post(owned + "/refund-resolution", json={
+        "outcome": "retained", "owner_attested": True,
+    })
+    assert resolved.status_code == (200 if timely_claim else 409)
+
+
+async def test_legacy_request_split_windows_match_both_move_routes(v1_client, db, monkeypatch):
+    owner = await merchant(db)
+    owner.change_cutoff_hours = 0
+    offering = await service(
+        db, owner.id, mode=BookingMode.CUSTOM_ORDER, advance="0", duration=None,
+    )
+    hours = monday_hours(owner.id)
+    hours.open_time = time(9)
+    hours.close_time = time(12)
+    hours.additional_windows = [{"start": "14:00", "end": "18:00"}]
+    db.add(hours)
+    customer = Customer(merchant_id=owner.id, full_name="Sample", phone_number="+919000000002")
+    db.add(customer)
+    await db.flush()
+    token = opaque_token()
+    day = NOW.date()
+    booking = Booking(
+        merchant_id=owner.id, customer_id=customer.id, service_id=offering.id,
+        booking_reference="TI-TEST-LEGACY", booking_status="CONFIRMED", payment_status="PENDING",
+        booking_date=day, start_time=time(11), end_time=time(12), total_amount=100, amount_to_pay=0,
+        management_token_hash=token_hash(token),
+    )
+    db.add(booking)
+    await db.flush()
+    identifier, booking_id = owner.id, booking.id
+    await db.commit()
+    now = NOW + timedelta(hours=4, seconds=20)
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: now)
+
+    async def current(session: DatabaseSession):
+        return await session.get(Merchant, identifier)
+
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, current)
+    customer_url = f"/api/v1/manage/{token}"
+    owner_url = f"/api/v1/merchants/me/bookings/{booking_id}"
+    for url in (customer_url, owner_url):
+        response = await v1_client.get(url + "/available-slots", params={"date": str(day)})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["booking_mode"] == "CUSTOM_ORDER"
+        slot_bounds = [(row["start_time"], row["latest_start_time"]) for row in data["available_slots"]]
+        assert slot_bounds == [("09:31", "11:00"), ("14:00", "17:00")]
+    bad = await v1_client.post(customer_url + "/reschedule", json={
+        "new_booking_date": str(day), "new_start_time": "09:30",
+    })
+    assert bad.status_code == 409
+    good = await v1_client.post(customer_url + "/reschedule", json={
+        "new_booking_date": str(day), "new_start_time": "15:00",
+    })
+    assert good.status_code == 200
+    moved = await v1_client.post(owner_url + "/reschedule", json={
+        "new_booking_date": str(day), "new_start_time": "16:15", "customer_agreed": True,
+    })
+    assert moved.status_code == 200
+    after = (await v1_client.get(customer_url)).json()
+    assert after["start_time"] == "16:15:00" and after["end_time"] == "17:15:00"

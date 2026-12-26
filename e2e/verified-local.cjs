@@ -25,7 +25,7 @@ if(mode==='seed'){
 }
 const p=spawnSync(python,['../e2e/isolated-backend.py'],{cwd:root+'/backend',env,encoding:'utf8',maxBuffer:20000000,timeout:600000});
 for(const line of (p.stdout??'').split(/\r?\n/)){
- const summary=line.match(/^(\d+ (?:passed|failed|errors?|skipped)[\d\w, .]+)s$/);
+ const summary=line.match(/^(?:=+\s+)?(\d+ (?:passed|failed|errors?|skipped)(?:, \d+ (?:passed|failed|errors?|skipped|warnings?))* in [\d.]+s)(?: \([0-9:]+\))?(?:\s+=+)?$/);
  const failure=line.match(/^(?:FAILED|ERROR) tests[\\/](test_\w+\.py::\w+)/);
  const where=line.match(/(?:^|[\\/])(\w+\.py:\d+): (\w+Error|assert)/);
  if(summary)console.log(summary[1]);

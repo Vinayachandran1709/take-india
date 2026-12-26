@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { fillTime } from '../time-input.mjs';
 
 const DASH = 'http://127.0.0.1:3517';
 const id = '00000000-0000-4000-8000-000000000004';
@@ -333,4 +334,28 @@ test('public policy screens describe direct payment and business messaging', asy
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await capture390(page, 'marketing-home');
+});
+
+test('both private views can move a legacy request inside a later time window', async ({ page, request }) => {
+  const fixture = await request.post('http://127.0.0.1:3999/__legacy-request');
+  expect(fixture.ok()).toBe(true);
+  const { management_token: token } = await fixture.json();
+  await page.goto('/manage/' + token);
+  await page.getByRole('combobox', { name: 'Available time window', exact: true }).selectOption({ index: 1 });
+  await fillTime(page, 'New start time', '15:15');
+  await capture390(page, 'manage-request-split-hours');
+  await page.getByRole('button', { name: 'Reschedule booking', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Your booking has been rescheduled.' })).toBeVisible();
+  await expect(page.getByText(/3:15 PM to 4:15 PM/)).toBeVisible();
+
+  await login(page, '/dashboard/bookings/' + id);
+  await page.getByRole('button', { name: 'Reschedule', exact: true }).click();
+  const form = page.getByRole('form', { name: 'Reschedule booking', exact: true });
+  await form.getByRole('combobox', { name: 'Available time window', exact: true }).selectOption({ index: 1 });
+  await fillTime(form, 'New start time', '16:15');
+  await form.getByRole('checkbox', { name: 'The customer agreed to this new time.', exact: true }).check();
+  await capture390(page, 'owner-request-split-hours');
+  await form.getByRole('button', { name: 'Confirm reschedule', exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByText(/4:15 PM–5:15 PM/)).toBeVisible();
 });

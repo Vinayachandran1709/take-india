@@ -223,8 +223,9 @@ async def owner_move_slots(
     service = await db.scalar(select(Service).where(
         Service.id == booking.service_id, Service.merchant_id == merchant.id,
     ))
-    if (booking.booking_status != BookingStatus.CONFIRMED or service is None
-            or not service.is_active or service.booking_mode not in {"APPOINTMENT", "BATCH"}):
+    if (
+        booking.booking_status != BookingStatus.CONFIRMED or service is None or not service.is_active
+    ):
         raise AppError("SLOT_UNAVAILABLE", "This booking cannot be moved.", 409)
     slots = await booking_move_availability(
         db, merchant, service, booking, date, clock(), customer=False,

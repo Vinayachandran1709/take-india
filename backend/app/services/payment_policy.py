@@ -45,11 +45,20 @@ def can_retain(booking, timezone):
         and 0 < booking.amount_paid <= booking.amount_to_pay
     ):
         return False
+    cancelled = getattr(booking, "cancelled_at", None)
+    received = getattr(booking, "payment_received_at", None)
+    claimed = getattr(booking, "payment_claimed_at", None)
+    # A transfer recorded after an unclaimed hold closed must be returned.
+    # Previously resolved missing payments also cannot be retained on late receipt.
+    if getattr(booking, "refund_resolution", None) == "not_received" or (
+        cancelled is not None and received is not None and received >= cancelled
+        and (getattr(booking, "hold_expires_at", None) or claimed is None or claimed > cancelled)
+    ):
+        return False
     rule = getattr(booking, "advance_rule", None)
     if rule in {None, "KEEP"}:
         return True
     hours = getattr(booking, "advance_refund_hours", None) or 0
-    cancelled = getattr(booking, "cancelled_at", None)
     if rule != "REFUND_UNTIL" or hours <= 0 or cancelled is None:
         return False
     start = local_datetime(booking.booking_date, booking.start_time, timezone)

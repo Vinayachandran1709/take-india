@@ -149,7 +149,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     page.once('dialog', dialog => dialog.accept());
     await manualRow.getByRole('button', { name: 'Mark attended', exact: true }).click();
-    await expect(manualRow.getByText('completed', { exact: true })).toBeVisible();
+    await expect(manualRow.getByText('Attended', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Customers', exact: true }).click();
     await expect(page.getByText(`Last attended: ${DAY}`, { exact: true })).toBeVisible();
     const csv = page.waitForEvent('download');
