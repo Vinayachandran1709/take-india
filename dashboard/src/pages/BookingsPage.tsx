@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { BookingCard } from '../components/BookingCard'
+import { businessWords } from '../lib/business-types'
 import { bookingStatusLabels } from '../lib/booking-labels'
 import { useQuickAdd } from '../lib/quick-add'
 import { useSession } from '../lib/session'
@@ -55,6 +56,7 @@ const monthFormat = new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric'
 
 export function BookingsPage() {
   const { merchant } = useSession()
+  const words = businessWords(merchant?.business_vertical)
   const quickAdd = useQuickAdd()
   const [params] = useSearchParams()
   const initialDate = params.get('date')
@@ -117,7 +119,7 @@ export function BookingsPage() {
 
   return <div className="mx-auto max-w-6xl">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-3xl font-bold">Bookings</h1>
+      <h1 className="text-3xl font-bold">{words.bookings}</h1>
       <button type="button" className="secondary" onClick={() => { setFilter(value => !value); setOffset(0) }}>
         <Search size={18}/> {filter ? 'Day view' : 'Search'}
       </button>
@@ -131,7 +133,7 @@ export function BookingsPage() {
         <option value="">All statuses</option>{statuses.map(value => <option key={value} value={value}>{bookingStatusLabels[value]}</option>)}
       </select></label>
       <label>Customer, phone, service or reference<input value={search} maxLength={120} onChange={event => setSearch(event.target.value)} /></label>
-      <button type="submit" className="primary">Search bookings</button>
+      <button type="submit" className="primary">Search {words.bookings.toLowerCase()}</button>
       <label className="flex items-center gap-2"><input type="checkbox" checked={needsVerification}
         onChange={event => { setNeedsVerification(event.target.checked); setOffset(0) }}/>Needs verification</label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={refundOnly}
@@ -141,7 +143,7 @@ export function BookingsPage() {
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
     {loading && <div role="status" aria-label="Loading bookings" className="panel mt-6 h-48 animate-pulse" />}
     {!loading && !error && page?.items.length === 0 && <div className="panel mt-6">
-      <p>{filter ? 'No bookings match these filters.' : 'No bookings on ' + dayFormat.format(utc(selected)) + '.'}</p>
+      <p>{filter ? 'No ' + words.bookings.toLowerCase() + ' match these filters.' : 'No ' + words.bookings.toLowerCase() + ' on ' + dayFormat.format(utc(selected)) + '.'}</p>
       {!filter && <button className="primary mt-3" onClick={() => quickAdd?.()}>Add a booking</button>}
     </div>}
     {page && page.items.length > 0 && <>

@@ -18,6 +18,7 @@ from app.core.clock import require_aware_utc
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
+from app.core.verticals import is_clinic
 from app.models import (
     Booking,
     BookingGuest,
@@ -1104,7 +1105,7 @@ async def come_back_draft(db, merchant, booking, service, customer, kind, now):
         if visit is None:
             raise AppError("INVALID_STATE", "There is no next visit waiting", 409)
         reference = visit.id
-        if merchant.business_vertical in {"BEAUTY_CLINIC", "HEALTH_WELLNESS"}:
+        if is_clinic(merchant):
             day = f"{visit.due_on.day} {MONTHS[visit.due_on.month - 1]}"
             start = f"Hi {first}, your follow-up visit at {business} is due around {day}."
             link = store_url(merchant)

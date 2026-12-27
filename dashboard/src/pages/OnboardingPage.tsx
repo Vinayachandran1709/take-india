@@ -4,13 +4,13 @@ import { Link } from 'react-router-dom'
 
 import { SharePage } from '../components/SharePage'
 import { ServicePaymentFields } from '../components/ServicePaymentFields'
+import { businessTypeChoices, businessWords } from '../lib/business-types'
 import { useSession } from '../lib/session'
 import { api, errorMessage } from '../lib/api'
 import type { Merchant, PaymentMode, Service } from '../lib/types'
 
 type Setup = { merchant: Merchant; first_service: Service | null }
-const verticals = [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal studio'], ['NAIL_STUDIO', 'Nail studio'],
-  ['YOGA_DANCE', 'Yoga or dance studio'], ['BEAUTY_CLINIC', 'Beauty clinic'], ['HEALTH_WELLNESS', 'Health and wellness clinic']]
+
 
 function BusinessDetails({ initial, onSave, busy }: { initial: Merchant; onSave: (value: unknown) => void; busy: boolean }) {
   const [slug, setSlug] = useState(/^draft-[a-f0-9]{24}$/.test(initial.slug) ? '' : initial.slug)
@@ -35,7 +35,7 @@ function BusinessDetails({ initial, onSave, busy }: { initial: Merchant; onSave:
   return <form onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2"><fieldset disabled={busy} className="contents">
     <label>Business name<input required name="business_name" minLength={2} maxLength={160} defaultValue={initial.business_name === 'Business setup' ? '' : initial.business_name} /></label>
     <label>Owner name<input required name="owner_name" minLength={2} maxLength={120} defaultValue={initial.owner_name === 'Account owner' ? '' : initial.owner_name} /></label>
-    <label>Business type<select required aria-label="Business type" name="vertical" defaultValue={initial.business_vertical ?? ''}><option value="">Choose your business</option>{verticals.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+    <label>Business type<select required aria-label="Business type" name="vertical" defaultValue={initial.business_vertical ?? ''}><option value="">Choose your business</option>{businessTypeChoices.map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}</select></label>
     <label>Business WhatsApp number (customers message this number)<input required name="phone" type="tel" defaultValue={initial.phone_number} /></label>
     <label>City<input required name="city" minLength={2} maxLength={120} defaultValue={initial.city ?? ''} /></label>
     <label>Booking link name<input required name="slug" minLength={3} maxLength={30} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={slug} onChange={event => setSlug(event.target.value.toLowerCase())} autoCapitalize="none" autoComplete="off" /></label>
@@ -45,7 +45,7 @@ function BusinessDetails({ initial, onSave, busy }: { initial: Merchant; onSave:
 }
 
 function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSave: (value: unknown) => void; busy: boolean }) {
-  const [mode, setMode] = useState(merchant.business_vertical === 'YOGA_DANCE' ? 'BATCH' : 'APPOINTMENT')
+  const [mode, setMode] = useState<string>(businessWords(merchant.business_vertical).start)
   const [customHours,setCustomHours] = useState(false)
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('NONE')
   const [days, setDays] = useState<number[]>([])
@@ -78,7 +78,7 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
       <label>Teacher (optional)<input name="teacher" minLength={2} maxLength={120} /></label>
       <label>Class starts<TimeInput required name="start" /></label><label>Class ends<TimeInput required name="end" /></label>
       <fieldset className="sm:col-span-2"><legend>Class days</legend><div className="mt-2 flex flex-wrap gap-3">{names.map((name, day) => <label className="control-label flex items-start gap-2" key={name}><input type="checkbox" checked={days.includes(day)} onChange={event => setDays(event.target.checked ? [...days, day].sort() : days.filter(value => value !== day))} />{name}</label>)}</div></fieldset>
-      <label className="sm:col-span-2 control-label flex items-start gap-2"><input type="checkbox" checked={demo} onChange={event => setDemo(event.target.checked)} />Free demo class: ₹0 price/advance, one non-cancelled demo per phone/business</label>
+      <label className="sm:col-span-2 control-label flex items-start gap-2"><input type="checkbox" checked={demo} onChange={event => setDemo(event.target.checked)} />Free trial class: ₹0, one free trial per person</label>
     </>}
     <p className="sm:col-span-2 text-sm">Weekly business hours default to Monday–Sunday, 10:00 AM–8:00 PM. Adjust these times now or review individual days in Business settings later. Class days extend to fit the class.</p>
     <label className="sm:col-span-2"><input type="checkbox" checked={customHours} onChange={event => setCustomHours(event.target.checked)}/> Set different hours by day</label>

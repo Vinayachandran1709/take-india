@@ -274,7 +274,7 @@ class MerchantUpdate(ApiModel):
     @classmethod
     def supported_vertical(cls, value):
         if value is not None and value not in VERTICAL_TYPES:
-            raise ValueError("Choose one of the six supported business types")
+            raise ValueError("Choose a supported business type")
         return value
 
     @field_validator("phone_number", "owner_alert_phone")

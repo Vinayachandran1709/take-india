@@ -3,6 +3,8 @@
 from decimal import Decimal
 from urllib.parse import quote
 
+from app.core.verticals import is_clinic
+
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -39,5 +41,4 @@ def wa_link(phone, text):
 
 
 def service_words(merchant, title):
-    return ("visit" if getattr(merchant, "business_vertical", None)
-            in {"BEAUTY_CLINIC", "HEALTH_WELLNESS"} else title)
+    return "visit" if is_clinic(merchant) else title

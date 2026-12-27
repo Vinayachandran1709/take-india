@@ -10,16 +10,18 @@ import { ServicePolicyEditor } from '../components/ServicePolicyEditor'
 import { api, errorMessage } from '../lib/api'
 import { serviceTypeLabels } from '../lib/booking-labels'
 import type { BookingMode, CustomField, PaymentMode, Service, Staff } from '../lib/types'
+import { businessWords, isClinic } from '../lib/business-types'
 import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 export function ServicesPage() {
+  const { merchant } = useSession()
   const serviceQuery = useDashboardQuery<Service[]>('/services')
   const staffQuery = useDashboardQuery<Staff[]>('/staff')
   const services = serviceQuery.data ?? []
   const staff = staffQuery.data ?? []
   const [selected, setSelected] = useState<string[]>([])
-  const [mode, setMode] = useState<BookingMode>('APPOINTMENT')
+  const [mode, setMode] = useState<BookingMode>(businessWords(merchant?.business_vertical).start)
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('NONE')
   const [demo, setDemo] = useState(false)
   const [actionError, setError] = useState('')
@@ -79,7 +81,7 @@ function ServiceDetails({ service, staff, reload }: { service: Service; staff: S
       </fieldset>
       <label>Note before the visit<textarea name="before_visit_note" rows={2} maxLength={300}
         defaultValue={service.before_visit_note ?? ''}/></label>
-      {['BEAUTY_CLINIC','HEALTH_WELLNESS'].includes(merchant?.business_vertical ?? '') &&
+      {isClinic(merchant?.business_vertical) &&
         <p>Do not name a treatment. This note is sent on WhatsApp.</p>}
       <label><input name="active" type="checkbox" defaultChecked={service.is_active}/> Accept new bookings</label>
       <button disabled={busy} className="secondary">Save service details</button>{message && <p role="status">{message}</p>}

@@ -16,6 +16,11 @@ const suggestions: Record<string, string[]> = {
   YOGA_DANCE: ['Can beginners join?', 'Can I try one class first?', 'What should I wear or bring?', 'Which age groups can join?'],
   BEAUTY_CLINIC: ['Do I need a consultation first?', 'Who will I see at my visit?', 'How should I prepare for my visit?'],
   HEALTH_WELLNESS: ['Do I need to bring reports?', 'Who will I see at my visit?', 'How long is a visit?'],
+  EDUCATION: ['Which age groups can join?', 'Can I try one class first?', 'What happens if a class is missed?', 'Do I need my own instrument or books?'],
+  GYM_FITNESS: ['Can I try one session first?', 'Is there a joining fee?', 'Do you offer personal training?', 'What are your timings?'],
+  PET_GROOMING: ['Which pets do you groom?', 'Is the price different by size?', 'What if my pet is nervous?', 'Do you need vaccination details?'],
+  REPAIRS: ['How long does a repair take?', 'Do you give a warranty?', 'Is there a checking fee?', 'Do you come home?'],
+  PROFESSIONAL: ['Is the meeting online or in person?', 'What should I prepare?', 'Is the first call free?'],
 }
 const max = 12
 

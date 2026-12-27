@@ -298,7 +298,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
           <h2 className="text-lg font-bold">Your details</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="text-sm font-semibold">Full name<input required readOnly={!!privatePlan} value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
-            <label className="text-sm font-semibold">Mobile number<input required readOnly={!!privatePlan} type="tel" inputMode="tel" placeholder="9876543210" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
+            <label className="text-sm font-semibold">{businessVertical === "EDUCATION" ? "Parent's or student's mobile number" : "Mobile number"}<input required readOnly={!!privatePlan} type="tel" inputMode="tel" placeholder="9876543210" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
           </div>
           {!privatePlan && !pet && <fieldset className="mt-4">
             <legend className="font-semibold">Who is this booking for?</legend>

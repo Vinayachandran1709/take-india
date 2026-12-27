@@ -6,6 +6,7 @@ import { ProfilePhotos } from '../components/PhotoPicker'
 import { Save } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { ContactChecks } from '../components/ContactChecks'
+import { businessTypeChoices } from '../lib/business-types'
 import { useSession } from '../lib/session'
 import { ChangePolicySettings } from '../components/ChangePolicySettings'
 import { WorkingWindows } from '../components/WorkingWindows'
@@ -17,7 +18,7 @@ import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const defaultHours: OperatingHour[] = dayNames.map((_, day) => ({ day_of_week: day, open_time: '10:00', close_time: '20:00', is_closed: false }))
-const verticals = [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal studio'], ['NAIL_STUDIO', 'Nail studio'], ['YOGA_DANCE', 'Yoga or dance studio'], ['BEAUTY_CLINIC', 'Beauty clinic'], ['HEALTH_WELLNESS', 'Health and wellness clinic']]
+
 
 export function SettingsPage() {
   const session = useSession()
@@ -83,7 +84,7 @@ export function SettingsPage() {
       <form onSubmit={saveProfile} className="mt-5 grid gap-4"><fieldset disabled={busy} className="contents">
         <label>Business name<input required name="business_name" minLength={2} maxLength={160} defaultValue={merchant.business_name} /></label>
         <label>Owner name<input required name="owner_name" minLength={2} maxLength={120} defaultValue={merchant.owner_name} /></label>
-        <label>Business type<select name="business_vertical" defaultValue={merchant.business_vertical ?? ''}><option value="">Keep existing classification</option>{verticals.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
+        <label>Business type<select name="business_vertical" defaultValue={merchant.business_vertical ?? ''}><option value="">Keep existing classification</option>{businessTypeChoices.map(([value, { label }]) => <option value={value} key={value}>{label}</option>)}</select></label>
         <label>Business WhatsApp number (customers message this number)<input required name="phone_number" type="tel" defaultValue={merchant.phone_number} /></label>
         <label>Store address · typein.co/<input name="slug" required disabled={history.data?.total !== 0} minLength={3} maxLength={30} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" defaultValue={merchant.slug} /></label>
         <p>You can change this until your first booking. Old links keep working.</p>

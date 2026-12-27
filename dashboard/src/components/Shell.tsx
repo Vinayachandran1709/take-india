@@ -6,6 +6,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 import { errorMessage } from '../lib/api'
+import { businessWords } from '../lib/business-types'
 import { useOnline } from '../lib/connection'
 import { useInstall } from '../lib/install'
 import { QuickAddContext, type QuickAddSeed } from '../lib/quick-add'
@@ -80,6 +81,9 @@ export function MorePage() {
 function Frame({ children }: { children: ReactNode }) {
   const { merchant, reload } = useSession()
   const billing = merchant?.billing
+  const words = businessWords(merchant?.business_vertical)
+  const bookingsLink = { ...links.bookings, label: words.bookings }
+  const clientsLink = { ...links.clients, label: words.clients }
   const location = useLocation()
   const [add, setAdd] = useState<QuickAddSeed | true>()
   const [install, setInstall] = useState(false)
@@ -90,7 +94,7 @@ function Frame({ children }: { children: ReactNode }) {
   const today = location.pathname === base || location.pathname === base + '/'
   const isBilling = location.pathname.startsWith(base + '/billing')
   const isMore = location.pathname === links.more.to
-  const included = Object.values(links).find(link => link.to === location.pathname)
+  const included = [bookingsLink, clientsLink, ...Object.values(links)].find(link => link.to === location.pathname)
   const detail = location.pathname.match(/^\/dashboard\/(bookings|clients)\//)?.[1]
   const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: merchant?.timezone }).format()
 
@@ -100,7 +104,7 @@ function Frame({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-3 font-bold"><img src="/favicon.svg" alt="" width="40" height="40"/>typein</div>
         <button className="primary mt-6 w-full" disabled={!online || billing?.locked} onClick={() => openAdd()}><Plus size={20}/>Quick add</button>
         <nav className="owner-desktop-nav mt-6 space-y-2" aria-label="Dashboard">
-          {[links.today, links.bookings, links.clients, { ...links.share, label: 'Store' }, links.settings, links.billing, links.more]
+          {[links.today, bookingsLink, clientsLink, { ...links.share, label: 'Store' }, links.settings, links.billing, links.more]
             .map(item => <NavigationLink key={item.to} item={item}/>)}
         </nav>
       </aside>
@@ -133,9 +137,9 @@ function Frame({ children }: { children: ReactNode }) {
       </main>
       <nav className="owner-bottom-nav lg:hidden" aria-label="Dashboard">
         <NavigationLink item={links.today}/>
-        <NavigationLink item={links.bookings}/>
+        <NavigationLink item={bookingsLink}/>
         <button type="button" className="owner-quick-add" aria-label="Quick add" disabled={!online || !billing || billing.locked} onClick={() => openAdd()}><Plus size={27} aria-hidden="true"/></button>
-        <NavigationLink item={links.clients}/>
+        <NavigationLink item={clientsLink}/>
         <NavigationLink item={links.more}/>
       </nav>
       {add && billing && !billing.locked && <Sheet title="Quick add" onClose={() => setAdd(undefined)}>

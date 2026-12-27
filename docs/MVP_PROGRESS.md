@@ -214,3 +214,10 @@ Verified means local code review and applicable automated tests only. See [test 
 - E5 household and capacity checkpoint 63a4690. PostgreSQL run 8afcabd81b9726e5b7630cdc7c067e4b passed 84 including exact last-seat concurrency, price, and tenant household checks. No-I/O focused checks 13 passed. Both front-end builds passed. Final screenshots and dependency checks remain open.
 - E6 finish visit checkpoint 1170504. Guarded run b8dce2721aa15213f6bb8df9123c3f90 passed 85 including idempotent payment, undo and void consistency. Initial dashboard type-check exposed two event handler types after adding Quick add seeds. Both are corrected in the subsequent E7 worktree, with builds to verify. Plan ledger behavior still depends on E8.
 - E7 local source connects follow-up links, service notes, household permissions and review drafts. Provider sends are not part of this path. The final rehearsal, required Stage 1 journeys and staging rollout remain open. No remote or shared database changes.
+
+## 2026-12-27 21:02 IST | Stage 2 E7–E12 local checkpoints
+
+- E7 client-wide permissions passed guarded PostgreSQL run e5497676584d96b92f0c94e2d11f09ee (86). It replaced the synthetic fixture's booking-only permission with client consent. The earlier run at 4eea8a7 was 84 passes and one stale fixture failure.
+- E8 plans and private booking passed 88 guarded checks, run 11b49e0aeecbe087a8aa624c5bdcdc99 (d1b637c). E9 workshop and roster passed 89, run d294267daed18323ce8bd803fde282ab (7ce6ef1). E10 follow-up and consent-filtered counts passed 90, run 74e615c729b0917ebaf7bf654aa58ec2 (479ce18).
+- E11 room concurrency and closure preservation passed 92, run 28b5c55697b838961ea2c26cd78d6869 (cbe7359). E12 share text from real openings passed 93, run e0aac09c6c8ac7e098c38ffeb020f6a0 (711cd53). Dashboard and storefront lint, type checks and builds passed at each of those checkpoints.
+- The checklist remains open for final journey and layout coverage, exact action and role matrices and dependent screens. Stage 2 is local in the typein-stage-1 worktree on codex/stage-2. No Stage 2 push, provider mutation or staging release.

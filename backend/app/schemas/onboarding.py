@@ -1,7 +1,6 @@
-from typing import Literal
-
 from pydantic import Field, field_validator, model_validator
 
+from app.core.verticals import VERTICAL_TYPES
 from app.schemas.api import (
     ApiModel,
     BatchScheduleCreate,
@@ -11,19 +10,22 @@ from app.schemas.api import (
 )
 from app.services.upi import validate_upi_id
 
-Vertical = Literal[
-    "SALON", "BRIDAL_STUDIO", "NAIL_STUDIO", "YOGA_DANCE", "BEAUTY_CLINIC", "HEALTH_WELLNESS"
-]
-
 
 class BusinessIdentity(ApiModel):
     business_name: str = Field(min_length=2, max_length=160)
     owner_name: str = Field(min_length=2, max_length=120)
-    business_vertical: Vertical
+    business_vertical: str
     phone_number: str
     city: str = Field(min_length=2, max_length=120)
     slug: str = Field(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", min_length=3, max_length=30)
     _normalize_phone = field_validator("phone_number")(normalized_phone)
+
+    @field_validator("business_vertical")
+    @classmethod
+    def supported_vertical(cls, value):
+        if value not in VERTICAL_TYPES:
+            raise ValueError("Choose a supported business type")
+        return value
 
 
 class FirstService(ApiModel):

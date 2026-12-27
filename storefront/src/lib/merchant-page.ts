@@ -6,7 +6,9 @@ export const serviceTypeLabels = { APPOINTMENT: "Appointment", BATCH: "Class", C
 
 export const verticalNames: Record<string, string> = { SALON: "Salon", BRIDAL_STUDIO: "Bridal studio",
   NAIL_STUDIO: "Nail studio", YOGA_DANCE: "Yoga or dance studio", BEAUTY_CLINIC: "Beauty clinic",
-  HEALTH_WELLNESS: "Health and wellness clinic" };
+  HEALTH_WELLNESS: "Health and wellness clinic", EDUCATION: "Tuition or music classes",
+  GYM_FITNESS: "Gym or fitness trainer", PET_GROOMING: "Pet grooming",
+  REPAIRS: "Repair service", PROFESSIONAL: "Consultant or professional" };
 
 export function merchantToday(timezone: string) {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
