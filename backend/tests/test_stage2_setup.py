@@ -2,8 +2,8 @@ from uuid import uuid4
 
 from sqlalchemy import func, select
 
-from app.api.dependencies import get_current_merchant
-from app.models import Service
+from app.api.dependencies import DatabaseSession, get_current_merchant
+from app.models import Merchant, Service
 from app.v1_main import app
 from tests.helpers import merchant
 from tests.test_vertical_workflows import v1_client as v1_client
@@ -13,7 +13,12 @@ async def test_setup_is_derived_and_bulk_service_replays(v1_client, db, monkeypa
     owner = await merchant(db)
     owner.city, owner.business_vertical = "Synthetic City", "SALON"
     await db.commit()
-    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    owner_id = owner.id
+
+    async def current(db: DatabaseSession):
+        return await db.get(Merchant, owner_id)
+
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, current)
     base = "/api/v1/merchants/me/setup"
     initial = await v1_client.get(base)
     assert initial.json()["steps"] == [True, True, False, False, False, False, False, False]

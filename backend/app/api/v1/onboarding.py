@@ -122,8 +122,9 @@ async def save_first_service(
     clock: CurrentClock,
 ):
     merchant = await lock_merchant_policy(merchant, db)
+    snapshot = payload.model_dump(mode="json", exclude={"monthly_fee"} if payload.monthly_fee is None else set())
     fingerprint = hashlib.sha256(
-        json.dumps(payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
+        json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     if merchant.onboarding_first_service_id is not None:
         if merchant.onboarding_service_hash == fingerprint:
