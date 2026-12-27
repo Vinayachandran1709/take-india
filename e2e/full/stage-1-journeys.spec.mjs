@@ -1,3 +1,4 @@
+import { openDashboardPage } from '../dashboard-nav.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -81,7 +82,7 @@ test('Stage 1 journey 1: full-payment setup, both contact checks, photos, questi
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAaUlEQVR4nNXOQREAIAzAsFITWEIK/hUgYg+uUZC176FM4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iTO34GpBw7OASew96KfAAAAAElFTkSuQmCC', 'base64'),
   });
   await expect(form.getByRole('heading', { name: 'Photos (1 of 4)' })).toBeVisible();
-  await page.getByRole('link',{name:'Questions',exact:true}).click();
+  await openDashboardPage(page, 'Questions');
   await page.getByRole('button',{name:'Add question',exact:true}).click();
   await page.getByLabel('Question',{exact:true}).fill('Can I arrive early?');
   await page.getByLabel('Answer',{exact:true}).fill('Yes, five minutes is enough.');
@@ -168,8 +169,8 @@ test('Stage 1 journey 3: advance copy, claim, timed owner reminder and confirmat
   await card(page,id);
   await expect(page.getByText('Customer says they paid ₹25',{exact:true})).toBeVisible();
   await capture(page, 'booking-payment-claimed');
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', {name:'Payment received (₹25)',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('₹25 received',{exact:true})).toBeVisible();
   await capture(page, 'booking-payment-received');
   await page.getByRole('button', {name:'Send message',exact:true}).click();
@@ -185,8 +186,8 @@ test('Stage 1 journey 4: rejecting the claim reopens the booking time', async ({
   await capture(page, 'booking-payment-awaiting');
   await claim(owner,booking);
   await page.reload();
-  page.once('dialog',dialog=>dialog.accept());
   await page.getByRole('button',{name:'Payment not received',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('Payment of ₹25 not received',{exact:true})).toBeVisible();
   await capture(page, 'booking-payment-not-received');
   await page.getByRole('button',{name:'Send message',exact:true}).click();
@@ -302,8 +303,8 @@ test('Stage 1 journey 11: reset invalidates old private links', async ({ page })
   const earlier = await result(await owner.call('POST','/merchants/me/bookings/' + id + '/manage-link'));
   await card(page,id);
   await allowCopy(page);
-  page.once('dialog',dialog=>dialog.accept());
   await page.getByRole('button',{name:'Make a new link',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('New link copied. Old links no longer work.',{exact:true})).toBeVisible();
   const fresh = await page.evaluate(()=>window.stage1Copy);
   for (const url of [customerPath(booking),earlier.url]) {

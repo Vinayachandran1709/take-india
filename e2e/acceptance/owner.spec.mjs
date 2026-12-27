@@ -1,3 +1,4 @@
+import { openDashboardPage } from '../dashboard-nav.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fillTime } from '../time-input.mjs';
@@ -15,7 +16,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await page.getByLabel('Payee name', { exact: true }).fill('Synthetic Studio');
     await page.getByRole('button', { name: 'Save UPI details', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'UPI details saved.' })).toBeVisible();
-    await page.getByRole('link', { name: 'Services', exact: true }).click();
+    await openDashboardPage(page, 'Services and staff');
     await expect(page.getByRole('heading', { name: 'Services & staff', exact: true })).toBeVisible();
     const staffForm = page.locator('form').filter({ has: page.getByPlaceholder('Staff name', { exact: true }) });
     await staffForm.getByPlaceholder('Staff name').fill('Synthetic Browser Teacher');
@@ -50,7 +51,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     expect(Number(updated.price)).toBe(175);
     expect(Number(updated.advance_token_amount)).toBe(mode === "BATCH" ? 25 : 0);
     if (mode === 'BATCH') {
-      await page.getByRole('link', { name: 'Schedules', exact: true }).click();
+      await openDashboardPage(page, 'Class timetable');
       await page.getByRole('combobox', { name: 'Class service', exact: true }).selectOption(service.id);
       await page.getByRole('combobox', { name: 'Day', exact: true }).selectOption('1');
       await fillTime(page, 'start', '12:00');
@@ -62,7 +63,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
       expect((await schedule).status()).toBe(201);
       await expect(page.getByText('Capacity 3 · Synthetic Browser Teacher', { exact: true })).toBeVisible();
       // Existing edit control turns a paid class into a server-enforced free demo.
-      await page.getByRole('link', { name: 'Services', exact: true }).click();
+      await openDashboardPage(page, 'Services and staff');
       const demoCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: owner.service.title, exact: true }) });
       await demoCard.getByRole('checkbox', { name: /Free demo ·/ }).check();
       const demo = page.waitForResponse(response => response.url() === `${API}/services/${owner.service.id}` && response.request().method() === 'PATCH');
@@ -111,8 +112,8 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('all');
     const row = page.getByRole('listitem').filter({ has: page.getByText(customerBooking.booking_reference, { exact: false }) });
     if (mode === 'BATCH') {
-      page.once('dialog', dialog => dialog.accept());
       await row.getByRole('button', { name: 'Payment received (₹25)', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
       await expect(row.getByText('₹25 received', { exact: true })).toBeVisible();
     }
     await row.getByRole('button', { name: 'Reschedule', exact: true }).click();
@@ -157,15 +158,15 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     if (mode === 'BATCH') await expect(manualRow.getByText('Demo', { exact: true })).toBeVisible();
     await clock(owner.request, '2030-01-07T12:00:00+00:00');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    page.once('dialog', dialog => dialog.accept());
     await manualRow.getByRole('button', { name: 'Mark attended', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(manualRow.getByText('Attended', { exact: true })).toBeVisible();
-    await page.getByRole('link', { name: 'Customers', exact: true }).click();
+    await page.getByRole('link', { name: 'Clients', exact: true }).click();
     await expect(page.getByText(`Last attended: ${DAY}`, { exact: true })).toBeVisible();
     const csv = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export CSV', exact: true }).click();
     expect((await csv).suggestedFilename()).toBe('customers.csv');
-    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await openDashboardPage(page, 'Settings');
     await expect(page.getByLabel('Public booking link', { exact: true })).toHaveValue(`${STORE}/${owner.merchant.slug}`);
     const qr = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download QR PNG', exact: true }).click();

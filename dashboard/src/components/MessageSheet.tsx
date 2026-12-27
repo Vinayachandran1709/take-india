@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { api, errorMessage } from '../lib/api'
 import type { MessageKind } from '../lib/types'
+import { Sheet } from './Sheet'
 
 type Draft = { kind: MessageKind; text: string; whatsapp_url: string; task_id: string | null }
 
@@ -12,16 +13,10 @@ export function MessageSheet({ id, kind, name, onClose, onTaskChanged }: {
   onClose: () => void
   onTaskChanged: () => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<Draft>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    return () => element?.close()
-  }, [])
   useEffect(() => {
     const controller = new AbortController()
     void api.post<Draft>('/merchants/me/bookings/' + id + '/message-preview', { kind }, {
@@ -60,9 +55,7 @@ export function MessageSheet({ id, kind, name, onClose, onTaskChanged }: {
     }
   }
 
-  return <dialog ref={dialog} className="panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto" aria-labelledby="message-sheet-title"
-    onCancel={event => { event.preventDefault(); onClose() }}>
-    <h2 className="text-xl font-bold" id="message-sheet-title">Message {name}</h2>
+  return <Sheet title={'Message ' + name} onClose={onClose}>
     {!draft && !error && <p role="status" className="mt-3">Loading message…</p>}
     {draft && <>
       <label className="mt-4 block">Message<textarea rows={6} readOnly value={draft.text} /></label>
@@ -77,7 +70,6 @@ export function MessageSheet({ id, kind, name, onClose, onTaskChanged }: {
         <button className="secondary min-h-11" disabled={busy} onClick={() => void copy()}>Copy message</button>
         {draft.task_id && <button className="secondary min-h-11" disabled={busy} onClick={() => void setTask('DISMISSED')}>Not needed</button>}
       </>}
-      <button className="secondary min-h-11" onClick={onClose}>Close</button>
     </div>
-  </dialog>
+  </Sheet>
 }

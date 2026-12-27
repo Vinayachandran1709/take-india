@@ -4,6 +4,7 @@ import { displayTime, whenText } from '../lib/time'
 import { rupees } from '../lib/money'
 import { bookingStatusLabels } from '../lib/booking-labels'
 import { CalendarDays, RefreshCw } from 'lucide-react'
+import { useOnline } from '../lib/connection'
 import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { AgendaBooking, AgendaResponse, OwnerBookingPage } from '../lib/types'
@@ -24,11 +25,17 @@ function claimAge(value?: string | null) {
 
 export function AgendaPage() {
   const { merchant } = useSession()
+  const online = useOnline()
   const { data: reviews, reload: reloadReviews } = useDashboardQuery<OwnerBookingPage>('/merchants/me/bookings', { period: 'all', booking_status: 'PAYMENT_UNDER_REVIEW', needs_verification: true, limit: 100 })
-  const { data: agenda, refreshing, error, reload: refresh } = useDashboardQuery<AgendaResponse>('/merchants/me/agenda')
+  const { data: agenda, refreshing, error, savedAt, reload: refresh } = useDashboardQuery<AgendaResponse>('/merchants/me/agenda')
 
   return (
     <div className="mx-auto max-w-5xl">
+      {!online && agenda && savedAt && <p role="status" className="mb-4 rounded-xl bg-[#fff8e9] p-3">
+        No internet. Showing the list from {new Intl.DateTimeFormat('en-IN', {
+          hour: 'numeric', minute: '2-digit', timeZone: merchant?.timezone,
+        }).format(savedAt)}.
+      </p>}
       {!!reviews?.total && <section className="panel mb-5" aria-labelledby="payments-to-check">
         <h2 id="payments-to-check" className="text-xl font-bold">Payments to check ({reviews.total})</h2>
         <ol className="mt-3 divide-y divide-[#dce4df]">

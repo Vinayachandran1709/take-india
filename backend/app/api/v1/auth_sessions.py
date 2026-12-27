@@ -5,14 +5,16 @@ import time
 from datetime import timedelta
 from html import escape
 
-from fastapi import APIRouter, BackgroundTasks, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy import select, update
 
 from app.api.dependencies import (
     CurrentClock,
+    CurrentMerchant,
     DatabaseSession,
     get_access_credential,
     get_current_merchant,
+    require_billing_access,
 )
 from app.core import auth_limits
 from app.core.auth_limits import limit_auth_request
@@ -77,6 +79,32 @@ async def refresh_owner_session(
     refresh = await rotate_session(db, session, digest, now)
     issue_session(response, merchant, session, refresh, now)
     return {"csrf_token": csrf_token(session.id)}
+
+
+@router.post(
+    "/sessions/sign-out-others", status_code=204, dependencies=[Depends(require_billing_access)],
+)
+async def sign_out_other_phones(
+    request: Request, response: Response, merchant: CurrentMerchant,
+    db: DatabaseSession, clock: CurrentClock,
+):
+    identifier = request.state.auth_session_id
+    if identifier is None:
+        raise AppError("AUTHENTICATION_REQUIRED", "Sign in again to manage other phones", 401)
+    await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
+    now = clock()
+    active = await db.scalar(select(AuthSession.id).where(
+        AuthSession.id == identifier, AuthSession.merchant_id == merchant.id,
+        AuthSession.revoked_at.is_(None), AuthSession.refresh_expires_at > now,
+    ))
+    if active is None:
+        raise AppError("AUTHENTICATION_REQUIRED", "Sign in to continue", 401)
+    await db.execute(update(AuthSession).where(
+        AuthSession.merchant_id == merchant.id, AuthSession.id != identifier,
+        AuthSession.revoked_at.is_(None),
+    ).values(revoked_at=now))
+    await db.commit()
+    response.headers["Cache-Control"] = "no-store"
 
 
 @router.post("/logout", status_code=204)

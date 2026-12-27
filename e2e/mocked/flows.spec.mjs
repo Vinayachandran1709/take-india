@@ -212,8 +212,8 @@ test('owner manually adds with consent attestation and verifies claimed receipt'
     await mkdir(dir, { recursive: true });
     await page.screenshot({ path: resolve(dir, 'manual-booking.png'), fullPage: true, scale: 'css' });
   }
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Payment received (₹25)', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('₹25 received')).toBeVisible();
 });
 
@@ -245,7 +245,9 @@ test('cookie sign-in survives reload and logout removes access', async ({ page }
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Daily agenda', exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('take_india_token'))).toBeNull();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).filter({ visible: true }).click();
+  await page.getByRole('navigation', { name: 'Dashboard', exact: true })
+    .getByRole('link', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL('http://127.0.0.1:3517/login');
   await page.goto('http://127.0.0.1:3517/dashboard');
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();

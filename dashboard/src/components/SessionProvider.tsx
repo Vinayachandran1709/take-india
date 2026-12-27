@@ -19,6 +19,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
   const reload = useCallback(async () => {
     const version = identityVersion.current
+    if (!navigator.onLine) return
     try {
       const { data } = await api.get<Merchant>('/auth/me')
       if (identityVersion.current === version) accept(data)
@@ -38,7 +39,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     window.addEventListener('typein:billing-updated', billing)
     window.addEventListener('typein:subscription-required', billing)
     window.addEventListener('focus', billing)
-    return () => { controller.abort(); window.removeEventListener('typein:session-ended', ended); window.removeEventListener('typein:billing-updated', billing); window.removeEventListener('typein:subscription-required', billing); window.removeEventListener('focus', billing) }
+    window.addEventListener('online', billing)
+    return () => { controller.abort(); window.removeEventListener('typein:session-ended', ended); window.removeEventListener('typein:billing-updated', billing); window.removeEventListener('typein:subscription-required', billing); window.removeEventListener('focus', billing); window.removeEventListener('online', billing) }
   }, [accept, reload])
   async function logout() {
     identityVersion.current++

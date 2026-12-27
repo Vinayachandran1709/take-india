@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import { useBeforeUnload, useBlocker } from 'react-router-dom'
 import { api, errorMessage } from '../lib/api'
+import { Sheet } from '../components/Sheet'
 import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
@@ -28,12 +29,7 @@ export function QuestionsPage() {
   const rows = draft ?? query.data ?? []
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(query.data ?? [])
   const blocker = useBlocker(dirty)
-  useEffect(() => {
-    if (blocker.state === 'blocked') {
-      if (window.confirm('Leave with unsaved changes?')) blocker.proceed()
-      else blocker.reset()
-    }
-  }, [blocker])
+
   useBeforeUnload(useCallback(event => {
     if (dirty) {
       event.preventDefault()
@@ -77,6 +73,10 @@ export function QuestionsPage() {
     .filter(question => !rows.some(item => item.question.trim().toLowerCase() === question.toLowerCase()))
 
   return <div className="mx-auto max-w-4xl">
+    {blocker.state === 'blocked' && <Sheet title="Leave with unsaved changes?" onClose={blocker.reset}>
+      <button className="primary w-full" onClick={blocker.proceed}>Leave without saving</button>
+      <button className="secondary mt-2 w-full" onClick={blocker.reset}>Keep editing</button>
+    </Sheet>}
     <h1 className="text-3xl font-bold">Common questions</h1>
     <p className="mt-2 text-sm">Answers show on your store. You can also copy one to reply in WhatsApp or Instagram.</p>
     {query.error && <p role="alert" className="mt-4 text-red-700">{query.error}</p>}

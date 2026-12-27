@@ -1,26 +1,62 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 
 import { ProtectedRoute } from './components/ProtectedRoute'
-import { Shell } from './components/Shell'
+import { MorePage, Shell } from './components/Shell'
 import { AuthPage } from './pages/AuthPage'
-import { BillingPage } from './pages/BillingPage'
-import { BookingPage } from './pages/BookingPage'
-import { BookingsPage } from './pages/BookingsPage'
-import { CustomersPage } from './pages/CustomersPage'
-import { DemoPage } from './pages/DemoPage'
 import { OverviewPage } from './pages/OverviewPage'
-import { OnboardingPage } from './pages/OnboardingPage'
-import { PasswordRecoveryPage } from './pages/PasswordRecoveryPage'
-import { SchedulesPage } from './pages/SchedulesPage'
-import { QuestionsPage } from './pages/QuestionsPage'
-import { ServicesPage } from './pages/ServicesPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { VerifyEmailPage } from './pages/VerifyEmailPage'
+
+const BillingPage = lazy(() => import('./pages/BillingPage').then(module => ({ default: module.BillingPage })))
+const BookingPage = lazy(() => import('./pages/BookingPage').then(module => ({ default: module.BookingPage })))
+const BookingsPage = lazy(() => import('./pages/BookingsPage').then(module => ({ default: module.BookingsPage })))
+const CustomersPage = lazy(() => import('./pages/CustomersPage').then(module => ({ default: module.CustomersPage })))
+const DemoPage = lazy(() => import('./pages/DemoPage').then(module => ({ default: module.DemoPage })))
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage').then(module => ({ default: module.OnboardingPage })))
+const PasswordRecoveryPage = lazy(() => import('./pages/PasswordRecoveryPage').then(module => ({ default: module.PasswordRecoveryPage })))
+const SchedulesPage = lazy(() => import('./pages/SchedulesPage').then(module => ({ default: module.SchedulesPage })))
+const QuestionsPage = lazy(() => import('./pages/QuestionsPage').then(module => ({ default: module.QuestionsPage })))
+const ServicesPage = lazy(() => import('./pages/ServicesPage').then(module => ({ default: module.ServicesPage })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })))
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then(module => ({ default: module.VerifyEmailPage })))
+const ShareRoute = lazy(() => import('./components/ShareRoute').then(module => ({ default: module.ShareRoute })))
+
+function WaitForPage() {
+  return <div role="status" className="p-4">Loading page…</div>
+}
 
 function DashboardLayout() {
-  return <ProtectedRoute><Shell><Outlet /></Shell></ProtectedRoute>
+  return <ProtectedRoute><Shell><Suspense fallback={<WaitForPage/>}><Outlet/></Suspense></Shell></ProtectedRoute>
+}
+
+function CustomerRedirect() {
+  const { search, hash } = useLocation()
+  return <Navigate to={{ pathname: '/dashboard/clients', search, hash }} replace/>
 }
 
 export default function App() {
-  return <Routes><Route path="/login" element={<AuthPage mode="login" />} /><Route path="/signup" element={<AuthPage mode="signup" />} /><Route path="/forgot-password" element={<PasswordRecoveryPage mode="forgot" />} /><Route path="/reset-password" element={<PasswordRecoveryPage mode="reset" />} /><Route path="/verify-email" element={<VerifyEmailPage />} /><Route path="/onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} /><Route path="/demo" element={<DemoPage />} /><Route path="/dashboard" element={<DashboardLayout />}><Route index element={<OverviewPage />} /><Route path="bookings" element={<BookingsPage />} /><Route path="bookings/:bookingId" element={<BookingPage />} /><Route path="customers" element={<CustomersPage />} /><Route path="services" element={<ServicesPage />} /><Route path="questions" element={<QuestionsPage />} /><Route path="settings" element={<SettingsPage />} /><Route path="schedules" element={<SchedulesPage />} /><Route path="billing" element={<BillingPage />} /></Route><Route path="*" element={<Navigate to="/dashboard" replace />} /></Routes>
+  return <Suspense fallback={<WaitForPage/>}><Routes>
+    <Route path="/login" element={<AuthPage mode="login"/>}/>
+    <Route path="/signup" element={<AuthPage mode="signup"/>}/>
+    <Route path="/forgot-password" element={<PasswordRecoveryPage mode="forgot"/>}/>
+    <Route path="/reset-password" element={<PasswordRecoveryPage mode="reset"/>}/>
+    <Route path="/verify-email" element={<VerifyEmailPage/>}/>
+    <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage/></ProtectedRoute>}/>
+    <Route path="/demo" element={<DemoPage/>}/>
+    <Route path="/dashboard" element={<DashboardLayout/>}>
+      <Route index element={<OverviewPage/>}/>
+      <Route path="agenda" element={<OverviewPage/>}/>
+      <Route path="bookings" element={<BookingsPage/>}/>
+      <Route path="bookings/:bookingId" element={<BookingPage/>}/>
+      <Route path="customers" element={<CustomerRedirect/>}/>
+      <Route path="clients" element={<CustomersPage/>}/>
+      <Route path="more" element={<MorePage/>}/>
+      <Route path="services" element={<ServicesPage/>}/>
+      <Route path="questions" element={<QuestionsPage/>}/>
+      <Route path="settings" element={<SettingsPage/>}/>
+      <Route path="schedules" element={<SchedulesPage/>}/>
+      <Route path="share" element={<ShareRoute/>}/>
+      <Route path="billing" element={<BillingPage/>}/>
+    </Route>
+    <Route path="*" element={<Navigate to="/dashboard" replace/>}/>
+  </Routes></Suspense>
 }

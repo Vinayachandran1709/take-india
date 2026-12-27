@@ -59,7 +59,7 @@ test('cold auth warm tabs deep links and delayed or failed revalidation keep usa
   await page.unroute(`${API}/merchants/me/bookings?*`);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Bookings', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Customers', exact: true }).click();
+  await page.getByRole('link', { name: 'Clients', exact: true }).click();
   await page.goBack(); await expect(page.getByRole('heading', { name: 'Bookings', exact: true })).toBeVisible();
   await page.goForward(); await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
   await page.keyboard.press('Tab');

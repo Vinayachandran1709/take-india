@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { api, errorMessage } from '../lib/api'
+import { useConfirm } from '../lib/confirm'
 
 export function PrivateLink({ id }: { id: string }) {
+  const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [url, setUrl] = useState('')
   async function share(reset = false) {
-    if (reset && !window.confirm('All old links for this booking will stop working. Continue?')) return
+    if (reset && !(await confirm('All old links for this booking will stop working. Continue?')).confirmed) return
     setUrl('')
     setError(''); setBusy(true)
     try {

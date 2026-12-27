@@ -1,3 +1,4 @@
+import { openDashboardPage } from '../dashboard-nav.mjs';
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -106,7 +107,7 @@ test('refund and checkbox controls keep their labels beside them and show the up
   await expect(page.getByText('If you hide staff, typein picks someone who is free. Customers can still move a booking when online cancelling is off.', { exact: true })).toBeVisible();
   await capture390(page, 'stage-1-staging-upi-settings', upi);
 
-  await page.getByRole('link', { name: 'Services', exact: true }).click();
+  await openDashboardPage(page, 'Services and staff');
   await expect(page.getByText('Add what customers can book and who does it.', { exact: true })).toBeVisible();
   await expect(page.getByText('The rules for changing a booking are in Settings.', { exact: true })).toBeVisible();
   await expect(page.getByText('Who does this service? Leave empty if you do not assign staff.', { exact: true })).toBeVisible();
@@ -249,7 +250,7 @@ test('owner adds private-storage photos and customers see the gallery', async ({
   await page.getByText('Use an image link instead', { exact: true }).click();
   await expect(page.getByRole('button', { name: 'Save image links', exact: true })).toBeVisible();
   await capture390(page, 'photo-settings');
-  await page.getByRole('link', { name: 'Services', exact: true }).click();
+  await openDashboardPage(page, 'Services and staff');
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Synthetic appointment', exact: true }) });
   for (let count = 1; count <= 4; count++) {
     await card.getByLabel('Synthetic appointment, new photo file', { exact: true }).setInputFiles(image);
@@ -282,11 +283,10 @@ test('questions can be drafted, reordered, copied and read as plain text', async
   await page.getByRole('checkbox', { name: 'Show on store', exact: true }).nth(1).uncheck();
   await page.getByRole('button', { name: 'Move up', exact: true }).nth(1).click();
   await expect(page.getByLabel('Question', { exact: true }).first()).toHaveValue('How early should I come?');
-  page.once('dialog', async dialog => {
-    expect(dialog.message()).toContain('unsaved');
-    await dialog.dismiss();
-  });
-  await page.getByRole('link', { name: 'Services', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Dashboard', exact: true })
+    .getByRole('link', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Leave with unsaved changes?');
+  await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
   await expect(page).toHaveURL(DASH + '/dashboard/questions');
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
     configurable: true, value: { writeText: text => { window.mockFaqCopy = text; return Promise.resolve(); } },
@@ -324,11 +324,9 @@ test('owner can replace a private link and the earlier link stops working', asyn
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
     configurable: true, value: { writeText: value => { window.mockCopiedLink = value; return Promise.resolve(); } },
   }));
-  page.once('dialog', async dialog => {
-    expect(dialog.message()).toBe('All old links for this booking will stop working. Continue?');
-    await dialog.accept();
-  });
   await page.getByRole('button', { name: 'Make a new link', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('All old links for this booking will stop working. Continue?');
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('New link copied. Old links no longer work.', { exact: true })).toBeVisible();
   const replacement = await page.evaluate(() => window.mockCopiedLink);
   await page.goto('/manage/' + original);
@@ -387,13 +385,9 @@ test('payment cards show the agreed wording for each payment and refund state', 
     }
     await expect(page.getByText(/receipt unverified|offline refund review|Payment needs owner verification/)).toHaveCount(0);
     if (sample.name === 'duplicate-reference') {
-      const shown = page.waitForEvent('dialog').then(async dialog => {
-        const message = dialog.message();
-        await dialog.dismiss();
-        return message;
-      });
       await page.getByRole('button', { name: 'Customer does not want messages', exact: true }).click();
-      expect(await shown).toBe('Stop preparing WhatsApp messages for this booking?');
+      await expect(page.getByRole('dialog')).toHaveAccessibleName('Stop preparing WhatsApp messages for this booking?');
+      await page.getByRole('dialog').getByRole('button', { name: 'Go back', exact: true }).click();
     }
     await capture390(page, 'booking-card-' + sample.name);
   }

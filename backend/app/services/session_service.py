@@ -66,10 +66,13 @@ def cookie_policy():
             "samesite": settings.auth_cookie_samesite}
 
 
+SESSION_LIFETIME = timedelta(days=30)
+
+
 async def new_session(db, merchant, now):
     raw = opaque_token()
     session = AuthSession(id=uuid4(), merchant_id=merchant.id, refresh_hash=token_hash(raw),
-        refresh_expires_at=now + timedelta(days=30), created_at=now)
+        refresh_expires_at=now + SESSION_LIFETIME, created_at=now)
     db.add(session)
     await db.flush()
     return session, raw
@@ -134,6 +137,7 @@ async def rotate_session(db, session, digest, now):
     session.previous_refresh_hash = session.refresh_hash
     session.previous_valid_until = now + timedelta(seconds=30)
     session.refresh_hash = token_hash(raw)
+    session.refresh_expires_at = now + SESSION_LIFETIME
     await db.commit()
     return raw
 

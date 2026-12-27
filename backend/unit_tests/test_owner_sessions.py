@@ -101,7 +101,10 @@ class AuthDatabase:
             for row in self.rows[model]:
                 if row.merchant_id != params["merchant_id_1"]:
                     continue
-                if "id_1" in params and getattr(row, "id", None) != params["id_1"]:
+                different_id = getattr(row, "id", None) != params.get("id_1")
+                if "id_1" in params and different_id != ("auth_sessions.id !=" in str(query)):
+                    continue
+                if "auth_sessions.revoked_at IS NULL" in str(query) and row.revoked_at is not None:
                     continue
                 for field in ("used_at", "revoked_at"):
                     if field in params:
@@ -193,7 +196,7 @@ async def test_cookie_mutations_require_correct_csrf_and_exact_origin(auth_runti
     assert db.merchant.business_name == "Changed synthetic studio"
 
 
-async def test_refresh_after_access_expiry_rotates_once_without_extending_month(auth_runtime):
+async def test_refresh_after_access_expiry_rotates_once_and_extends_session(auth_runtime):
     db = AuthDatabase()
     async with client_for_auth(db) as client:
         nonce = await login(client, db)
@@ -206,7 +209,7 @@ async def test_refresh_after_access_expiry_rotates_once_without_extending_month(
         assert (await client.get("/api/v1/auth/me")).status_code == 200
         rotated = old != client.cookies.get(session_service.REFRESH_COOKIE)
         assert rotated
-        assert db.rows[AuthSession][0].refresh_expires_at == original_deadline
+        assert db.rows[AuthSession][0].refresh_expires_at == original_deadline + timedelta(minutes=61)
         old_headers = {"Cookie": f"{session_service.REFRESH_COOKIE}={old}", "X-CSRF-Token": nonce}
         overlapping = await client.post("/api/v1/auth/refresh", headers=old_headers)
         assert overlapping.status_code == 409
@@ -312,3 +315,39 @@ def test_production_cookie_flags_and_reset_origin_validation(auth_runtime):
     auth_runtime.public_dashboard_url = "http://untrusted.example"
     with pytest.raises(RuntimeError):
         session_service.dashboard_origin()
+
+async def test_active_refresh_extends_session_but_an_unused_session_expires(auth_runtime):
+    db = AuthDatabase()
+    async with client_for_auth(db) as client:
+        csrf = await login(client, db)
+        original_end = db.rows[AuthSession][0].refresh_expires_at
+        db.now += timedelta(days=28)
+        r = await client.post("/api/v1/auth/refresh", headers={"X-CSRF-Token": csrf})
+        assert r.status_code == 200
+        assert db.rows[AuthSession][0].refresh_expires_at == db.now + timedelta(days=30)
+        assert db.rows[AuthSession][0].refresh_expires_at > original_end
+        db.now += timedelta(days=31)
+        expired = await client.post("/api/v1/auth/refresh", headers={"X-CSRF-Token": csrf})
+        assert expired.status_code == 401
+
+
+async def test_sign_out_other_phones_is_tenant_scoped_and_idempotent(auth_runtime):
+    db = AuthDatabase()
+    async with client_for_auth(db) as client:
+        csrf = await login(client, db)
+        current = db.rows[AuthSession][0]
+        other, _ = await session_service.new_session(db, db.merchant, db.now)
+        unrelated = AuthSession(
+            id=uuid4(), merchant_id=uuid4(), refresh_hash="f" * 64,
+            refresh_expires_at=db.now + timedelta(days=1),
+        )
+        db.add(unrelated)
+        for _ in range(2):
+            r = await client.post("/api/v1/auth/sessions/sign-out-others",
+                                  headers={"X-CSRF-Token": csrf})
+            assert r.status_code == 204
+            assert r.headers["Cache-Control"] == "no-store"
+        assert current.revoked_at is None
+        assert unrelated.revoked_at is None
+        assert other.revoked_at == db.now
+        assert (await client.get("/api/v1/auth/me")).status_code == 200

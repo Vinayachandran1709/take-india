@@ -5,6 +5,7 @@ import { PrivateLink } from '../components/PrivateLink'
 import { useEffect, useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
+import { useOnline } from '../lib/connection'
 import type { CustomField, Service } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import { useSession } from '../lib/session'
@@ -15,6 +16,7 @@ type Slot = { start_time: string; end_time: string; available: boolean; batch_sc
 type Quote = { total_price: string; advance: string; duration_minutes: number }
 export function ManualBooking({ onDone }: { onDone: () => void }) {
   const { merchant } = useSession()
+  const online = useOnline()
   const slug = merchant?.slug ?? ''
   const serviceQuery = useDashboardQuery<Service[]>('/services')
   const options = serviceQuery.data && merchant ? { services: serviceQuery.data.filter(item => item.is_active), slug: merchant.slug } : null
@@ -61,7 +63,7 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !service || !ready || !chosen) return
+    if (busy || !online || !service || !ready || !chosen) return
     const form = event.currentTarget
     const values = new FormData(form)
     const payload: Record<string, unknown> = { service_id: service.id, booking_date: date,
@@ -132,7 +134,7 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
       <label>Customer note (optional)<textarea name="note" maxLength={500}/></label>
       {ready && fields.map((field) => field.field_type === 'FILE_UPLOAD' ? null : field.field_type === 'BOOLEAN' ? <label className="flex items-center gap-2" key={field.id}><input type="checkbox" checked={Boolean(custom[field.field_label])} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.checked })} />{field.field_label}</label> : <label key={field.id}>{field.field_label}{field.is_required ? ' *' : ''}{field.field_type === 'DROPDOWN' ? <select required={field.is_required} value={String(custom[field.field_label] ?? '')} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.value })}><option value="">Choose</option>{field.options?.map((option) => <option key={option}>{option}</option>)}</select> : <input required={field.is_required} value={String(custom[field.field_label] ?? '')} onChange={(event) => setCustom({ ...custom, [field.field_label]: event.target.value })} />}</label>)}
       <label className="sm:col-span-2 control-label flex items-start gap-2"><input type="checkbox" name="consent" />The customer agreed that we can message them on WhatsApp about this booking.</label>
-      <button className="primary" disabled={busy || !ready || !chosen}>{busy ? 'Saving…' : 'Add booking'}</button>
+      <button className="primary" disabled={busy || !online || !ready || !chosen}>{busy ? 'Saving…' : 'Add booking'}</button>
     </form>{pending && <PrivateLink id={pending} />}
     {draft && <button className="secondary mt-3 min-h-11" onClick={() => setShowDraft(true)}>
       {draft.kind === 'CONFIRMED' ? 'Send confirmation on WhatsApp' : 'Send payment link'}

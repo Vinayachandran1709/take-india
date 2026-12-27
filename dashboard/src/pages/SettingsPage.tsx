@@ -10,6 +10,8 @@ import { useSession } from '../lib/session'
 import { ChangePolicySettings } from '../components/ChangePolicySettings'
 import { WorkingWindows } from '../components/WorkingWindows'
 import { api, errorMessage } from '../lib/api'
+import { useConfirm } from '../lib/confirm'
+import { useOnline } from '../lib/connection'
 import type { Merchant, OperatingHour } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
@@ -19,6 +21,8 @@ const verticals = [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal studio'], ['NAI
 
 export function SettingsPage() {
   const session = useSession()
+  const confirm = useConfirm()
+  const online = useOnline()
   const history = useDashboardQuery<{total:number}>('/merchants/me/bookings',{period:'all',limit:1})
   const profile = useDashboardQuery<Merchant>('/merchant/me')
   const schedule = useDashboardQuery<OperatingHour[]>('/operating-hours')
@@ -28,28 +32,29 @@ export function SettingsPage() {
   const hours = draftHours ?? defaultHours.map(fallback => schedule.data?.find(item => item.day_of_week === fallback.day_of_week) ?? fallback)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const loadError = profile.error || schedule.error
   if (!merchant || !schedule.data) return <div><h1 className="text-3xl font-bold">Business settings</h1>{loadError ? <p role="alert">Settings could not be loaded: {loadError} <button className="underline" onClick={() => { profile.reload(); schedule.reload() }}>Try again</button></p> : <div role="status" aria-label="Loading settings" className="panel mt-6 h-48 animate-pulse" />}</div>
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (busy || !online) return
     const form = new FormData(event.currentTarget)
     const values: Record<string, unknown> = {}
     for (const name of ['business_name', 'owner_name', 'phone_number', 'timezone']) values[name] = form.get(name)
     for (const name of ['address', 'city', 'maps_url','area','owner_alert_phone']) values[name] = form.get(name) || null
     if (form.get('slug') && form.get('slug') !== merchant?.slug) {
-      if (!window.confirm('Your old link and QR code will keep working. Change the address?')) return
+      if (!(await confirm('Your old link and QR code will keep working. Change the address?')).confirmed) return
       values.slug = form.get('slug')
     }
     if (form.get('business_vertical')) values.business_vertical = form.get('business_vertical')
-    setBusy(true); setMessage('')
+    setBusy(true); setMessage(''); setError('')
     try { const { data } = await api.patch<Merchant>('/merchant/me', values); setMerchant(data); setMessage('Profile saved.') }
-    catch (error) { setMessage(errorMessage(error)) }
+    catch (failure) { setError(errorMessage(failure)) }
     finally { setBusy(false) }
   }
   async function saveHours() {
-    if (busy) return
-    setBusy(true); setMessage('')
+    if (busy || !online) return
+    setBusy(true); setMessage(''); setError('')
     try {
       const days = hours.map(({ day_of_week, open_time, close_time, is_closed, additional_windows }) => ({
         day_of_week, is_closed, open_time: is_closed ? null : open_time,
@@ -59,12 +64,21 @@ export function SettingsPage() {
       setHours(data)
       setMessage('Operating hours saved.')
     }
-    catch (error) { setMessage(errorMessage(error)) }
+    catch (failure) { setError(errorMessage(failure)) }
+    finally { setBusy(false) }
+  }
+  async function signOutOthers() {
+    if (busy || !online || !(await confirm('Sign out every other phone?')).confirmed) return
+    setBusy(true); setError(''); setMessage('')
+    try {
+      await api.post('/auth/sessions/sign-out-others')
+      setMessage('Other phones signed out.')
+    } catch (failure) { setError(errorMessage(failure)) }
     finally { setBusy(false) }
   }
   return <div className="mx-auto max-w-5xl"><h1 className="text-3xl font-bold tracking-tight">Business settings</h1><p className="mt-2 text-[#68756e]">Times are shown in {merchant.timezone}.</p>
     <ContactChecks merchant={merchant} onChecked={() => { setMerchant(null); profile.reload(); void session.reload() }} />
-    <ChangePolicySettings /><BookingRules merchant={merchant} onSaved={setMerchant} /><UpiSettings merchant={merchant} onSaved={setMerchant} /><SharePage key={merchant.slug} /><ProfilePhotos merchant={merchant} onSaved={setMerchant} />
+    <ChangePolicySettings /><BookingRules merchant={merchant} onSaved={setMerchant} /><UpiSettings merchant={merchant} onSaved={setMerchant} /><SharePage key={merchant.slug} /><div id="photos"><ProfilePhotos merchant={merchant} onSaved={setMerchant} /></div>
     <div className="mt-8 grid gap-7 xl:grid-cols-2"><section className="panel"><h2>Profile</h2>
       <form onSubmit={saveProfile} className="mt-5 grid gap-4"><fieldset disabled={busy} className="contents">
         <label>Business name<input required name="business_name" minLength={2} maxLength={160} defaultValue={merchant.business_name} /></label>
@@ -96,5 +110,12 @@ export function SettingsPage() {
           <button className="primary">Save split hours</button>
         </fieldset>
       </form>
-    </div>{message && <p role="status" className="mt-5 rounded-xl bg-white p-4 text-sm">{message}</p>}</div>
+    </div>
+    <section className="panel mt-6"><h2>Sign-in</h2>
+      <button className="secondary mt-3" disabled={busy || !online} onClick={() => void signOutOthers()}>
+        {busy ? 'Saving…' : 'Sign out other phones'}
+      </button>
+    </section>
+    {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
+    {message && <p role="status" className="owner-save-status">{message}</p>}</div>
 }

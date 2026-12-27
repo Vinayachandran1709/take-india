@@ -1,16 +1,18 @@
 import { useState } from 'react'
 
 import { api, errorMessage } from './api'
+import { useConfirm } from './confirm'
 import type { OwnerBooking } from './types'
 
 export function useBookingCardActions(reload: () => void) {
+  const confirm = useConfirm()
   const [editing, setEditing] = useState('')
   const [choosingCancel, setChoosingCancel] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
 
   async function stopUpdates(booking: OwnerBooking) {
-    if (!window.confirm('Stop preparing WhatsApp messages for this booking?')) return
+    if (!(await confirm('Stop preparing WhatsApp messages for this booking?')).confirmed) return
     setBusy(booking.id); setError('')
     try { await api.post(`/merchant/bookings/${booking.id}/whatsapp/stop`); reload() }
     catch (error) { setError(errorMessage(error)) }
@@ -29,7 +31,7 @@ export function useBookingCardActions(reload: () => void) {
   }
 
   async function attendance(booking: OwnerBooking, attended: boolean) {
-    if (!window.confirm(`Mark ${booking.booking_reference} as ${attended ? 'attended' : 'no-show'}?`)) return
+    if (!(await confirm('Mark ' + booking.booking_reference + ' as ' + (attended ? 'attended' : 'no-show') + '?')).confirmed) return
     setBusy(booking.id)
     setError('')
     try {
@@ -48,11 +50,14 @@ export function useBookingCardActions(reload: () => void) {
       refunded: 'I returned the money to the customer.',
       not_received: 'The payment never arrived. Close this?',
     }
-    if (!window.confirm(`${booking.booking_reference}: ${messages[action]}`)) return
+    const choice = await confirm(messages[action], {
+      note: action === 'retained' ? 'Optional note (300 characters)' : undefined,
+    })
+    if (!choice.confirmed) return
     setBusy(booking.id); setError('')
     try {
       if (action === 'balance' || action === 'received' || action === 'not-received') await api.post(`/merchants/me/bookings/${booking.id}/payment/${action}`, action !== 'not-received' ? { received: true } : {})
-      else await api.post(`/merchants/me/bookings/${booking.id}/refund-resolution`, { outcome: action, owner_attested: true, note: action === 'retained' ? window.prompt('Optional note (300 characters)')?.slice(0,300) : undefined })
+      else await api.post(`/merchants/me/bookings/${booking.id}/refund-resolution`, { outcome: action, owner_attested: true, note: choice.note })
       reload()
     } catch (error) { setError(errorMessage(error)) }
     finally { setBusy('') }

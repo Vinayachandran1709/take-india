@@ -30,6 +30,9 @@ async function refreshSession() {
 api.interceptors.request.use(async config => {
   const request = config as RetryConfig
   request.sessionIdentity ??= queryIdentity()
+  if (!navigator.onLine && !['get', 'head', 'options'].includes(config.method ?? 'get')) {
+    throw new Error('No internet. Try saving again when you are connected.')
+  }
   if (!['get', 'head', 'options'].includes(config.method ?? 'get') && !publicAuth.has(config.url ?? '')) {
     config.headers['X-CSRF-Token'] = getCsrf() || await loadCsrf()
   }
@@ -83,5 +86,6 @@ export function errorMessage(error: unknown): string {
     return error.response?.data?.error?.message ??
       (typeof error.response?.data?.detail === 'string' ? error.response.data.detail : 'Something went wrong.')
   }
+  if (!navigator.onLine) return 'No internet. Try again when you are connected.'
   return 'Something went wrong.'
 }

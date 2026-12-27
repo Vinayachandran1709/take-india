@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, errorMessage } from '../lib/api'
+import { useConfirm } from '../lib/confirm'
 import { bookingStatusLabels } from '../lib/booking-labels'
 import type { OwnerBooking, OwnerBookingPage } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
@@ -8,6 +9,7 @@ const pageSize = 50
 
 
 export function ClassRoster({ scheduleId, capacity }: { scheduleId: string; capacity: number }) {
+  const confirm = useConfirm()
   const [date, setDate] = useState('')
   const [offset, setOffset] = useState(0)
   const [pending, setPending] = useState<string>()
@@ -18,7 +20,7 @@ export function ClassRoster({ scheduleId, capacity }: { scheduleId: string; capa
   const items = query.data?.items ?? []
   async function mark(booking: OwnerBooking, attended: boolean) {
     const correction = booking.booking_status === 'COMPLETED' || booking.booking_status === 'NO_SHOW'
-    if (correction && !window.confirm('Correct this attendance record?')) return
+    if (correction && !(await confirm('Correct this attendance record?')).confirmed) return
     setPending(booking.id)
     setError('')
     try {
