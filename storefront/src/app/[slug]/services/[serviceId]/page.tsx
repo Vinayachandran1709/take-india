@@ -28,10 +28,24 @@ export default async function ServicePage({
   const storefront = await getStorefront(slug);
   if (!storefront) notFound();
   const service = storefront.services.find((item) => item.id === serviceId);
-  if (!service) notFound();
   const query = await searchParams;
+  if (!service && query.again === "1") redirect(currentStoreAddress(storefront.merchant.slug, { changed: "1" }));
+  if (!service) notFound();
   if (storefront.merchant.slug !== slug) redirect(currentStoreAddress(storefront.merchant.slug, query, serviceId));
   const today = merchantToday(storefront.merchant.timezone);
+  const options = service.appointment_options;
+  const previousAddons = Array.isArray(query.addon) ? query.addon : typeof query.addon === "string" ? [query.addon] : [];
+  const variant = query.again === "1" ? options?.variants.find(option => option.id === query.variant)?.id : null;
+  const addonGroups = new Set<string>();
+  const addOns = query.again === "1" ? (options?.add_ons ?? []).filter(option => {
+    if (!previousAddons.includes(option.id)) return false;
+    const group = option.exclusive_group?.toLowerCase();
+    if (group && addonGroups.has(group)) return false;
+    if (group) addonGroups.add(group);
+    return true;
+  }).slice(0, 3).map(option => option.id) : [];
+  const staff = query.again === "1" && storefront.merchant.show_staff_to_customers !== false
+    && typeof query.staff === "string" ? query.staff : "";
   const date = typeof query.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.date) && query.date >= today && !Number.isNaN(Date.parse(query.date)) && new Date(query.date).toISOString().slice(0, 10) === query.date ? query.date : "";
 
   return (
@@ -52,7 +66,7 @@ export default async function ServicePage({
             </div>
             <p className="mt-6 text-sm leading-6 text-[var(--muted)]">{storefront.merchant.customer_cancellations_allowed === false ? "Customer cancellation is unavailable. Rescheduling is subject to the applicable cutoff and availability; contact the business for help." : storefront.merchant.change_cutoff_hours == null ? `Cancellation ${service.allow_cancellations ? `requires more than ${service.cancel_cutoff_hours} hours' notice` : "requires owner action"}. Rescheduling ${service.reschedule_cutoff_hours == null ? "requires owner action" : `requires more than ${service.reschedule_cutoff_hours} hours' notice`}.` : `Customer cancellation/rescheduling requires more than ${storefront.merchant.change_cutoff_hours} hours' notice. At the cutoff or later, contact the owner.`} All times are in {storefront.merchant.timezone}.</p>
           </section>
-          {storefront.merchant.accepting_bookings ? <BookingForm otherServices={storefront.services} advanceRule={storefront.merchant.advance_rule} refundHours={storefront.merchant.advance_refund_hours} cutoff={storefront.merchant.change_cutoff_hours} cancellationAllowed={storefront.merchant.customer_cancellations_allowed} slug={slug} service={service} businessName={storefront.merchant.business_name} businessPhone={storefront.merchant.phone_number} businessVertical={storefront.merchant.business_vertical} minDate={today} maxDate={storefront.merchant.booking_window_end} initialDate={date} initialSession={typeof query.session === "string" ? query.session : ""} /> : <p role="status" className="rounded-3xl border border-[#e6cf9b] bg-[#fff8e9] p-6 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}
+          {storefront.merchant.accepting_bookings ? <BookingForm otherServices={storefront.services} advanceRule={storefront.merchant.advance_rule} refundHours={storefront.merchant.advance_refund_hours} cutoff={storefront.merchant.change_cutoff_hours} cancellationAllowed={storefront.merchant.customer_cancellations_allowed} slug={slug} service={service} businessName={storefront.merchant.business_name} businessPhone={storefront.merchant.phone_number} businessVertical={storefront.merchant.business_vertical} minDate={today} maxDate={storefront.merchant.booking_window_end} initialSelection={{ variant_id: variant ?? null, add_on_ids: addOns, additional_service_ids: [] }} initialStaff={staff} initialDate={date} initialSession={typeof query.session === "string" ? query.session : ""} /> : <p role="status" className="rounded-3xl border border-[#e6cf9b] bg-[#fff8e9] p-6 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}
         </div>
         <CommonQuestions questions={storefront.faqs} />
       </div>

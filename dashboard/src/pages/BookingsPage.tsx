@@ -142,7 +142,7 @@ export function BookingsPage() {
     {loading && <div role="status" aria-label="Loading bookings" className="panel mt-6 h-48 animate-pulse" />}
     {!loading && !error && page?.items.length === 0 && <div className="panel mt-6">
       <p>{filter ? 'No bookings match these filters.' : 'No bookings on ' + dayFormat.format(utc(selected)) + '.'}</p>
-      {!filter && <button className="primary mt-3" onClick={quickAdd ?? undefined}>Add a booking</button>}
+      {!filter && <button className="primary mt-3" onClick={() => quickAdd?.()}>Add a booking</button>}
     </div>}
     {page && page.items.length > 0 && <>
       {!filter && <h2 className="mt-5 font-bold">{dayFormat.format(utc(selected))}</h2>}

@@ -12,6 +12,7 @@ from app.models.enums import BookingMode, BookingStatus
 
 class ManageBookingResponse(BaseModel):
     seats: int = 1
+    before_visit_note: str | None = None
     appointment_items: list[dict] | None = Field(
         default=None, exclude_if=lambda value: value is None,
     )

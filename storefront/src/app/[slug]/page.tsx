@@ -22,7 +22,8 @@ export default async function MerchantStorefront({ params, searchParams }: PageP
   const { slug } = await params;
   const storefront = await getStorefront(slug);
   if (!storefront) notFound();
-  if (storefront.merchant.slug !== slug) redirect(currentStoreAddress(storefront.merchant.slug, await searchParams));
+  const query = await searchParams;
+  if (storefront.merchant.slug !== slug) redirect(currentStoreAddress(storefront.merchant.slug, query));
 
   return (
     <main className="min-h-screen pb-20">
@@ -31,6 +32,7 @@ export default async function MerchantStorefront({ params, searchParams }: PageP
       {publicImage(storefront.merchant.cover_image_url) && <div className="relative mx-auto h-48 max-w-5xl sm:h-64"><Image src={publicImage(storefront.merchant.cover_image_url)!} fill unoptimized referrerPolicy="no-referrer" alt={`${storefront.merchant.business_name} cover`} className="object-cover" sizes="(max-width: 1024px) 100vw, 1024px" /></div>}
       <section className="mx-auto max-w-5xl px-5 py-10 sm:px-8 sm:py-14">
         <div className="max-w-2xl">
+          {query.changed === "1" && <p role="status" className="mb-4 rounded-xl bg-[#fff7e8] p-3">This service has changed. Please choose again.</p>}
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">What can we help you with?</h1>
           <p className="mt-4 text-base leading-7 text-[var(--muted)]">Choose a service to see free times. If payment is needed now, your time is held for 15 minutes while you pay the business directly.</p>
         </div>

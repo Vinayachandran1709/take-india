@@ -13,6 +13,7 @@ from app.models import Booking, ClientPlan, Customer, Person, Service
 from app.schemas.appointments import AppointmentSelection
 from app.services.appointments import resolve_appointment
 from app.services.availability_service import appointment_availability, get_availability
+from app.services.consents import message_consent
 from app.services.quick_add import business_date
 from app.services.schedule_exceptions import exceptions_for
 
@@ -58,7 +59,7 @@ async def suggest_clients(
     ).order_by(ClientPlan.created_at.desc())))
     return [{
         "id": row.id, "name": row.full_name, "last_four": row.phone_number[-4:],
-        "messages_ok": bool(row.messages_ok_at and not row.messages_stopped_at),
+        "messages_ok": message_consent(row),
         "people": [{"id": person.id, "name": person.name}
                    for person in household if person.customer_id == row.id],
         "last_visit": visit.booking_date if (visit := next(

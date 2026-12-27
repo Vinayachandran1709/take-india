@@ -58,53 +58,53 @@ Use this checklist with [the approved runbook](STAGE_2_PROMPT.md). Complete a li
 - [x] E1.9 · **Slow or no internet.** Keep the last list on the screen and show "No internet. Showing the list from 10:42 AM." Buttons that save are disabled while the browser is offline. When the connection returns, reload. Do not store client data on the phone. · 54bbcdd; session, mocked phone and production build checks. Quick add workflow continues in E4.
 - [x] E1.10 · **Stay signed in.** On each refresh, extend `refresh_expires_at` to the full session length from now. An unused session still ends as today. Add "Sign out other phones" in Settings, which revokes every other session. · 54bbcdd; session, mocked phone and production build checks. Quick add workflow continues in E4.
 - [x] E1.11 · **Speed.** Load Today and Quick add first and load other pages when opened. First-load JavaScript at most 200 KB gzip. If a page file is missing after a new release, reload once. · 54bbcdd; session, mocked phone and production build checks. Quick add workflow continues in E4.
-- [ ] E2.1 · Order on the screen · **Today / Tomorrow** switch, with the number of visits. · Open
-- [ ] E2.2 · Order on the screen · **Needs you** (amber border). Only shown when not empty. At most three cards, then "See all". · Open
+- [x] E2.1 · Order on the screen · **Today / Tomorrow** switch, with the number of visits. · E2 ab7754e + guarded API and focused desktop/mobile checks
+- [x] E2.2 · Order on the screen · **Needs you** (amber border). Only shown when not empty. At most three cards, then "See all". · E2 ab7754e + guarded API and focused desktop/mobile checks
 - [ ] E2.rule.1 · Order on the screen · Payment to check: name, amount, service, time, UPI reference. Buttons **Received** and **Not received**. Bookings and plan payments together, oldest first. Above the buttons: "Check your bank or UPI app first." · Open
 - [ ] E2.rule.2 · Order on the screen · New plan request (E8). Button **Open**. · Open
-- [ ] E2.rule.3 · Order on the screen · Money to return. Button **Open**. · Open
+- [x] E2.rule.3 · Order on the screen · Money to return. Button **Open**. · E2 ab7754e + guarded API and focused desktop/mobile checks
 - [ ] E2.3 · Order on the screen · **The day in time order.** Visits and classes in one list. · Open
 - [ ] E2.rule.4 · Order on the screen · Visit card: time, name, service, staff name if there is more than one, and one tag: `Paid`, `Advance paid`, `Checking`, `Pay at visit ₹800`, `Plan`, `Free trial`, `Done`, `Didn't come`, `Cancelled`. · Open
 - [ ] E2.rule.5 · Order on the screen · Main button **Done** and second button **Didn't come**, only after the start time. Before that: **Call** and **Chat**. · Open
 - [ ] E2.rule.6 · Order on the screen · Class card: time, class, teacher, "8 of 12 seats", and "5 to mark" after the start. Opens the class page (E9). · Open
-- [ ] E2.rule.7 · Order on the screen · Finished visits stay in the list and look lighter. Cancelled bookings are not in the list; one line below says "2 cancelled today", which opens them. · Open
-- [ ] E2.rule.8 · Order on the screen · A closed day or closed hours show as a grey row, "Closed 2:00 PM to 4:00 PM". · Open
+- [x] E2.rule.7 · Order on the screen · Finished visits stay in the list and look lighter. Cancelled bookings are not in the list; one line below says "2 cancelled today", which opens them. · E2 ab7754e + guarded API and focused desktop/mobile checks
+- [x] E2.rule.8 · Order on the screen · A closed day or closed hours show as a grey row, "Closed 2:00 PM to 4:00 PM". · E2 ab7754e + guarded API and focused desktop/mobile checks
 - [ ] E2.4 · Order on the screen · **Follow up.** One row for each list with a number above 0: "Messages to send 2", "Reminders for tomorrow 4", "Next visits due 3", "Fees due 5", "Trials to follow up 1", "Not seen for 7 days 2". Each opens E10. · Open
 - [ ] E2.5 · Order on the screen · **Setup card** (E18) until finished. · Open
 - [ ] E3.1 · **Day view first.** A week strip with 7 days, each with a number, arrows, and a button that opens a month. The month shows a number per day; closed days are marked. Tap a day to see the same list as Today. New `GET /merchants/me/calendar?from=&to=` for at most 42 days, with counts and closed days in one query each. · Open
-- [ ] E3.2 · **Search** at the top right opens today's search and filters (dates, status, needs checking, money to return), with pages. · Open
-- [ ] E3.3 · From 1024 px the month and the day list are side by side. · Open
+- [x] E3.2 · **Search** at the top right opens today's search and filters (dates, status, needs checking, money to return), with pages. · E3 a37e7fc + guarded API and focused desktop/mobile checks
+- [x] E3.3 · From 1024 px the month and the day list are side by side. · E3 a37e7fc + guarded API and focused desktop/mobile checks
 - [ ] E3.4 · **Booking page** `/dashboard/bookings/{id}`, in this order: · Open
 - [ ] E3.rule.1 · Name, tag, day and time, service with options, staff, "Booked from your store" or "Added by you". · Open
 - [ ] E3.rule.2 · If someone else comes: "For Riya. Booked by Priya." · Open
-- [ ] E3.rule.3 · Round buttons with words: **Call**, **Chat**, **Move**, **More**. · Open
-- [ ] E3.rule.4 · The main action for the state: check payment, Done, or nothing. · Open
-- [ ] E3.rule.5 · Money: total, received, left to pay, and each entry with date and method. · Open
+- [x] E3.rule.3 · Round buttons with words: **Call**, **Chat**, **Move**, **More**. · E3 a37e7fc + guarded API and focused desktop/mobile checks
+- [x] E3.rule.4 · The main action for the state: check payment, Done, or nothing. · E3 a37e7fc + guarded API and focused desktop/mobile checks
+- [x] E3.rule.5 · Money: total, received, left to pay, and each entry with date and method. · E3 a37e7fc + guarded API and focused desktop/mobile checks
 - [ ] E3.rule.6 · Note, answers, plan, next visit, other bookings in the series. · Open
 - [ ] E3.rule.7 · **More** sheet: Send reminder, Send message again, Send payment link, Copy private link, Make a new link, Book again, Change who comes, Customer does not want messages, Cancel booking. · Open
 - [ ] E3.5 · **Every Stage 1 action must still work**, with the same rules and the same API: receipt and rejection, late receipt, refund, keep under the accepted rule, balance, correction, move, cancel with a reason, private links, messages. Write a table in the checklist: old button, new place, test. · Open
-- [ ] E3.6 · **Chat** opens `https://wa.me/{number}` without text. It is always available, because the owner may answer a customer herself. Prepared texts still need permission. · Open
-- [ ] E4.1 · Fields on the first screen · **Phone or name.** One field, number keyboard first, with a small switch "Type a name". From 3 characters, `GET /merchants/me/clients/suggest?q=` returns at most 5 people: name, last 4 digits, last visit, last service, active plan. Choosing one fills everything. A new number shows the Name field. · Open
+- [x] E3.6 · **Chat** opens `https://wa.me/{number}` without text. It is always available, because the owner may answer a customer herself. Prepared texts still need permission. · E3 a37e7fc + guarded API and focused desktop/mobile checks
+- [x] E4.1 · Fields on the first screen · **Phone or name.** One field, number keyboard first, with a small switch "Type a name". From 3 characters, `GET /merchants/me/clients/suggest?q=` returns at most 5 people: name, last 4 digits, last visit, last service, active plan. Choosing one fills everything. A new number shows the Name field. · E4 156e765 / 7038b20; PostgreSQL 83 and focused browser checks
 - [ ] E4.2 · Fields on the first screen · **Who comes?** Only when that phone has more than one person: chips with names and "+ Someone else". · Open
 - [ ] E4.3 · Fields on the first screen · **Service.** Chips: the person's last service first, then the most used, at most 6, then "All services". · Open
 - [ ] E4.4 · Fields on the first screen · **Time.** Chips from `GET /merchants/me/next-free`: **Now** (appointments, during today), then the next 5 free times such as "Today 5:00 PM" and "Tomorrow 10:00 AM". Then "Pick a day", which shows that day's free times, and "Other time". For classes: the next 6 classes with seats left, including today's class that has already started. · Open
-- [ ] E4.5 · Fields on the first screen · **Staff.** Only if more than one can do it. Default "Anyone free". · Open
-- [ ] E4.6 · Fields on the first screen · **Add booking.** · Open
-- [ ] E4.rule.1 · Rules · `next-free` looks from now for at most 14 days and stops at 6 results. It uses the same calculation as the store, but without the store's notice time and booking window. · Open
-- [ ] E4.rule.2 · Rules · **Now** means the current time rounded down to 5 minutes. · Open
+- [x] E4.5 · Fields on the first screen · **Staff.** Only if more than one can do it. Default "Anyone free". · E4 156e765 / 7038b20; PostgreSQL 83 and focused browser checks
+- [x] E4.6 · Fields on the first screen · **Add booking.** · E4 156e765 / 7038b20; PostgreSQL 83 and focused browser checks
+- [x] E4.rule.1 · Rules · `next-free` looks from now for at most 14 days and stops at 6 results. It uses the same calculation as the store, but without the store's notice time and booking window. · E4 156e765 / 7038b20; PostgreSQL 83 and focused browser checks
+- [x] E4.rule.2 · Rules · **Now** means the current time rounded down to 5 minutes. · E4 156e765 / 7038b20; PostgreSQL 83 and focused browser checks
 - [ ] E4.rule.3 · Rules · **Other time** (`any_time: true`) allows a time outside the slot grid and outside opening hours, and an earlier time today. It never allows an earlier date, a time across midnight, a staff member who is already busy, or a full room (E11). On a closed day it asks "You are closed on this day. Add anyway?". · Open
 - [ ] E4.rule.4 · Rules · A full class asks "This class is full (12 of 12). Add anyway?" and then sends `over_capacity: true`. Only the owner route accepts these two fields. · Open
-- [ ] E4.rule.5 · Rules · The owner is never forced to answer the store's required questions. · Open
+- [x] E4.rule.5 · Rules · The owner is never forced to answer the store's required questions. · E4 156e765 / 7038b20; PostgreSQL 83 and focused browser checks
 - [ ] E4.rule.6 · Rules · **Payment.** "Pay at visit", "Send payment link" (holds the time for 30 minutes, as today) or "Already received" with amount and method. Default: for Now, Pay at visit. Otherwise, the service's own setting. · Open
 - [ ] E4.rule.7 · Rules · **Plan.** If the person has an active plan that covers the service, it is chosen by default: "Use plan: 10 classes, 4 left". · Open
 - [ ] E4.rule.8 · Rules · **Permission.** If `messages_ok_at` is set and not stopped, show "Agreed to WhatsApp messages". Otherwise the checkbox "The customer agreed to WhatsApp messages about their bookings". · Open
 - [ ] E4.rule.9 · Rules · **Repeat.** Choose weekdays and "how many visits" (2 to 24). First show all dates with a tick or a problem ("Tue, 9 Feb: not free"). The owner can change the time of one date or leave it out. Then save all chosen dates in one transaction with one `series_id`. Payment for a series is Pay at visit or Plan. · Open
 - [ ] E4.rule.10 · Rules · After saving: "Booked. Priya, Sat 9 Jan, 4:00 PM." with **Send on WhatsApp**, **Add another** and **Open booking**. "Add another" keeps the day, for adding old bookings from a diary. · Open
-- [ ] E5.1 · Meaning. · **Never overwrite a saved name.** `upsert_customer` keeps the saved name when the phone already exists. The typed name is stored on the booking. Only the owner can rename a client. · Open
-- [ ] E5.2 · Meaning. · Each booking gets a `person_id`: the chosen person, or a person with the typed name, created if new. At most 10 active people per phone. · Open
+- [x] E5.1 · Meaning. · **Never overwrite a saved name.** `upsert_customer` keeps the saved name when the phone already exists. The typed name is stored on the booking. Only the owner can rename a client. · E5 63a4690; PostgreSQL 84 including guarded household and last-seat tests
+- [x] E5.2 · Meaning. · Each booking gets a `person_id`: the chosen person, or a person with the typed name, created if new. At most 10 active people per phone. · E5 63a4690; PostgreSQL 84 including guarded household and last-seat tests
 - [ ] E5.3 · Meaning. · **Store form.** Under the name: "Who is this booking for?" with **Me** and **Someone else**. Someone else shows "Their name". Word for pet grooming: "Pet's name", always shown and required. · Open
-- [ ] E5.4 · Meaning. · **Seats for classes.** Replace the text about one seat per booking with "How many people?" from 1 to 6, limited by the seats left. For 2 or more, ask each name; the first is filled in. Price and advance are multiplied by the number of people. Save `booking_guests` for 2 or more. · Open
-- [ ] E5.5 · Meaning. · **Seats are counted in one shared function**, used by the store, class timetable, owner pages, moves, exceptions and Quick add: sum of `seats` of occupying bookings + monthly students in that batch on that date (E9). Replace every place that counts booking rows. Two people booking the last seat at the same time: one succeeds. · Open
+- [x] E5.4 · Meaning. · **Seats for classes.** Replace the text about one seat per booking with "How many people?" from 1 to 6, limited by the seats left. For 2 or more, ask each name; the first is filled in. Price and advance are multiplied by the number of people. Save `booking_guests` for 2 or more. · E5 63a4690; PostgreSQL 84 including guarded household and last-seat tests
+- [x] E5.5 · Meaning. · **Seats are counted in one shared function**, used by the store, class timetable, owner pages, moves, exceptions and Quick add: sum of `seats` of occupying bookings + monthly students in that batch on that date (E9). Replace every place that counts booking rows. Two people booking the last seat at the same time: one succeeds. · E5 63a4690; PostgreSQL 84 including guarded household and last-seat tests
 - [ ] E5.6 · Meaning. · **One booking stays one booking** for payment, moving and cancelling. All seats move or cancel together, and the page says so. · Open
 - [ ] E5.7 · Meaning. · **Free trial:** once per person, at most 4 per phone number at a business. One seat per trial booking. Update the store text to "one free trial per person". · Open
 - [ ] E5.8 · Meaning. · **Booking limit.** Replace the constant 3 with `public_booking_limit` (Settings: 3, 5 or 10 online bookings per phone number in 24 hours, default 5). At most 2 payments per phone number can wait for a check at the same time. Still one unpaid hold at a time. · Open

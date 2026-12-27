@@ -131,6 +131,7 @@ export type BookingResult = {
 };
 
 export type ManagedBooking = {
+  before_visit_note?: string | null;
   seats?: number;
   booking_reference: string;
   service_id: string;

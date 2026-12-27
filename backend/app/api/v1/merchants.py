@@ -17,7 +17,7 @@ from app.models import Booking, Merchant, Service
 from app.schemas.api import MerchantOut, MerchantUpdate
 from app.schemas.billing import BillingSummary
 from app.services.billing_service import billing_summary
-from app.services.customer_messages import supersede_message_tasks
+from app.services.consents import stop_client_messages
 from app.services.media import delete_objects, detach_replaced_profile_media
 from app.services.payment_policy import effective_advance_rule
 from app.services.store_slugs import prepare_slug_change
@@ -42,8 +42,7 @@ async def stop_booking_whatsapp(
     )
     if booking is None:
         raise AppError("NOT_FOUND", "Booking not found", 404)
-    booking.whatsapp_consent_at = None
-    await supersede_message_tasks(db, booking, clock())
+    await stop_client_messages(db, booking, clock())
     await db.commit()
     return {"whatsapp_updates_enabled": False}
 

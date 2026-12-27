@@ -5,7 +5,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentClock, DatabaseSession
@@ -23,7 +23,9 @@ from app.services.booking_changes import move_booking
 from app.services.booking_rules import booking_window_end
 from app.services.calendar_export import booking_calendar
 from app.services.change_policy import cancel_booking, customer_permissions
+from app.services.consents import message_consent, stop_client_messages
 from app.services.customer_messages import refund_text, supersede_message_tasks
+from app.services.next_visits import next_visit_cancelled
 from app.services.owner_alerts import CANCEL, CHECK, MOVE, deliver_owner_alert, queue_booking_alert
 from app.services.payment_policy import can_retain
 from app.services.upi import effective_booking_status, payment_instructions
@@ -121,12 +123,7 @@ async def stop_managed_whatsapp(
     _private_response(response)
     booking, _, _ = await _get_booking_by_token(db, token, clock(), for_update=True)
     now = clock()
-    booking.whatsapp_consent_at = None
-    await db.execute(update(Customer).where(
-        Customer.id == booking.customer_id, Customer.merchant_id == booking.merchant_id,
-        Customer.offers_opt_in_at.is_not(None), Customer.offers_opt_out_at.is_(None),
-    ).values(offers_opt_out_at=now))
-    await supersede_message_tasks(db, booking, now)
+    await stop_client_messages(db, booking, now)
     await db.commit()
     return {"whatsapp_updates_enabled": False}
 
@@ -139,12 +136,13 @@ async def get_managed_booking(
     booking, service, merchant = await _get_booking_by_token(db, token, clock())
     can_cancel, can_reschedule = _permissions(booking, service, merchant, clock())
     customer_name = getattr(booking, "customer_display_name", None)
-    if customer_name is None and booking.booking_status in {
+    customer = await db.scalar(select(Customer).where(
+        Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
+    ))
+    if customer_name is None and customer and booking.booking_status in {
         BookingStatus.PENDING_PAYMENT, BookingStatus.PAYMENT_UNDER_REVIEW
     }:
-        customer_name = await db.scalar(select(Customer.full_name).where(
-            Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
-        ))
+        customer_name = customer.full_name
     return ManageBookingResponse(
         seats=getattr(booking, "seats", 1),
         booking_reference=booking.booking_reference,
@@ -161,7 +159,8 @@ async def get_managed_booking(
         business_phone=getattr(merchant, "phone_number", None),
         business_vertical=getattr(merchant, "business_vertical", None),
         customer_name=customer_name,
-        whatsapp_updates_enabled=getattr(booking, "whatsapp_consent_at", None) is not None,
+        whatsapp_updates_enabled=bool(customer and message_consent(customer)),
+        before_visit_note=getattr(service, "before_visit_note", None),
         timezone=merchant.timezone,
         can_cancel=can_cancel,
         customer_cancellations_allowed=getattr(merchant, "customer_cancellations_allowed", True)
@@ -235,6 +234,7 @@ async def cancel_managed_booking(
     now = clock()
     booking.cancelled_by_customer = True
     cancel_booking(booking, now=now)
+    await next_visit_cancelled(db, booking, merchant, now)
     alert_id = await queue_booking_alert(db, booking, CANCEL, f"cancel:{booking.id}", now)
     await supersede_message_tasks(db, booking, now)
     await db.commit()

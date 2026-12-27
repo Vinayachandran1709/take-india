@@ -208,3 +208,9 @@ Verified means local code review and applicable automated tests only. See [test 
 - Worktree typein-stage-1, branch codex/stage-2. Today and the calendar/detail packages passed the guarded API suites (80 and 81 tests) and focused desktop/mobile browser checks, including the detail More sheet.
 - Quick add and repeat visits are in 156e765 and 7038b20. Guarded PostgreSQL run ad235bba83ae56a1896cfbe2fd37beca at 7038b20 passed 83 checks. Both front-end lint, types and builds passed. Four focused mocked phone/calendar cases passed. The prior Quick add run had 82 passes and one 400/422 test expectation failure. The API's established response is 400 with VALIDATION_ERROR.
 - The checklist keeps dependent pieces open, including household and plan integration, final Quick add behavior, and the complete Stage 1 regression matrix. Continuing with E5 before F/G. No staging or production changes.
+
+## 2026-12-27 20:34 IST | Stage 2 E5–E7 local progress
+
+- E5 household and capacity checkpoint 63a4690. PostgreSQL run 8afcabd81b9726e5b7630cdc7c067e4b passed 84 including exact last-seat concurrency, price, and tenant household checks. No-I/O focused checks 13 passed. Both front-end builds passed. Final screenshots and dependency checks remain open.
+- E6 finish visit checkpoint 1170504. Guarded run b8dce2721aa15213f6bb8df9123c3f90 passed 85 including idempotent payment, undo and void consistency. Initial dashboard type-check exposed two event handler types after adding Quick add seeds. Both are corrected in the subsequent E7 worktree, with builds to verify. Plan ledger behavior still depends on E8.
+- E7 local source connects follow-up links, service notes, household permissions and review drafts. Provider sends are not part of this path. The final rehearsal, required Stage 1 journeys and staging rollout remain open. No remote or shared database changes.

@@ -45,6 +45,8 @@ class OwnerBooking(BaseModel):
     person_id: UUID | None = None
     repeat_after_days: int | None = None
     offers_consent: bool = False
+    again_url: str | None = None
+    can_request_review: bool = False
     plan_sessions_left: int | None = None
     plan_no_show_counts: bool = False
     plan_name: str | None = None

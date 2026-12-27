@@ -128,6 +128,7 @@ class MerchantOut(ApiModel):
     change_cutoff_hours: int | None = None
     upi_button_enabled: bool = False
     public_booking_limit: Literal[3, 5, 10] = 5
+    review_url: str | None = None
     slot_interval_minutes: int | None = 30
     min_notice_minutes: int | None = 60
     buffer_minutes: int | None = 0
@@ -220,6 +221,7 @@ class MerchantUpdate(ApiModel):
     change_cutoff_hours: int | None = Field(default=None, ge=0, le=2_147_483_647)
     upi_button_enabled: bool = False
     public_booking_limit: Literal[3, 5, 10] = 5
+    review_url: str | None = Field(default=None, max_length=2048)
     slot_interval_minutes: Literal[15, 30, 60] = 30
     min_notice_minutes: Literal[0, 60, 120, 240, 720, 1440, 2880] = 60
     buffer_minutes: Literal[0, 5, 10, 15, 20, 30, 45, 60] = 0
@@ -255,6 +257,16 @@ class MerchantUpdate(ApiModel):
         if "change_cutoff_hours" in self.model_fields_set and self.change_cutoff_hours is None:
             raise ValueError("Choose a non-negative cutoff to activate the unified policy")
         return self
+
+    @field_validator("review_url")
+    @classmethod
+    def verify_review_url(cls, value):
+        if value is None:
+            return None
+        url = urlsplit(value)
+        if url.scheme != "https" or not url.hostname or url.username or url.password:
+            raise ValueError("Enter an HTTPS review link")
+        return value
 
     @field_validator("business_vertical")
     @classmethod
@@ -328,6 +340,8 @@ class StaffOut(ApiModel):
 
 
 class ServiceValues(ApiModel):
+    repeat_after_days: int | None = Field(default=None, ge=1, le=730)
+    before_visit_note: str | None = Field(default=None, max_length=300)
     demo_seats_per_session: int | None = Field(default=None, ge=1, le=20)
     appointment_options: AppointmentOptions | None = None
     is_free_demo: bool = False
@@ -394,6 +408,8 @@ class ServiceCreate(ServiceValues):
 
 
 class ServiceUpdate(ApiModel):
+    repeat_after_days: int | None = Field(default=None, ge=1, le=730)
+    before_visit_note: str | None = Field(default=None, max_length=300)
     demo_seats_per_session: int | None = Field(default=None, ge=1, le=20)
     appointment_options: AppointmentOptions | None = None
     is_free_demo: bool | None = None
@@ -438,6 +454,8 @@ class PhotoOut(ApiModel):
 
 
 class ServiceOut(ApiModel):
+    repeat_after_days: int | None = None
+    before_visit_note: str | None = None
     photos: list[PhotoOut] = Field(default_factory=list)
     demo_seats_per_session: int | None = None
     appointment_options: AppointmentOptions | None = None

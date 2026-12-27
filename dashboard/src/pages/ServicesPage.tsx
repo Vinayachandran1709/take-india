@@ -10,6 +10,7 @@ import { ServicePolicyEditor } from '../components/ServicePolicyEditor'
 import { api, errorMessage } from '../lib/api'
 import { serviceTypeLabels } from '../lib/booking-labels'
 import type { BookingMode, CustomField, PaymentMode, Service, Staff } from '../lib/types'
+import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 export function ServicesPage() {
@@ -45,6 +46,7 @@ export function ServicesPage() {
 }
 
 function ServiceDetails({ service, staff, reload }: { service: Service; staff: Staff[]; reload: () => Promise<void> }) {
+  const { merchant } = useSession()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -55,6 +57,8 @@ function ServiceDetails({ service, staff, reload }: { service: Service; staff: S
       await api.patch(`/services/${service.id}`, {
         title: values.get('title'), category: values.get('category'), description: values.get('description') || null,
         ...(service.booking_mode === 'APPOINTMENT' ? { duration_minutes: Number(values.get('duration')), staff_member_ids: values.getAll('staff') } : {}),
+        repeat_after_days: values.get('repeat') ? Number(values.get('repeat')) * Number(values.get('repeat_unit')) : null,
+        before_visit_note: values.get('before_visit_note') || null,
         is_active: values.has('active'),
       })
       setMessage('Saved'); await reload()
@@ -69,6 +73,14 @@ function ServiceDetails({ service, staff, reload }: { service: Service; staff: S
       <label>Description<textarea name="description" defaultValue={service.description ?? ''}/></label>
       {service.booking_mode === 'APPOINTMENT' && <><label>Duration (minutes)<input name="duration" type="number" required min={1} defaultValue={service.duration_minutes ?? 30}/></label>
       {staff.filter(s => s.is_active).map(s => <label key={s.id}><input type="checkbox" name="staff" value={s.id} defaultChecked={service.staff_member_ids.includes(s.id)} /> {s.name}</label>)}</>}
+      <fieldset className="grid grid-cols-2 gap-2"><legend>Usually comes back after</legend>
+        <input aria-label="Repeat interval" name="repeat" type="number" min={1} max={730} defaultValue={service.repeat_after_days ?? ''}/>
+        <select aria-label="Repeat interval unit" name="repeat_unit"><option value="1">Days</option><option value="7">Weeks</option></select>
+      </fieldset>
+      <label>Note before the visit<textarea name="before_visit_note" rows={2} maxLength={300}
+        defaultValue={service.before_visit_note ?? ''}/></label>
+      {['BEAUTY_CLINIC','HEALTH_WELLNESS'].includes(merchant?.business_vertical ?? '') &&
+        <p>Do not name a treatment. This note is sent on WhatsApp.</p>}
       <label><input name="active" type="checkbox" defaultChecked={service.is_active}/> Accept new bookings</label>
       <button disabled={busy} className="secondary">Save service details</button>{message && <p role="status">{message}</p>}
     </form></details>

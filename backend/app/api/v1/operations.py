@@ -9,8 +9,8 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
-from sqlalchemy import and_, delete, func, or_, select
+from pydantic import BaseModel, Field
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.orm import aliased
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
@@ -20,7 +20,9 @@ from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
 from app.models import (
     Booking,
+    BookingGuest,
     BookingManagementLink,
+    ClientMessage,
     ClientPlan,
     Customer,
     CustomerMessageTask,
@@ -53,8 +55,11 @@ from app.schemas.operations import (
 )
 from app.services.availability_service import booking_move_availability, local_datetime
 from app.services.booking_changes import move_booking
+from app.services.booking_service import resolve_person
 from app.services.change_policy import cancel_booking
+from app.services.consents import message_consent, offers_consent
 from app.services.customer_messages import (
+    COME_BACK,
     MessageKind,
     add_message_task,
     message_allowed,
@@ -62,9 +67,10 @@ from app.services.customer_messages import (
     supersede_message_tasks,
     task_query,
 )
-from app.services.display import when_text
+from app.services.display import MONTHS, first_name, service_words, wa_link, when_text
 from app.services.finish_visit import adjust_booking_session, finish_visit, undo_visit
 from app.services.money_entries import record_booking_money, visit_snapshot, void_visit_money
+from app.services.next_visits import again_url, next_visit_booked, next_visit_cancelled, store_url
 from app.services.payment_policy import can_retain
 from app.services.qr import qr_data_uri
 from app.services.upi import effective_booking_status
@@ -283,7 +289,13 @@ async def owner_booking_detail(row, merchant, db, now):
     item.repeat_after_days = await db.scalar(select(Service.repeat_after_days).where(
         Service.id == booking.service_id, Service.merchant_id == merchant.id,
     ))
-    item.offers_consent = bool(client and client.offers_opt_in_at and not client.offers_opt_out_at)
+    item.offers_consent = bool(client and offers_consent(client))
+    item.can_message = bool(client and message_consent(client))
+    item.again_url = again_url(
+        merchant, booking.service_id, staff=booking.staff_member_id,
+        items=booking.appointment_items,
+    )
+    item.can_request_review = bool(merchant.review_url and booking.booking_status == "COMPLETED")
     if booking.client_plan_id:
         plan = await db.scalar(select(ClientPlan).where(
             ClientPlan.id == booking.client_plan_id, ClientPlan.merchant_id == merchant.id,
@@ -581,6 +593,7 @@ async def cancel_owner_booking(
     for visit in visits:
         visit.cancelled_by_customer = customer_requested
         cancel_booking(visit, now=now)
+        await next_visit_cancelled(db, visit, merchant, now)
         if visit.id != booking.id:
             await supersede_message_tasks(db, visit, now)
     kind = "CANCELLED_AS_ASKED" if customer_requested else "CANCELLED_BY_BUSINESS"
@@ -688,6 +701,7 @@ async def record_received(
     booking.payment_received_at = now
     booking.payment_review_required = False
     if is_active_hold:
+        await next_visit_booked(db, booking)
         await add_message_task(db, booking, "CONFIRMED", now)
     await db.commit()
     return {"advance_status": "RECEIVED", "refund_due": booking.refund_due}
@@ -714,6 +728,7 @@ async def record_not_received(
     already_closed = booking.booking_status in {BookingStatus.CANCELLED, BookingStatus.EXPIRED}
     now = clock()
     cancel_booking(booking, now=now, payment_not_received=True)
+    await next_visit_cancelled(db, booking, merchant, now)
     booking.payment_review_required = False
     if already_closed:
         booking.refund_resolution = "not_received"
@@ -1016,12 +1031,6 @@ async def preview_booking_message(
 ):
     response.headers["Cache-Control"] = "no-store"
     booking, service = await owned_booking(db, merchant, booking_id)
-    if booking.whatsapp_consent_at is None:
-        raise AppError(
-            "NO_CONSENT",
-            "This customer has not agreed to WhatsApp messages. You can call them instead.",
-            409,
-        )
     if not message_allowed(payload.kind, booking, merchant, clock()):
         raise AppError("INVALID_STATE", "This message does not match the booking any more.", 409)
     customer = await db.scalar(select(Customer).where(
@@ -1029,6 +1038,19 @@ async def preview_booking_message(
     ))
     if customer is None:
         raise AppError("NOT_FOUND", "Booking not found", 404)
+    allowed = offers_consent(customer) if payload.kind in COME_BACK else message_consent(customer)
+    if not allowed:
+        raise AppError("NO_CONSENT", "No permission for this message yet", 409)
+    if payload.kind in COME_BACK:
+        data = await come_back_draft(
+            db, merchant, booking, service, customer, payload.kind, clock(),
+        )
+        await db.commit()
+        return data
+    db.add(ClientMessage(
+        merchant_id=merchant.id, customer_id=customer.id, kind=payload.kind,
+        ref_id=booking.id, opened_at=clock(),
+    ))
     task = await db.scalar(select(CustomerMessageTask).where(
         CustomerMessageTask.booking_id == booking.id,
         CustomerMessageTask.merchant_id == merchant.id,
@@ -1051,9 +1073,93 @@ async def preview_booking_message(
         db, payload.kind, booking, merchant, service.title, customer, task,
         can_retain=can_retain(booking, merchant.timezone, include_pending_claim=True),
         cancelled_dates=cancelled_dates, person_name=person_name,
+        before_visit_note=service.before_visit_note,
     )
     await db.commit()
     return data
+
+
+async def come_back_draft(db, merchant, booking, service, customer, kind, now):
+    first = first_name(customer.full_name)
+    business = merchant.business_name
+    reference = booking.id
+    if kind == "REVIEW":
+        if not merchant.review_url:
+            raise AppError("NO_REVIEW_LINK", "Add a review link in Settings first", 409)
+        draft = (
+            f"Hi {first}, thank you for visiting {business}. "
+            f"Would you share a quick Google review?\n\n{merchant.review_url}"
+        )
+    elif kind == "TRIAL_FOLLOW_UP":
+        draft = (
+            f"Hi {first}, thank you for coming to the trial at {business}.\n\n"
+            f"See plans and join: {store_url(merchant)}#plans\n\n"
+            "Reply STOP if you do not want these messages."
+        )
+    else:
+        visit = await db.scalar(select(NextVisit).where(
+            NextVisit.merchant_id == merchant.id, NextVisit.from_booking_id == booking.id,
+            NextVisit.status == "WAITING",
+        ))
+        if visit is None:
+            raise AppError("INVALID_STATE", "There is no next visit waiting", 409)
+        reference = visit.id
+        if merchant.business_vertical in {"BEAUTY_CLINIC", "HEALTH_WELLNESS"}:
+            day = f"{visit.due_on.day} {MONTHS[visit.due_on.month - 1]}"
+            start = f"Hi {first}, your follow-up visit at {business} is due around {day}."
+            link = store_url(merchant)
+        else:
+            label = service_words(merchant, service.title)
+            start = f"Hi {first}, it is time for your next {label} at {business}."
+            link = again_url(merchant, service.id, staff=visit.staff_member_id)
+        draft = (
+            f"{start}\n\nChoose a time: {link}\n\n"
+            "Reply STOP if you do not want these reminders."
+        )
+    db.add(ClientMessage(
+        merchant_id=merchant.id, customer_id=customer.id, kind=kind,
+        ref_id=reference, opened_at=now,
+    ))
+    return {"kind": kind, "text": draft, "whatsapp_url": wa_link(customer.phone_number, draft),
+            "task_id": None, "customer_phone": customer.phone_number}
+
+
+class BookingPersonChange(BaseModel):
+    person_id: UUID | None = None
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+
+
+@router.patch("/bookings/{booking_id}/person")
+async def change_booking_person(
+    booking_id: UUID, payload: BookingPersonChange, merchant: CurrentMerchant,
+    db: DatabaseSession, clock: CurrentClock,
+):
+    booking, _ = await owned_booking(db, merchant, booking_id)
+    if booking.client_plan_id or booking.booking_status not in (
+        BookingStatus.PENDING_PAYMENT, BookingStatus.PAYMENT_UNDER_REVIEW, BookingStatus.CONFIRMED
+    ):
+        raise AppError("INVALID_STATE", "This booking's guest cannot be changed", 409)
+    if bool(payload.person_id) == bool(payload.name):
+        raise AppError("INVALID_PERSON", "Choose one person", 400)
+    customer = await db.get(Customer, booking.customer_id)
+    person = await resolve_person(
+        db, merchant.id, customer, person_id=payload.person_id, name=payload.name or "",
+    )
+    if booking.person_id != person.id:
+        if booking.is_demo:
+            from app.services.booking_service import require_demo_eligibility
+
+            await require_demo_eligibility(db, merchant.id, booking.customer_id, person.id)
+        await next_visit_cancelled(db, booking, merchant, clock())
+        booking.person_id = person.id
+        await db.execute(update(BookingGuest).where(
+            BookingGuest.merchant_id == merchant.id, BookingGuest.booking_id == booking.id,
+            BookingGuest.sort_order == 0,
+        ).values(person_id=person.id, name=person.name))
+        if booking.booking_status == BookingStatus.CONFIRMED:
+            await next_visit_booked(db, booking)
+    await db.commit()
+    return {"person_id": person.id, "name": person.name}
 
 
 @router.post("/message-tasks/{task_id}/status")

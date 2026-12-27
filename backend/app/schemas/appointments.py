@@ -49,6 +49,7 @@ class AppointmentItem(BaseModel):
     price: Decimal
     minutes: int
     kind: str
+    option_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class AppointmentTotal(BaseModel):

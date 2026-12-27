@@ -29,10 +29,10 @@ function shortTime(value: string): string {
   return displayTime(value);
 }
 
-export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllowed, slug, service, otherServices = [], businessName, businessPhone, businessVertical, minDate, maxDate, initialDate, initialSession }: { advanceRule?: "KEEP" | "REFUND_UNTIL" | null; refundHours?: number | null; cutoff?: number | null; cancellationAllowed?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; businessPhone?: string | null; businessVertical?: string | null; minDate: string; maxDate?: string | null; initialDate: string; initialSession: string }) {
+export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllowed, slug, service, otherServices = [], businessName, businessPhone, businessVertical, minDate, maxDate, initialDate, initialSession, initialSelection, initialStaff }: { advanceRule?: "KEEP" | "REFUND_UNTIL" | null; refundHours?: number | null; cutoff?: number | null; cancellationAllowed?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; businessPhone?: string | null; businessVertical?: string | null; minDate: string; maxDate?: string | null; initialDate: string; initialSession: string; initialSelection?: AppointmentSelection; initialStaff?: string }) {
   const hydrated = useHydrated();
   const [copyStatus, setCopyStatus] = useState("");
-  const [selection, setSelection] = useState<AppointmentSelection>({ variant_id: null, add_on_ids: [], additional_service_ids: [] });
+  const [selection, setSelection] = useState<AppointmentSelection>(initialSelection ?? { variant_id: null, add_on_ids: [], additional_service_ids: [] });
   const [useDemo, setUseDemo] = useState(false);
   const [bookingDate, setBookingDate] = useState(initialDate);
   const [availability, setAvailability] = useState<Availability | null>(null);
@@ -260,7 +260,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
             {service.booking_mode === "APPOINTMENT" && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {slots.filter((slot) => slot.available).map((slot) => (
-                  <button key={slot.start_time} type="button" onClick={() => { setSelectedSlot(slot); setStaffId(""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedSlot?.start_time === slot.start_time ? "border-[var(--brand)] bg-[#edf7f1] text-[var(--brand)]" : "border-[var(--border)]"}`}>
+                  <button key={slot.start_time} type="button" onClick={() => { setSelectedSlot(slot); setStaffId(slot.available_staff?.some(person => person.id === initialStaff) ? initialStaff ?? "" : ""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedSlot?.start_time === slot.start_time ? "border-[var(--brand)] bg-[#edf7f1] text-[var(--brand)]" : "border-[var(--border)]"}`}>
                     {shortTime(slot.start_time)}
                   </button>
                 ))}

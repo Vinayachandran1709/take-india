@@ -60,6 +60,7 @@ async def resolve_appointment(db, merchant_id, service, selection) -> ResolvedAp
             price=variant.price if variant else service.price,
             minutes=(variant.minutes if variant else None) or service.duration_minutes,
             kind="service",
+            option_id=variant.id if variant else None,
         )
     ]
     items.extend(
@@ -69,6 +70,7 @@ async def resolve_appointment(db, merchant_id, service, selection) -> ResolvedAp
             price=item.price,
             minutes=item.minutes,
             kind="add_on",
+            option_id=item.id,
         )
         for item in add_ons
     )

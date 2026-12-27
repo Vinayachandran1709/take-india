@@ -27,6 +27,7 @@ export function BookingCard({ booking, actions, compact = false }: {
   const [messageKind, setMessageKind] = useState<MessageKind>()
   const [more, setMore] = useState(false)
   const [finish, setFinish] = useState<boolean>()
+  const [changePerson, setChangePerson] = useState(false)
   const online = useOnline()
   const disabled = !!busy || !online
   const requested = rupees(booking.amount_to_pay)
@@ -147,6 +148,11 @@ export function BookingCard({ booking, actions, compact = false }: {
     {more && <Sheet title="More booking actions" onClose={() => setMore(false)}>
       <div className="grid gap-2">
         {compact && move && <button className="secondary" disabled={disabled} onClick={moveBooking}>Reschedule</button>}
+        {booking.again_url && <a className="secondary" href={booking.again_url} rel="noreferrer" target="_blank">Book again</a>}
+        {open && !booking.client_plan_id && <button className="secondary" disabled={disabled}
+          onClick={() => { setMore(false); setChangePerson(true) }}>Change who comes</button>}
+        {booking.can_request_review && <button className="secondary" disabled={disabled}
+          onClick={() => { setMore(false); setMessageKind('REVIEW') }}>Ask for a review</button>}
         {booking.can_correct && <button className="secondary" disabled={disabled}
           onClick={() => void actions.undo(booking)}>Undo attendance</button>}
         {booking.can_correct && <button className="secondary" disabled={disabled} onClick={() => void attendance(booking, booking.booking_status === 'NO_SHOW')}>Correct to {booking.booking_status === 'NO_SHOW' ? 'attended' : 'no-show'} (within 24 hours)</button>}
@@ -178,6 +184,17 @@ export function BookingCard({ booking, actions, compact = false }: {
       onClose={() => setMessageKind(undefined)} onTaskChanged={reload}/>}
     {editing === booking.id && move && <Sheet title="Move booking" onClose={() => setEditing('')}>
       <OwnerReschedule booking={booking} onClose={() => setEditing('')} onDone={() => {setEditing(''); reload()}}/>
+    </Sheet>}
+    {changePerson && <Sheet title="Change who comes" onClose={() => setChangePerson(false)}>
+      <form className="grid gap-3 py-3" onSubmit={async event => {
+        event.preventDefault()
+        const name = new FormData(event.currentTarget).get('name')
+        if (await actions.changePerson(booking, String(name))) setChangePerson(false)
+      }}>
+        <label>Their name<input name="name" required minLength={2} maxLength={160}
+          defaultValue={booking.person_name ?? booking.customer_name}/></label>
+        <button className="primary" disabled={disabled}>Save</button>
+      </form>
     </Sheet>}
     {finish !== undefined && <FinishVisitSheet booking={booking} attended={finish} onDone={reload} onClose={() => setFinish(undefined)}/>}
     {choosingCancel === booking.id && open && <Sheet title="Who is cancelling?" onClose={() => setChoosingCancel('')}>

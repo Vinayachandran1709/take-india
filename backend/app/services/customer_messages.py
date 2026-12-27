@@ -10,12 +10,14 @@ from app.core.config import get_settings
 from app.core.management_token import new_management_token
 from app.models import Booking, BookingManagementLink, Customer, CustomerMessageTask, Service
 from app.services.availability_service import local_datetime
+from app.services.consents import message_consent, message_permission
 from app.services.display import first_name, rupee_text, service_words, wa_link, when_text
 
 MessageKind = Literal[
     "CONFIRMED", "MOVED", "CANCELLED_BY_BUSINESS", "CANCELLED_AS_ASKED",
-    "PAYMENT_NOT_RECEIVED", "REMINDER", "PAYMENT_LINK",
+    "PAYMENT_NOT_RECEIVED", "REMINDER", "PAYMENT_LINK", "NEXT_VISIT", "TRIAL_FOLLOW_UP", "REVIEW",
 ]
+COME_BACK = {"NEXT_VISIT", "TRIAL_FOLLOW_UP", "REVIEW"}
 
 
 async def supersede_message_tasks(db, booking, now):
@@ -27,7 +29,8 @@ async def supersede_message_tasks(db, booking, now):
 
 
 async def add_message_task(db, booking, kind, now):
-    if getattr(booking, "whatsapp_consent_at", None) is None:
+    customer = await db.get(Customer, booking.customer_id)
+    if customer is None or not message_consent(customer):
         return
     await supersede_message_tasks(db, booking, now)
     db.add(CustomerMessageTask(
@@ -41,6 +44,7 @@ def task_conditions(merchant, now):
     return (
         CustomerMessageTask.merchant_id == merchant.id,
         CustomerMessageTask.status == "PENDING",
+        message_permission(),
         or_(and_(future_kinds, start > now),
             and_(~future_kinds, CustomerMessageTask.created_at >= now - timedelta(hours=48))),
     )
@@ -60,6 +64,10 @@ def task_query(merchant, now):
 
 
 def message_allowed(kind, booking, merchant, now):
+    if kind in {"REVIEW", "TRIAL_FOLLOW_UP", "NEXT_VISIT"}:
+        return booking.booking_status == "COMPLETED" and (
+            kind != "TRIAL_FOLLOW_UP" or booking.is_demo
+        )
     if kind in {"CONFIRMED", "MOVED", "REMINDER"}:
         return (
             booking.booking_status == "CONFIRMED"
@@ -154,7 +162,7 @@ def message_text(kind, booking, merchant, title, name, link=None, *, can_retain=
 
 
 def preview(db, kind, booking, merchant, title, customer, task, *, can_retain=False,
-            cancelled_dates=(), person_name=None):
+            cancelled_dates=(), person_name=None, before_visit_note=None):
     link = None
     if kind in {"CONFIRMED", "MOVED", "REMINDER", "PAYMENT_LINK"}:
         token, digest = new_management_token()
@@ -166,6 +174,8 @@ def preview(db, kind, booking, merchant, title, customer, task, *, can_retain=Fa
         kind, booking, merchant, title, customer.full_name, link,
         can_retain=can_retain, person_name=person_name,
     )
+    if before_visit_note and kind in {"CONFIRMED", "REMINDER"}:
+        draft += f"\n\n{before_visit_note}"
     if cancelled_dates:
         dates = ", ".join(when_text(day, start) for day, start in cancelled_dates)
         draft += f"\n\nAlso cancelled: {dates}."

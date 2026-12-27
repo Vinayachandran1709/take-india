@@ -131,7 +131,7 @@ function Frame({ children }: { children: ReactNode }) {
       <nav className="owner-bottom-nav lg:hidden" aria-label="Dashboard">
         <NavigationLink item={links.today}/>
         <NavigationLink item={links.bookings}/>
-        <button type="button" className="owner-quick-add" aria-label="Quick add" disabled={!online || !billing || billing.locked} onClick={openAdd}><Plus size={27} aria-hidden="true"/></button>
+        <button type="button" className="owner-quick-add" aria-label="Quick add" disabled={!online || !billing || billing.locked} onClick={() => openAdd()}><Plus size={27} aria-hidden="true"/></button>
         <NavigationLink item={links.clients}/>
         <NavigationLink item={links.more}/>
       </nav>

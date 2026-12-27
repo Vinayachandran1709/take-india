@@ -42,6 +42,7 @@ from app.services.booking_rules import (
 )
 from app.services.custom_fields import validate_custom_field_responses
 from app.services.money_entries import record_booking_money, visit_snapshot
+from app.services.next_visits import next_visit_booked
 from app.services.payment_policy import amount_due_now, effective_advance_rule
 from app.services.schedule_exceptions import (
     blocked,
@@ -827,4 +828,6 @@ async def confirm_booking_without_payment(
     # This V1 path never creates a provider order or treats the booking as paid.
     customer = await db.get(Customer, booking.customer_id)
     customer.total_bookings_count += 1
+    if getattr(booking, 'person_id', None):
+        await next_visit_booked(db, booking)
     return booking

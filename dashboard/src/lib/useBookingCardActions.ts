@@ -12,7 +12,7 @@ export function useBookingCardActions(reload: () => void) {
   const [busy, setBusy] = useState('')
 
   async function stopUpdates(booking: OwnerBooking) {
-    if (!(await confirm('Stop preparing WhatsApp messages for this booking?')).confirmed) return
+    if (!(await confirm('Stop preparing WhatsApp messages for this client?')).confirmed) return
     setBusy(booking.id); setError('')
     try { await api.post(`/merchant/bookings/${booking.id}/whatsapp/stop`); reload() }
     catch (error) { setError(errorMessage(error)) }
@@ -38,6 +38,16 @@ export function useBookingCardActions(reload: () => void) {
       await api.post(`/merchants/me/bookings/${booking.id}/attendance`, { attended, confirm_correction: !!booking.can_correct })
       reload()
     } catch (requestError) { setError(errorMessage(requestError)) }
+    finally { setBusy('') }
+  }
+
+  async function changePerson(booking: OwnerBooking, name: string) {
+    setBusy(booking.id); setError('')
+    try {
+      await api.patch('/merchants/me/bookings/' + booking.id + '/person', { name })
+      reload()
+      return true
+    } catch (error) { setError(errorMessage(error)); return false }
     finally { setBusy('') }
   }
 
@@ -80,5 +90,5 @@ export function useBookingCardActions(reload: () => void) {
   }
 
   return { editing, setEditing, choosingCancel, setChoosingCancel, error, busy,
-    stopUpdates, cancel, attendance, undo, voidMoney, paymentAction, reload }
+    stopUpdates, cancel, attendance, changePerson, undo, voidMoney, paymentAction, reload }
 }

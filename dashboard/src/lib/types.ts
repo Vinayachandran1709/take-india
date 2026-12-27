@@ -6,6 +6,7 @@ export type Merchant = {
   logo_url: string | null
   cover_image_url: string | null
   maps_url?: string | null
+  review_url?: string | null
   area?: string | null
   owner_alert_phone?: string | null
   google_place_id: string | null
@@ -79,6 +80,8 @@ export type Photo = { id: string; url: string; thumb_url: string; width: number;
 export type MerchantPhoto = Photo & { purpose: 'LOGO' | 'COVER' | 'SERVICE'; service_id: string | null }
 
 export type Service = {
+  repeat_after_days?: number | null
+  before_visit_note?: string | null
   photos?: Photo[]
   appointment_options?: AppointmentOptions | null
   demo_seats_per_session?: number | null
@@ -134,7 +137,7 @@ export type AgendaResponse = {
 }
 
 export type MessageKind = 'CONFIRMED' | 'MOVED' | 'CANCELLED_BY_BUSINESS' | 'CANCELLED_AS_ASKED' |
-  'PAYMENT_NOT_RECEIVED' | 'REMINDER' | 'PAYMENT_LINK'
+  'PAYMENT_NOT_RECEIVED' | 'REMINDER' | 'PAYMENT_LINK' | 'NEXT_VISIT' | 'REVIEW' | 'TRIAL_FOLLOW_UP'
 
 export type OwnerBooking = {
   client_name?: string | null
@@ -145,6 +148,8 @@ export type OwnerBooking = {
   person_id?: string | null
   repeat_after_days?: number | null
   offers_consent?: boolean
+  again_url?: string | null
+  can_request_review?: boolean
   plan_sessions_left?: number | null
   plan_no_show_counts?: boolean
   money?: { id: string; amount: string; received_on: string; method: string; kind: string; can_void?: boolean }[]

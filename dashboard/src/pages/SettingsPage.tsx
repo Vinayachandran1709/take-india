@@ -41,7 +41,7 @@ export function SettingsPage() {
     const form = new FormData(event.currentTarget)
     const values: Record<string, unknown> = {}
     for (const name of ['business_name', 'owner_name', 'phone_number', 'timezone']) values[name] = form.get(name)
-    for (const name of ['address', 'city', 'maps_url','area','owner_alert_phone']) values[name] = form.get(name) || null
+    for (const name of ['address', 'city', 'maps_url','area','owner_alert_phone','review_url']) values[name] = form.get(name) || null
     if (form.get('slug') && form.get('slug') !== merchant?.slug) {
       if (!(await confirm('Your old link and QR code will keep working. Change the address?')).confirmed) return
       values.slug = form.get('slug')
@@ -93,6 +93,8 @@ export function SettingsPage() {
         <label>Address<textarea name="address" rows={3} defaultValue={merchant.address ?? ''} /></label>
         <label>Google Maps share URL (optional)<input type="url" name="maps_url" maxLength={2048} defaultValue={merchant.maps_url ?? ''} /></label>
         <p>In Google Maps choose Share and Copy link. If blank, saved place details still apply.</p>
+        <label>Review link (optional)<input type="url" name="review_url" maxLength={2048}
+          defaultValue={merchant.review_url ?? ''}/></label>
         <label>Timezone<input required name="timezone" defaultValue={merchant.timezone} /></label>
         <button className="primary" disabled={busy}><Save size={17} /> Save profile</button>
       </fieldset></form></section>

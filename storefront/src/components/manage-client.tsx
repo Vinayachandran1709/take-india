@@ -152,6 +152,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
         </dl>
         <p className="mt-4 text-xs text-[var(--muted)]">Times shown in {booking.timezone}.</p>
         {booking.booking_status === "CONFIRMED" && <a className="mt-4 inline-block font-semibold text-[var(--brand)] underline" referrerPolicy="no-referrer" href={`${apiBaseUrl}/manage/${encodeURIComponent(token)}/calendar`}>Add to calendar (.ics)</a>}
+        {booking.before_visit_note && <p className="mt-3 whitespace-pre-line break-words">{booking.before_visit_note}</p>}
         {(booking.seats ?? 1) > 1 && <p className="mt-3 text-sm">All {booking.seats} seats move or cancel together.</p>}
         <p className="mt-3 text-sm text-[var(--muted)]">{booking.customer_cancellations_allowed === false ? "Customer cancellation is unavailable. You can reschedule before the applicable cutoff, or contact the business for help." : booking.change_cutoff_hours != null
           ? `You can cancel or reschedule only when more than ${booking.change_cutoff_hours} hours remain. At or after the cutoff, contact the business.`
