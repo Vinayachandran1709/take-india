@@ -21,7 +21,6 @@ from app.services.availability_service import (
 )
 from app.services.booking_changes import move_booking
 from app.services.booking_rules import booking_window_end
-from app.services.booking_service import _COUNTED_BOOKING_STATUSES, PUBLIC_BOOKINGS_PER_PHONE_24H
 from app.services.calendar_export import booking_calendar
 from app.services.change_policy import cancel_booking, customer_permissions
 from app.services.customer_messages import refund_text, supersede_message_tasks
@@ -311,20 +310,6 @@ async def claim_payment(
     )
     if customer is None:
         raise AppError("INVALID_STATE", "Customer record is unavailable", 409)
-    recent = await db.scalar(
-        select(func.count(Booking.id)).where(
-            Booking.merchant_id == merchant.id,
-            Booking.customer_id == customer.id,
-            Booking.created_at > now - timedelta(hours=24),
-            Booking.booking_status.in_(_COUNTED_BOOKING_STATUSES),
-            or_(
-                Booking.advance_status.not_in(("AWAITING", "NOT_RECEIVED")),
-                Booking.payment_claimed_at.is_not(None),
-            ),
-        )
-    )
-    if int(recent or 0) >= PUBLIC_BOOKINGS_PER_PHONE_24H:
-        raise AppError("BOOKING_PHONE_LIMIT", "Contact the business to confirm this booking", 429)
     # The customer row lock serializes submissions for this normalized phone and business.
     pending = await db.scalar(
         select(func.count(Booking.id)).where(

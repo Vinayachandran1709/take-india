@@ -72,8 +72,10 @@ export function BookingCard({ booking, actions }: {
       onClose={() => setMessageKind(undefined)} onTaskChanged={reload} />}
   {booking.booking_status === 'CONFIRMED' && <div className="mt-4 flex flex-wrap gap-2">
     <button className="secondary" disabled={busy !== ''} onClick={() => setEditing(editing === booking.id ? '' : booking.id)}>Reschedule</button>
-    <button className="secondary" disabled={busy !== ''} onClick={() => void attendance(booking, true)}>{busy === booking.id ? 'Saving…' : 'Mark attended'}</button>
-    <button className="secondary" disabled={busy !== ''} onClick={() => void attendance(booking, false)}>Mark no-show</button>
+    {booking.can_mark_attendance && <>
+      <button className="secondary" disabled={busy !== ''} onClick={() => void attendance(booking, true)}>{busy === booking.id ? 'Saving…' : 'Mark attended'}</button>
+      <button className="secondary" disabled={busy !== ''} onClick={() => void attendance(booking, false)}>Mark no-show</button>
+    </>}
   </div>}
   {editing === booking.id && booking.booking_status === 'CONFIRMED' && <OwnerReschedule booking={booking} onClose={() => setEditing('')} onDone={() => { setEditing(''); reload() }} />}
   {['CONFIRMED','PENDING_PAYMENT','PAYMENT_UNDER_REVIEW'].includes(booking.booking_status) && <PrivateLink id={booking.id} />}

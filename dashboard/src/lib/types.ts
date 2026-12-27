@@ -158,6 +158,7 @@ export type OwnerBooking = {
   intake_responses?: Record<string, unknown>
   customer_note?: string
   staff_requested?: boolean | null
+  can_mark_attendance?: boolean
   can_correct?: boolean
   can_retain?: boolean
   review_may_retain?: boolean

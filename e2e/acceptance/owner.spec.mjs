@@ -1,3 +1,5 @@
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fillTime } from '../time-input.mjs';
 import { test, expect } from './fixtures.mjs';
 import { API, DASH, STORE, DAY, createOwner, result, snapshot, clock } from '../full/helpers.mjs';
@@ -144,6 +146,14 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     const savedManual = await result(await manualCreated, 201);
     const manualRow = page.getByRole('listitem').filter({ has: page.getByText(savedManual.booking_reference, { exact: false }) });
     await expect(manualRow).toBeVisible();
+    await expect(manualRow.getByRole('button', { name: 'Mark attended', exact: true })).toHaveCount(0);
+    await expect(manualRow.getByRole('button', { name: 'Mark no-show', exact: true })).toHaveCount(0);
+    if (mode === 'APPOINTMENT' && page.viewportSize().width < 500) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const shots = resolve('..', 'work', 'stage-1-screens');
+      await mkdir(shots, { recursive: true });
+      await page.screenshot({ path: resolve(shots, 'go-live-future-booking-card.png'), fullPage: true, scale: 'css' });
+    }
     if (mode === 'BATCH') await expect(manualRow.getByText('Demo', { exact: true })).toBeVisible();
     await clock(owner.request, '2030-01-07T12:00:00+00:00');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));

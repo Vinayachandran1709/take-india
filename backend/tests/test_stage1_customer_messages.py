@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.api.dependencies import DatabaseSession, get_clock, get_current_merchant
 from app.api.v1.operations import owner_booking_query
 from app.models import Booking, BookingManagementLink, Customer, CustomerMessageTask, Merchant
-from app.models.enums import BookingMode
+from app.models.enums import BookingMode, BookingStatus, PaymentStatus
 from app.services.customer_messages import add_message_task
 from app.services.session_service import opaque_token, token_hash
 from app.v1_main import app
@@ -165,6 +165,50 @@ async def test_booking_keeps_agreed_payment_rule_after_owner_changes_it(v1_clien
     data = (await v1_client.get(f"/api/v1/manage/{token}")).json()
     assert data["advance_rule"] == "REFUND_UNTIL" and data["advance_refund_hours"] == 12
     assert data["amount_to_pay"] == "100.00"
+
+async def test_owner_booking_can_claim_after_three_recent_bookings(v1_client, db, monkeypatch):
+    owner = await merchant(db)
+    owner.upi_id = "studio@upi"
+    owner.upi_payee_name = "Example Studio"
+    offering = await service(db, owner.id, price="100", advance="25")
+    customer = Customer(merchant_id=owner.id, full_name="A Customer", phone_number="+919876543211")
+    db.add_all([customer, monday_hours(owner.id)])
+    await db.flush()
+    db.add_all([
+        Booking(
+            merchant_id=owner.id, service_id=offering.id, customer_id=customer.id,
+            booking_reference=f"TI-CLAIM-LIMIT-{hour}", booking_date=NOW.date(),
+            start_time=time(hour), end_time=time(hour + 1),
+            booking_status=BookingStatus.CONFIRMED, payment_status=PaymentStatus.PENDING,
+            total_amount=100, amount_to_pay=0, created_at=NOW - timedelta(hours=1),
+        )
+        for hour in (10, 11, 12)
+    ])
+    await db.commit()
+    identifier = owner.id
+
+    async def current(session: DatabaseSession):
+        return await session.get(Merchant, identifier)
+
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, current)
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: NOW)
+    online = await v1_client.post(
+        "/api/v1/bookings/initiate", json=booking_payload(str(offering.id), start_time="15:00"),
+    )
+    assert online.status_code == 429 and online.json()["error"]["code"] == "BOOKING_PHONE_LIMIT"
+
+    manual = await v1_client.post(
+        "/api/v1/bookings/manual", json=booking_payload(str(offering.id), start_time="14:00"),
+    )
+    assert manual.status_code == 201
+    booking_id = manual.json()["owner_booking_id"]
+    link = await v1_client.post(f"/api/v1/merchants/me/bookings/{booking_id}/manage-link")
+    assert link.status_code == 200
+    private = "/api/v1/manage/" + link.json()["url"].rsplit("/", 1)[1]
+    claim = await v1_client.post(private + "/payment-claim", json={})
+    assert claim.status_code == 200
+    assert claim.json() == {"booking_status": "PAYMENT_UNDER_REVIEW", "advance_status": "CLAIMED"}
+
 
 async def test_cancel_and_payment_claim_race_can_record_late_verified_receipt(
     v1_client, db, monkeypatch,

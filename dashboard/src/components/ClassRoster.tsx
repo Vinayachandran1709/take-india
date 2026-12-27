@@ -38,7 +38,7 @@ export function ClassRoster({ scheduleId, capacity }: { scheduleId: string; capa
     {date && query.data && !items.length && <p>No bookings for this class date.</p>}
     {!!date && <ul className="divide-y">
       {items.map(booking => {
-        const canMark = booking.booking_status === 'CONFIRMED' || Boolean(booking.can_correct)
+        const canMark = booking.can_mark_attendance || booking.can_correct
         return <li key={booking.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
           <div><span>{booking.customer_name}</span>{booking.is_demo && <span> · Trial</span>}<p className="text-xs">{bookingStatusLabels[booking.booking_status]}</p></div>
           {canMark && <div className="flex flex-wrap gap-2">

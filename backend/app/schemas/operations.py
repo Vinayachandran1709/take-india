@@ -20,6 +20,7 @@ class OwnerBooking(BaseModel):
     service_title: str
     customer_note: str | None = None
     staff_requested: bool | None = None
+    can_mark_attendance: bool = False
     can_correct: bool = False
     staff_name: str | None = None
     intake_responses: dict[str, object] = Field(default_factory=dict)

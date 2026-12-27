@@ -179,6 +179,11 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
         customer_name=getattr(booking, "customer_display_name", None) or name,
         customer_note=getattr(booking, "customer_note", None),
         staff_requested=getattr(booking, "staff_requested", None),
+        can_mark_attendance=(
+            booking.booking_status == BookingStatus.CONFIRMED
+            and local_datetime(booking.booking_date, booking.start_time, merchant.timezone)
+            <= require_aware_utc(now)
+        ),
         can_correct=can_correct(booking, now),
         customer_phone=phone,
         booking_date=booking.booking_date,

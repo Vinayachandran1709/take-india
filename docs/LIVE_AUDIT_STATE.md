@@ -83,3 +83,41 @@ See [Stage 1 founder setup](stage-1-founder-setup.md).
 ### Stage 1 local verification boundary
 
 The app's owner reminder schedule, photo proxy, cancellation rules and device-facing booking changes are in codex/stage-1. The approved earlier release snapshot remains historical. The local release candidate uses the v1 owner alert set. The only automatic WhatsApp customer reply is tied to an eligible signed inbound message. An owner can review a customer draft and open it in their own WhatsApp. Revision 10ac00000007 was rehearsed on fresh disposable targets. See [Stage 1 progress](MVP_PROGRESS.md) for the exact local checks and [owner setup](stage-1-founder-setup.md) for provider and rollout steps.
+
+## 27 December 2026, Asia/Calcutta — Stage 1 staging preflight
+
+- Verified staging Railway API's public `/health` and `/ready` both returned 200 on `685c662b6c102c53ff67b578f212265ff1659bd9`; `/ready` reports `10ac00000006`. Independently verified the intended non-primary Neon branch `br-old-recipe-ax2f0gli` (`typein-v1-staging`) and `neondb` with exactly one Alembic revision `10ac00000006`, 9 merchants and 9 bookings. These checks supersede the earlier staging count snapshot for this run only.
+- The names-only Railway read identified `typein-v1-api` in the correct staging environment and showed `DATABASE_URL` defined, but did not establish its effective database endpoint. The exact branch binding is unverified. Part 2 Step 3 stopped the release before the final draft and protected baseline checks. No secret values were read and no shared systems were changed.
+- Stage 1 release candidate `579f73422d73173e3ed2d75c38ac06eb42e9674f` passed the required tests on a clean local worktree only. Details and safe preflight observations are in [release evidence](../work/stage-1-staging-evidence/579f734/summary.json). The only next owner action is a private same-endpoint confirmation.
+
+## 27 December 2026, Asia/Calcutta — Stage 1 live staging correction
+
+- Supersedes the earlier unverified staging database binding and schema 06 snapshot. The founder confirmed the live endpoint match. Verified snapshot `snap-orange-dust-axbv96aa` and applied the single reviewed staging transaction. Neon staging has exactly one Alembic row `10ac00000007`, with 9 merchants and 9 bookings before and after, five added tables and no missing payment or refund rule backfills.
+- Staging API release `579f73422d73173e3ed2d75c38ac06eb42e9674f` is healthy and ready. Staging dashboard `dpl_7g9KYZyws6HtmzV2CfASz46vRZga` and storefront `dpl_J6RxGs36Uo1KvXuJqEJDcS6jQQLU` are READY exact Preview deployments. Both existing staging aliases were verified on them. The branch Preview reuses the existing shared waitlist URL with explicit owner approval. No waitlist submission was made.
+- Staging owner alert job `7e2b156e-1c8b-49a4-8a0e-6afa16c8a9d9` runs every ten minutes. The first automatic run completed with zero deliveries and errors. It does not establish real email delivery. The current Studio Saanjh QA public service is visible but the billing lock stops booking. No booking flow or storage round trip has passed in staging. See the [staging execution evidence](../work/stage-1-staging-evidence/579f734/staging-resume.json) and [progress tracker](MVP_PROGRESS.md).
+
+## 27 December 2026, Asia/Calcutta — Staging Sentry and QA account
+
+- Staging API now has SENTRY_DSN by Railway reference to the staging reminder job. No value was read. Deployment 20652981-db23-4aa9-a292-8150457922f5 succeeded on 579f73422d73173e3ed2d75c38ac06eb42e9674f with both health checks at 200 and schema 10ac00000007. This supersedes the earlier Sentry setting absent observation, and establishes configuration only.
+- The four 06:45:14.179 UTC error-severity rows on the earlier staging API deployment matched the four Uvicorn startup INFO messages using server-side filters. Neither a traceback nor failed startup matched. Stage One Test Studio is the approved replacement test tenant; its two live service entries and two FAQs were verified. No test bookings or media changes were made before the user stopped Computer Use. [QA evidence](../work/stage-1-staging-evidence/579f734/staging-part7-qa.json).
+
+## 27 December 2026, Asia/Calcutta — Stage 1 live booking observations
+
+The staging release served an online pay-at-visit booking and two advance claims for Stage One Test Studio. Acceptance of the noon claim was verified. The 4 pm claim remained in review with its slot blocked after the browser stopped. One fallback email acceptance was recorded for each tested event; three Resend successes were corroborated without exporting payloads. The API log rows classified as errors in the test window were INFO-level provider success and email acceptance messages. No production systems or Studio Saanjh bookings were changed. See [booking smoke evidence](../work/stage-1-staging-evidence/579f734/staging-part7-bookings.json).
+
+## 27 December 2026, Asia/Calcutta — Stage 1 staging cleanup verification
+
+The standalone staging QA tenant now has four tested bookings confirmed cancelled by read-only row checks. The 4 pm Colour rejection released the slot. The customer Haircut move generated one accepted owner move alert. The paid-test Colour cancellation was closed with simulated refunded resolution. No WhatsApp draft was sent and no money was moved. The protected exact booking deep-link and final responsive checks are pending. See [follow-through evidence](../work/stage-1-staging-evidence/579f734/staging-part7-followthrough.json).
+
+
+## 27 December 2026, Asia/Calcutta — Staging signed-out return and 390 px review
+
+Verified exact protected booking return after founder sign-in. At 390 px, the staging store, booking form, agenda and booking card showed no horizontal overflow or clipped/overlapping controls. Pending-payment layout was not rerun against staging after cleanup. Sentry issue access requires the typein organization sign-in. All four scoped test bookings are cancelled and no refund remains due. [Final read-only review evidence](../work/stage-1-staging-evidence/579f734/staging-part7-final-review.json).
+
+## 27 December 2026, Asia/Calcutta — Stage One Test Studio alert contact
+
+The authorized staging-only update verified that alert_phone_verified matches the effective current alert phone for exactly one merchant. This supersedes the prior unverified-contact observation for Stage One Test Studio alone. Settings and live alert delivery remain unobserved. [Evidence](../work/stage-1-staging-evidence/579f734/staging-whatsapp-owner-verification.json).
+
+## 27 December 2026, Asia/Calcutta — Stage One staging owner alert accepted
+
+The owner’s phone booking produced one v1 WhatsApp owner alert accepted on its first attempt. No error code or fallback email was recorded. This supersedes the prior unobserved-alert state for this staging booking. [Evidence](../work/stage-1-staging-evidence/579f734/staging-whatsapp-owner-verification.json).

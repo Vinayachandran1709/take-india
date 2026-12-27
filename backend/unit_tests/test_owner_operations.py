@@ -3,7 +3,7 @@
 import csv
 import io
 from contextlib import asynccontextmanager
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
@@ -13,7 +13,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.dialects import postgresql
 
 from app.api.dependencies import get_clock, get_current_merchant, require_billing_access
-from app.api.v1.operations import csv_cell, literal_search
+from app.api.v1.operations import csv_cell, literal_search, owner_booking
 from app.core.database import get_db
 from app.models.enums import BookingStatus, PaymentStatus
 from app.v1_main import app
@@ -147,6 +147,27 @@ async def test_invalid_pagination_does_not_query_database(limit, offset):
         )
     assert result.status_code == 400
     assert db.queries == []
+
+
+@pytest.mark.parametrize(
+    "seconds_from_start,status,can_mark",
+    [
+        (-1, BookingStatus.CONFIRMED, False),
+        (0, BookingStatus.CONFIRMED, True),
+        (1, BookingStatus.CONFIRMED, True),
+        (1, BookingStatus.CANCELLED, False),
+    ],
+)
+def test_owner_attendance_flag_uses_business_local_start(seconds_from_start, status, can_mark):
+    merchant, booking = synthetic()
+    booking.booking_date = date(2030, 1, 7)
+    booking.start_time = time(0, 15)
+    booking.end_time = time(1, 15)
+    booking.booking_status = status
+    # 00:15 Asia/Kolkata starts on the previous UTC calendar day.
+    now = datetime(2030, 1, 6, 18, 45, tzinfo=UTC) + timedelta(seconds=seconds_from_start)
+    view = owner_booking((booking, "Service", "Customer", "+919000000001"), now, merchant)
+    assert view.can_mark_attendance is can_mark
 
 
 async def test_attendance_is_tenant_locked_idempotent_and_updates_last_attended_visit():

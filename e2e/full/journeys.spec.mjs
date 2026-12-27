@@ -54,7 +54,19 @@ test('studio trial uses shared capacity and appears on the owner class roster', 
   await page.getByLabel('Class date').fill(DAY);
   const row = page.getByRole('listitem').filter({ hasText: 'Synthetic Trial' });
   await expect(row.getByText('Synthetic Trial', { exact: true })).toBeVisible();
-  await clock(page.request, '2030-01-07T05:00:00Z');
+  expect(roster.items[0].can_mark_attendance).toBe(false);
+  await expect(row.getByRole('button', { name: 'Attended', exact: true })).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'No-show', exact: true })).toHaveCount(0);
+  if (page.viewportSize().width < 500) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const shots = path.resolve('..', 'work', 'stage-1-screens');
+    fs.mkdirSync(shots, { recursive: true });
+    await page.screenshot({ path: path.join(shots, 'go-live-future-class-roster.png'), fullPage: true, scale: 'css' });
+  }
+  await clock(page.request, '2030-01-07T04:30:00Z');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(row.getByRole('button', { name: 'Attended', exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'No-show', exact: true })).toBeVisible();
   await row.getByRole('button', { name: 'Attended', exact: true }).click();
   await expect(row.locator('p')).toHaveText('Attended');
   expect((await result(await owner.call('GET', rosterPath))).items[0].booking_status).toBe('COMPLETED');
