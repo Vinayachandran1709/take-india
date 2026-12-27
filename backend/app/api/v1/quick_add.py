@@ -59,8 +59,10 @@ async def suggest_clients(
     ).order_by(ClientPlan.created_at.desc())))
     covered_rows = (await db.execute(select(
         ClientPlanService.client_plan_id, ClientPlanService.service_id,
-    ).where(ClientPlanService.merchant_id == merchant.id,
-            ClientPlanService.client_plan_id.in_([plan.id for plan in plans])))).all() if plans else []
+    ).where(
+        ClientPlanService.merchant_id == merchant.id,
+        ClientPlanService.client_plan_id.in_([plan.id for plan in plans]),
+    ))).all() if plans else []
     covered = {}
     for plan_id, service_id in covered_rows:
         covered.setdefault(plan_id, []).append(service_id)
