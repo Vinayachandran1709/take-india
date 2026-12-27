@@ -28,6 +28,7 @@ from app.api.v1 import (
     services,
     staff,
     storefront,
+    today,
     whatsapp_webhooks,
 )
 from app.core.config import get_settings
@@ -56,6 +57,7 @@ for router in (
     auth_sessions.router,
     onboarding.router,
     agenda.router,
+    today.router,
     operations.router,
     schedule_exceptions.router,
     merchants.router,
@@ -75,7 +77,7 @@ for router in (
     whatsapp_webhooks.router,
 ):
     if router in (
-        agenda.router, operations.router, schedule_exceptions.router,
+        agenda.router, today.router, operations.router, schedule_exceptions.router,
         services.router, staff.router, schedules.router, contact_checks.router,
     ):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])

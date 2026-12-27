@@ -132,7 +132,7 @@ for (const [vertical, label] of [['SALON', 'Salon'], ['BRIDAL_STUDIO', 'Bridal s
     await page.getByRole('link', { name: 'Add to calendar (.ics)' }).click();
     expect((await download).suggestedFilename()).toBe('typein-booking.ics');
     await page.goto(`${DASH}/dashboard`); await page.reload();
-    await expect(page.getByRole('heading', { name: 'Daily agenda', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem('take_india_token') === null)).toBe(true);
   });
 }
@@ -444,7 +444,7 @@ test('real cookies refresh replay CSRF reset single-use expiry and logout are en
   const owner = await createOwner(page.request);
   await clock(owner.request, '2030-01-01T01:01:00+00:00');
   await page.goto(`${DASH}/dashboard`); await page.reload();
-  await expect(page.getByRole('heading', { name: 'Daily agenda', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
   const cookies = await page.context().cookies(`${API}/auth/refresh`);
   expect(cookies.filter(cookie => cookie.name.startsWith('typein_')).every(cookie => cookie.httpOnly)).toBe(true);
   const pinnedCookie = cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ');

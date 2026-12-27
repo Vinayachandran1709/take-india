@@ -62,7 +62,7 @@ test('booking link survives sign in and unavailable bookings get a clear error',
   await expect(page.getByRole('heading', { name: 'Booking', exact: true })).toBeVisible();
   await expect(page.getByText(/TI-SYNTHETIC-1/)).toBeVisible();
   await capture390(page, 'booking-detail');
-  await page.goto(DASH + '/dashboard');
+  await page.goto(DASH + '/dashboard/agenda');
   await expect(page.getByRole('link', { name: 'Synthetic appointment', exact: true })).toHaveAttribute('href', '/dashboard/bookings/' + id);
   const waiting = page.getByRole('region', { name: 'Payments to check (1)' });
   await expect(waiting.getByRole('link', { name: /Synthetic Customer.*₹25.*Synthetic appointment.*min ago/ })).toHaveAttribute('href', '/dashboard/bookings/' + id);
@@ -189,7 +189,7 @@ test('customer opens business WhatsApp and owner opens the draft without an auto
   await page.getByRole('link', { name: 'View or change this booking' }).click();
   await expect(page.getByRole('button', { name: 'Stop WhatsApp messages from Synthetic Studio' })).toBeVisible();
   await capture390(page, 'manage');
-  await login(page, '/dashboard');
+  await login(page, '/dashboard/agenda');
   const messages = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Messages to send (1)' }) });
   await expect(messages.getByText(/Synthetic Customer/)).toBeVisible();
   await capture390(page, 'agenda-messages');

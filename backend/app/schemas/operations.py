@@ -14,6 +14,10 @@ from app.schemas.manage import ManageRescheduleRequest
 class OwnerBooking(BaseModel):
     appointment_items: list[dict] | None = None
     is_demo: bool = False
+    client_plan_id: UUID | None = None
+    source: Literal["STORE", "OWNER", "PLAN"] = "STORE"
+    seats: int = 1
+    series_id: UUID | None = None
     id: UUID
     booking_reference: str
     service_id: UUID

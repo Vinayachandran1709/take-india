@@ -239,6 +239,22 @@ http.createServer(async (request, response) => {
   }
   if (path === `/api/v1/manage/${token}/payment-claim`) { status = 'PAYMENT_UNDER_REVIEW'; return reply({ booking_status: status, advance_status: 'CLAIMED' }); }
   if (path === '/api/v1/merchants/me/bookings') return reply({ items: [ownerBooking], total: 1, offset: 0, limit: 25, timezone: merchant.timezone, merchant_slug: merchant.slug });
+  if (path === "/api/v1/merchants/me/today") {
+    const today = ownerBooking.booking_date;
+    const tomorrow = '2030-01-08';
+    const date = new URL(request.url, 'http://127.0.0.1:3999').searchParams.get('date') || today;
+    const visits = date === today ? [ownerBooking] : [];
+    const attention = ownerBooking.booking_status === 'PAYMENT_UNDER_REVIEW' ? [{
+      kind: 'payment', id: ownerBooking.id, name: ownerBooking.customer_name,
+      description: ownerBooking.service_title, amount: ownerBooking.amount_to_pay,
+      at: ownerBooking.start_time, day: today,
+    }] : [];
+    return reply({
+      date, today, tomorrow, today_count: 1, tomorrow_count: 0, visits, classes: [], attention,
+      attention_count: attention.length, closed: [], cancelled: 0, total: visits.length, offset: 0,
+      show_staff: false, follow_up: {},
+    });
+  }
   if (path === "/api/v1/merchants/me/agenda") return reply({
     today: ownerBooking.booking_date, tomorrow: '2030-01-08', timezone: merchant.timezone,
     bookings: [ownerBooking],

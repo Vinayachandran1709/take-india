@@ -164,7 +164,7 @@ test('Stage 1 journey 3: advance copy, claim, timed owner reminder and confirmat
   await control(page.request, 'stage-1-reminders', {merchant_id:owner.merchant.id});
   expect((await snapshot(owner)).logs.filter(log => log.booking_id === id && log.kind === 'OWNER_PAYMENT_REMINDER')).toHaveLength(1);
   await page.goto(DASH + '/dashboard');
-  await expect(page.getByRole('heading', {name:'Payments to check (1)',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading', {name:'Needs you',exact:true})).toBeVisible();
   await capture(page, 'agenda-payments-and-messages');
   await card(page,id);
   await expect(page.getByText('Customer says they paid ₹25',{exact:true})).toBeVisible();

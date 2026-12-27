@@ -12,7 +12,10 @@ test('Stage 2 phone shell has five controls, returns sheet focus and retains the
   await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(DASH + '/dashboard');
-  await expect(page.getByRole('heading', { name: 'Daily agenda' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
+  await page.getByRole('button', {name: /Tomorrow/}).click();
+  await expect(page.getByText('No visits tomorrow.', {exact:true})).toBeVisible();
+  await page.getByRole('button', {name: /^Today/}).click();
   const nav = page.getByRole('navigation', { name: 'Dashboard', exact: true });
   const narrow = page.viewportSize().width < 500;
   await expect(nav.getByRole('link', { name: 'Today', exact: true })).toHaveAttribute('aria-current', 'page');
@@ -35,7 +38,7 @@ test('Stage 2 phone shell has five controls, returns sheet focus and retains the
   }
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await expect(add).toBeFocused();
-  await expect(page.getByText(/No confirmed bookings|Synthetic appointment/).first()).toBeVisible();
+  await expect(page.getByText(/No visits today|Synthetic appointment/).first()).toBeVisible();
   await context.setOffline(true);
   await expect(page.getByText(/No internet. Showing the list from/)).toBeVisible();
   await expect(add).toBeDisabled();
@@ -54,4 +57,3 @@ test('Stage 2 phone shell has five controls, returns sheet focus and retains the
   expect(cacheData.stored.filter(x => x !== 'typein.install-card-dismissed')).toEqual([]);
   expect(cacheData.urls.every(url => url === '/offline.html')).toBe(true);
 });
-

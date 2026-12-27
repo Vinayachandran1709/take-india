@@ -243,7 +243,7 @@ test('cookie sign-in survives reload and logout removes access', async ({ page }
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL('http://127.0.0.1:3517/dashboard');
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Daily agenda', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('take_india_token'))).toBeNull();
   await page.getByRole('navigation', { name: 'Dashboard', exact: true })
     .getByRole('link', { name: 'More', exact: true }).click();

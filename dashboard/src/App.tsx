@@ -4,7 +4,9 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { MorePage, Shell } from './components/Shell'
 import { AuthPage } from './pages/AuthPage'
-import { OverviewPage } from './pages/OverviewPage'
+import { TodayPage } from './pages/TodayPage'
+
+const OverviewPage = lazy(() => import('./pages/OverviewPage').then(module => ({ default: module.OverviewPage })))
 
 const BillingPage = lazy(() => import('./pages/BillingPage').then(module => ({ default: module.BillingPage })))
 const BookingPage = lazy(() => import('./pages/BookingPage').then(module => ({ default: module.BookingPage })))
@@ -43,7 +45,7 @@ export default function App() {
     <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage/></ProtectedRoute>}/>
     <Route path="/demo" element={<DemoPage/>}/>
     <Route path="/dashboard" element={<DashboardLayout/>}>
-      <Route index element={<OverviewPage/>}/>
+      <Route index element={<TodayPage/>}/>
       <Route path="agenda" element={<OverviewPage/>}/>
       <Route path="bookings" element={<BookingsPage/>}/>
       <Route path="bookings/:bookingId" element={<BookingPage/>}/>

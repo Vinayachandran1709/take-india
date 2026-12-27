@@ -209,7 +209,8 @@ async def test_refresh_after_access_expiry_rotates_once_and_extends_session(auth
         assert (await client.get("/api/v1/auth/me")).status_code == 200
         rotated = old != client.cookies.get(session_service.REFRESH_COOKIE)
         assert rotated
-        assert db.rows[AuthSession][0].refresh_expires_at == original_deadline + timedelta(minutes=61)
+        extended_deadline = original_deadline + timedelta(minutes=61)
+        assert db.rows[AuthSession][0].refresh_expires_at == extended_deadline
         old_headers = {"Cookie": f"{session_service.REFRESH_COOKIE}={old}", "X-CSRF-Token": nonce}
         overlapping = await client.post("/api/v1/auth/refresh", headers=old_headers)
         assert overlapping.status_code == 409

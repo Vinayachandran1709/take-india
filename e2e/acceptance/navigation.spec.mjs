@@ -1,3 +1,4 @@
+import { openDashboardPage } from '../dashboard-nav.mjs';
 import { test, expect, signIn } from './fixtures.mjs';
 import { API, DASH, STORE, createOwner, book, clock, control, verifySeparateWaitlist } from '../full/helpers.mjs';
 
@@ -5,8 +6,15 @@ test('early-access transport remains separate from V1 with explicit acknowledgem
   await verifySeparateWaitlist(page);
 });
 
-const tabs = [['Agenda', 'Daily agenda'], ['Bookings', 'Bookings'], ['Customers', 'Customers'],
-  ['Services', 'Services & staff'], ['Schedules', 'Class schedules'], ['Settings', 'Business settings'], ['Billing', 'Your subscription']];
+const tabs = [['Today', 'Today'], ['Bookings', 'Bookings'], ['Clients', 'Customers'],
+  ['Services and staff', 'Services & staff'], ['Settings', 'Business settings'], ['Billing', 'Your subscription']];
+async function openTab(page, name) {
+  if (['Today','Bookings','Clients'].includes(name)) {
+    await page.getByRole('link', {name,exact:true}).click();
+  } else {
+    await openDashboardPage(page, name);
+  }
+}
 const barrier = () => { let release; const done = new Promise(resolve => { release = resolve; }); return { done, release }; };
 const metric = (info, name, value) => info.annotations.push({ type: 'typein-metric', description: JSON.stringify({ name, value: Math.round(value) }) });
 
@@ -31,13 +39,13 @@ test('cold auth warm tabs deep links and delayed or failed revalidation keep usa
   metric(info, 'cold_ready_ms', performance.now() - started);
   await page.unroute(`${API}/auth/me`);
   for (const [name, heading] of tabs) {
-    await page.getByRole('link', { name, exact: true }).click();
+    await openTab(page, name);
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
   }
   // Warm remount uses actual cached responses, while all transport responses still come from the real API.
   await page.route(`${API}/merchants/me/bookings?*`, async route => { await new Promise(resolve => setTimeout(resolve, 750)); await route.continue(); });
   for (const [name, heading] of [...tabs].reverse()) {
-    await page.getByRole('link', { name, exact: true }).click();
+    await openTab(page, name);
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
     expect(await page.getByText(/^(Checking your account|Loading (bookings|settings|customers|billing details))…$/).count()).toBe(0);
   }

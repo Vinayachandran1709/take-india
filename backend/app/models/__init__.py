@@ -43,6 +43,7 @@ from app.models.stage_2 import (
     PlanLink,
     PlanOffer,
     PlanOfferService,
+    PlanUse,
 )
 from app.models.waitlist import WaitlistEntry
 
@@ -90,4 +91,5 @@ __all__ = [
     "PlanLink",
     "PlanOffer",
     "PlanOfferService",
+    "PlanUse",
 ]

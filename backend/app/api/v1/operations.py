@@ -155,6 +155,10 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
     can_message = getattr(booking, "whatsapp_consent_at", None) is not None
     return OwnerBooking(
         is_demo=getattr(booking, "is_demo", False),
+        client_plan_id=getattr(booking, "client_plan_id", None),
+        source=getattr(booking, "source", None) or "STORE",
+        seats=getattr(booking, "seats", None) or 1,
+        series_id=getattr(booking, "series_id", None),
         id=booking.id,
         booking_reference=booking.booking_reference,
         service_id=booking.service_id,
