@@ -19,11 +19,11 @@ export function useBookingCardActions(reload: () => void) {
     finally { setBusy('') }
   }
 
-  async function cancel(booking: OwnerBooking, reason: "BUSINESS" | "CUSTOMER_REQUEST") {
+  async function cancel(booking: OwnerBooking, reason: "BUSINESS" | "CUSTOMER_REQUEST", later = false) {
     setBusy(booking.id)
     setError('')
     try {
-      await api.post(`/merchants/me/bookings/${booking.id}/cancel`, { reason })
+      await api.post(`/merchants/me/bookings/${booking.id}/cancel`, { reason, ...(later ? { this_and_later: true } : {}) })
       setChoosingCancel("")
       reload()
     } catch (requestError) { setError(errorMessage(requestError)) }

@@ -32,6 +32,7 @@ export function BookingCard({ booking, actions, compact = false }: {
   const received = rupees(booking.amount_paid)
   const balance = Number(booking.total_amount) - Number(booking.amount_paid)
   const receiptDue = Number(booking.advance_status === 'PAY_AT_VENUE' ? booking.total_amount : booking.amount_to_pay)
+  const [cancelLater, setCancelLater] = useState(false)
   const closed = ['EXPIRED','CANCELLED'].includes(booking.booking_status)
   const open = openStates.includes(booking.booking_status)
   const move = booking.booking_status === 'CONFIRMED'
@@ -165,7 +166,7 @@ export function BookingCard({ booking, actions, compact = false }: {
         {booking.can_send_payment_link && <button className="secondary" disabled={!online} onClick={() => draft('PAYMENT_LINK')}>Send payment link</button>}
         {open && <PrivateLink id={booking.id}/>}
         {booking.can_message && <button className="secondary" disabled={disabled} onClick={() => void stopUpdates(booking)}>Customer does not want messages</button>}
-        {open && <button className="secondary" disabled={disabled} onClick={() => {setMore(false); setChoosingCancel(booking.id)}}>Cancel booking</button>}
+        {open && <button className="secondary" disabled={disabled} onClick={() => {setMore(false); setCancelLater(false); setChoosingCancel(booking.id)}}>Cancel booking</button>}
       </div>
     </Sheet>}
     {messageKind && <MessageSheet id={booking.id} kind={messageKind} name={booking.customer_name}
@@ -174,9 +175,11 @@ export function BookingCard({ booking, actions, compact = false }: {
       <OwnerReschedule booking={booking} onClose={() => setEditing('')} onDone={() => {setEditing(''); reload()}}/>
     </Sheet>}
     {choosingCancel === booking.id && open && <Sheet title="Who is cancelling?" onClose={() => setChoosingCancel('')}>
+      {booking.series_id && <label className="my-4 flex gap-2"><input type="checkbox"
+        checked={cancelLater} onChange={event => setCancelLater(event.target.checked)}/>This and all later visits</label>}
       <div className="grid gap-2">
-        <button className="primary" disabled={disabled} onClick={() => void cancel(booking, 'CUSTOMER_REQUEST')}>The customer asked to cancel</button>
-        <button className="secondary" disabled={disabled} onClick={() => void cancel(booking, 'BUSINESS')}>We need to cancel</button>
+        <button className="primary" disabled={disabled} onClick={() => void cancel(booking, 'CUSTOMER_REQUEST', cancelLater)}>The customer asked to cancel</button>
+        <button className="secondary" disabled={disabled} onClick={() => void cancel(booking, 'BUSINESS', cancelLater)}>We need to cancel</button>
         <button className="secondary" disabled={disabled} onClick={() => setChoosingCancel('')}>Keep booking</button>
       </div>
     </Sheet>}

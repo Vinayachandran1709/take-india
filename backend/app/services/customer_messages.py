@@ -151,7 +151,8 @@ def message_text(kind, booking, merchant, title, name, link=None, *, can_retain=
     return "\n\n".join(line.strip() for line in lines if line.strip())
 
 
-def preview(db, kind, booking, merchant, title, customer, task, *, can_retain=False):
+def preview(db, kind, booking, merchant, title, customer, task, *, can_retain=False,
+            cancelled_dates=()):
     link = None
     if kind in {"CONFIRMED", "MOVED", "REMINDER", "PAYMENT_LINK"}:
         token, digest = new_management_token()
@@ -161,6 +162,9 @@ def preview(db, kind, booking, merchant, title, customer, task, *, can_retain=Fa
         link = f"{get_settings().public_storefront_url.rstrip('/')}/manage/{token}"
     name = getattr(booking, "customer_display_name", None) or customer.full_name
     draft = message_text(kind, booking, merchant, title, name, link, can_retain=can_retain)
+    if cancelled_dates:
+        dates = ", ".join(when_text(day, start) for day, start in cancelled_dates)
+        draft += f"\n\nAlso cancelled: {dates}."
     return {
         "kind": kind, "text": draft, "whatsapp_url": wa_link(customer.phone_number, draft),
         "customer_phone": customer.phone_number, "task_id": task.id if task else None,

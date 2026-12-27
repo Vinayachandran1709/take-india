@@ -121,6 +121,7 @@ class AttendanceRequest(BaseModel):
 
 class OwnerCancelRequest(BaseModel):
     reason: Literal["BUSINESS", "CUSTOMER_REQUEST"] = "BUSINESS"
+    this_and_later: bool = False
 
 
 class OwnerRescheduleRequest(ManageRescheduleRequest):

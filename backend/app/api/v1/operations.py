@@ -498,10 +498,27 @@ async def cancel_owner_booking(
         BookingStatus.PENDING_PAYMENT,
     }:
         raise AppError("INVALID_STATE", "Only open bookings can be cancelled", 409)
-    booking.cancelled_by_customer = payload is not None and payload.reason == "CUSTOMER_REQUEST"
+    customer_requested = payload is not None and payload.reason == "CUSTOMER_REQUEST"
     now = clock()
-    cancel_booking(booking, now=now)
-    kind = "CANCELLED_AS_ASKED" if booking.cancelled_by_customer else "CANCELLED_BY_BUSINESS"
+    visits = [booking]
+    if payload and payload.this_and_later:
+        if booking.series_id is None:
+            raise AppError("NO_SERIES", "This booking is not part of a series", 400)
+        visits = list(await db.scalars(select(Booking).where(
+            Booking.merchant_id == merchant.id, Booking.series_id == booking.series_id,
+            or_(Booking.booking_date > booking.booking_date, and_(
+                Booking.booking_date == booking.booking_date,
+                Booking.start_time >= booking.start_time,
+            )),
+            Booking.booking_status.in_((BookingStatus.CONFIRMED,
+                BookingStatus.PAYMENT_UNDER_REVIEW, BookingStatus.PENDING_PAYMENT)),
+        ).order_by(Booking.booking_date, Booking.start_time).with_for_update()))
+    for visit in visits:
+        visit.cancelled_by_customer = customer_requested
+        cancel_booking(visit, now=now)
+        if visit.id != booking.id:
+            await supersede_message_tasks(db, visit, now)
+    kind = "CANCELLED_AS_ASKED" if customer_requested else "CANCELLED_BY_BUSINESS"
     await add_message_task(db, booking, kind, now)
     await db.commit()
     return {"booking_status": "CANCELLED", "refund_due": booking.refund_due}
@@ -943,9 +960,17 @@ async def preview_booking_message(
         CustomerMessageTask.merchant_id == merchant.id,
         CustomerMessageTask.status == "PENDING", CustomerMessageTask.kind == payload.kind,
     ))
+    cancelled_dates = []
+    if booking.series_id and payload.kind in {"CANCELLED_AS_ASKED", "CANCELLED_BY_BUSINESS"}:
+        cancelled_dates = (await db.execute(select(Booking.booking_date, Booking.start_time).where(
+            Booking.merchant_id == merchant.id, Booking.series_id == booking.series_id,
+            Booking.booking_status == BookingStatus.CANCELLED,
+            Booking.cancelled_at == booking.cancelled_at, Booking.id != booking.id,
+        ).order_by(Booking.booking_date, Booking.start_time))).all()
     data = preview(
         db, payload.kind, booking, merchant, service.title, customer, task,
         can_retain=can_retain(booking, merchant.timezone, include_pending_claim=True),
+        cancelled_dates=cancelled_dates,
     )
     await db.commit()
     return data

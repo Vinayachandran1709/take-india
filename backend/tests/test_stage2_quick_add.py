@@ -39,7 +39,8 @@ async def test_quick_add_retries_and_keeps_receipts_tenant_scoped(v1_client, db,
     public = await v1_client.post("/api/v1/bookings/initiate", json={
         **payload, "customer_name": "Sample customer", "customer_phone": "+919000000002",
     })
-    assert public.status_code == 422
+    assert public.status_code == 400
+    assert public.json()["error"]["code"] == "VALIDATION_ERROR"
     response = await v1_client.post("/api/v1/bookings/manual", json=payload)
     assert response.status_code == 201, response.json()
     saved = response.json()
@@ -61,6 +62,7 @@ async def test_repeat_visit_preview_and_saving_have_separate_effects(v1_client, 
         "booking": {
             "customer_id": str(old.customer_id), "service_id": str(old.service_id),
             "booking_date": "2030-01-07", "start_time": "19:00", "any_time": True,
+            "whatsapp_consent": True,
         },
     }
     preview = await v1_client.post("/api/v1/bookings/series/preview", json=payload)
@@ -77,3 +79,18 @@ async def test_repeat_visit_preview_and_saving_have_separate_effects(v1_client, 
     assert [row["owner_booking_id"] for row in retry.json()] == [
         row["owner_booking_id"] for row in response.json()
     ]
+    first = response.json()[0]["owner_booking_id"]
+    booking_path = f"/api/v1/merchants/me/bookings/{first}"
+    result = await v1_client.post(booking_path + "/cancel", json={
+        "reason": "BUSINESS", "this_and_later": True,
+    })
+    assert result.status_code == 200
+    statuses = list(await db.scalars(select(Booking.booking_status).where(
+        Booking.series_id == identifier,
+    )))
+    assert statuses == ["CANCELLED", "CANCELLED"]
+    message = await v1_client.post(booking_path + "/message-preview", json={
+        "kind": "CANCELLED_BY_BUSINESS",
+    })
+    assert message.status_code == 200, message.json()
+    assert "Also cancelled: Mon, 14 Jan" in message.json()["text"]
