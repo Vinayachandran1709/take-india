@@ -14,7 +14,7 @@ import { TimeInput } from './TimeInput'
 
 type Client = { id: string; name: string; last_four: string; last_visit: string | null; last_service_id: string | null;
   last_service: string | null; messages_ok: boolean; people: { id: string; name: string }[];
-  plans: { id: string; person_id: string; name: string }[] }
+  plans: { id: string; person_id: string; name: string; service_ids?: string[] }[] }
 type Slot = { day: string; start_time: string; end_time?: string; batch_schedule_id?: string; available?: boolean;
   max_capacity?: number; remaining_capacity?: number; available_staff?: { id: string; name: string }[];
   demo_seats_remaining?: number; now?: boolean }
@@ -60,6 +60,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   const [seatCount, setSeatCount] = useState(1)
   const [trial, setTrial] = useState(false)
   const [mode, setMode] = useState('')
+  const [planChoice, setPlanChoice] = useState<string>()
   const [repeat, setRepeat] = useState(false)
   const [preview, setPreview] = useState<RepeatRow[]>()
   const [confirmOverride, setConfirmOverride] = useState(false)
@@ -75,6 +76,9 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   const batch = service?.booking_mode === 'BATCH'
   const custom = service?.booking_mode === 'CUSTOM_ORDER'
   const currentChoices = service?.appointment_options
+  const covers = client?.plans.filter(plan => plan.person_id === person
+    && plan.service_ids?.includes(serviceId)) ?? []
+  const chosenPlan = planChoice === '' ? '' : covers.find(plan => plan.id === planChoice)?.id ?? covers[0]?.id ?? ''
   const serviceChips = services.slice().sort((a, b) => Number(b.id === client?.last_service_id) - Number(a.id === client?.last_service_id)).slice(0, 6)
   const availabilityKey = JSON.stringify([serviceId, day, variant, extras, addons])
   const options = availability?.key === availabilityKey ? availability.data : emptyOptions
@@ -114,7 +118,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   }, [serviceId, day, variant, extras, addons, availabilityKey])
 
   function chooseService(id: string) {
-    setService(id); setSlot(undefined); setStaff(''); setSeatCount(1); setTrial(false); setMode('')
+    setService(id); setSlot(undefined); setStaff(''); setSeatCount(1); setTrial(false); setMode(''); setPlanChoice(undefined)
     setVariant(''); setExtras([]); setAddons([]); setAnswers({}); setFields([]); setAvailability(undefined); setPreview(undefined)
     setTimeMode('SUGGEST'); setError('')
   }
@@ -140,7 +144,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
     const overCapacity = batch && slot?.remaining_capacity != null && seatCount > slot.remaining_capacity
     if ((overCapacity || (other && options.closed)) && !confirmOverride) { setConfirmOverride(true); return }
     const consent = client?.messages_ok || values.has('consent')
-    const paymentMode = repeat ? 'VISIT' : mode || (slot?.now ? 'VISIT' : '')
+    const paymentMode = repeat || chosenPlan ? 'VISIT' : mode || (slot?.now ? 'VISIT' : '')
     const name = client?.name ?? String(values.get('name'))
     const booking: Record<string, unknown> = {
       request_id: requestId, service_id: service.id, booking_date: chosenDay,
@@ -153,6 +157,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
         over_capacity: overCapacity, ...(seatCount > 1 ? { guest_names: Array.from({ length: seatCount },
           (_, index) => values.get('guest' + index)) } : {}) } : { start_time: chosenTime,
         ...(staff ? { staff_member_id: staff } : {}), ...(custom ? { end_time: values.get('end') } : {}), any_time: other || !!slot?.now }),
+      ...(chosenPlan ? { client_plan_id: chosenPlan } : {}),
       ...(paymentMode ? { payment: { mode: paymentMode, ...(paymentMode === 'RECEIVED'
         ? { amount: values.get('received'), method: values.get('method') } : {}) } } : {}),
     }
@@ -260,10 +265,13 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
         }}>{[1, 2, 3, 4, 5, 6].map(count => <option key={count}>{count}</option>)}</select></label>}
         {batch && seatCount > 1 && Array.from({ length: seatCount }, (_, index) => <label key={index}>Guest {index + 1}
           <input name={'guest' + index} required maxLength={160} defaultValue={index === 0 ? client?.people.find(item => item.id === person)?.name ?? client?.name : ''}/></label>)}
-        {!repeat && <label>Payment<select value={mode} onChange={event => setMode(event.target.value)}>
+        {covers.length > 0 && <label>Use plan<select value={chosenPlan} onChange={event => setPlanChoice(event.target.value)}>
+          {covers.map(plan => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
+          <option value="">Do not use a plan</option></select></label>}
+        {!repeat && !chosenPlan && <label>Payment<select value={mode} onChange={event => setMode(event.target.value)}>
           <option value="">{slot?.now ? 'Pay at visit' : 'Service default'}</option><option value="VISIT">Pay at visit</option>
           <option value="LINK">Send payment link</option><option value="RECEIVED">Already received</option></select></label>}
-        {mode === 'RECEIVED' && !repeat && <><label>Amount<input required name="received" type="number" min="0.01" step="0.01"/></label>
+        {mode === 'RECEIVED' && !repeat && !chosenPlan && <><label>Amount<input required name="received" type="number" min="0.01" step="0.01"/></label>
           <label>Method<select name="method"><option value="UPI">UPI</option><option value="CASH">Cash</option>
             <option value="CARD">Card</option><option value="OTHER">Other</option></select></label></>}
         <label><input type="checkbox" checked={repeat} onChange={event => { setRepeat(event.target.checked); setPreview(undefined) }}/> Repeat</label>

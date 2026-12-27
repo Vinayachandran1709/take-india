@@ -27,6 +27,7 @@ const links = {
   timetable: { to: base + '/schedules', label: 'Class timetable', icon: CalendarRange },
   share: { to: base + '/share', label: 'Share', icon: LinkIcon },
   photos: { to: base + '/settings#photos', label: 'Photos', icon: Image },
+  plans: { to: base + '/plans', label: 'Plans', icon: CreditCard },
   questions: { to: base + '/questions', label: 'Questions', icon: CircleHelp },
   settings: { to: base + '/settings', label: 'Settings', icon: Settings },
   billing: { to: base + '/billing', label: 'Billing', icon: CreditCard },
@@ -53,7 +54,7 @@ export function MorePage() {
   const hasClasses = q.data?.some(service => service.is_active && service.booking_mode === 'BATCH')
   const options = [
     links.services, ...(hasClasses ? [links.timetable] : []), links.share,
-    links.questions, links.photos, links.settings, links.billing,
+    links.plans, links.questions, links.photos, links.settings, links.billing,
   ].filter(item => !session.merchant?.billing?.locked || item === links.billing)
   async function signOut() {
     if (busy) return

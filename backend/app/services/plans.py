@@ -1,0 +1,234 @@
+"""Terms, payments and eligibility for business-owned plans."""
+
+from calendar import monthrange
+from datetime import date, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import and_, func, or_, select
+
+from app.core.exceptions import AppError
+from app.core.management_token import new_management_token
+from app.models import (
+    BatchSchedule,
+    Booking,
+    ClientPlan,
+    ClientPlanService,
+    MoneyEntry,
+    PlanBatch,
+    PlanDue,
+    PlanLink,
+    PlanOfferService,
+    PlanUse,
+)
+from app.services.availability_service import class_seat_counts
+from app.services.schedule_exceptions import exceptions_for, resolve_session
+
+
+def month_end(starts_on, months, paid_till=None):
+    first = paid_till + timedelta(days=1) if paid_till else starts_on
+    year, month = divmod(first.year * 12 + first.month - 1 + months, 12)
+    month += 1
+    return date(year, month, min(starts_on.day, monthrange(year, month)[1])) - timedelta(
+        days=1
+    )
+
+
+def covers_till(plan):
+    return (
+        month_end(plan.starts_on, plan.months, plan.paid_till)
+        if plan.kind == "MONTHLY"
+        else None
+    )
+
+
+async def snapshot_plan(db, offer, person, starts_on, source, request_id=None):
+    fields = {
+        field: getattr(offer, field)
+        for field in (
+            "name",
+            "kind",
+            "price",
+            "months",
+            "sessions",
+            "valid_days",
+            "no_show_counts",
+        )
+    }
+    plan = ClientPlan(
+        merchant_id=offer.merchant_id,
+        customer_id=person.customer_id,
+        person_id=person.id,
+        plan_offer_id=offer.id,
+        starts_on=starts_on,
+        source=source,
+        request_id=request_id,
+        status="REQUESTED" if source == "STORE" else "ACTIVE",
+        **fields,
+    )
+    db.add(plan)
+    await db.flush()
+    services = list(
+        await db.scalars(
+            select(PlanOfferService.service_id).where(
+                PlanOfferService.merchant_id == offer.merchant_id,
+                PlanOfferService.plan_offer_id == offer.id,
+            )
+        )
+    )
+    db.add_all(
+        ClientPlanService(
+            merchant_id=plan.merchant_id,
+            client_plan_id=plan.id,
+            service_id=service_id,
+        )
+        for service_id in services
+    )
+    return plan, services
+
+
+async def add_batches(db, merchant, plan, service_ids, batch_ids, start, now):
+    if not batch_ids:
+        return
+    if len(set(batch_ids)) != len(batch_ids):
+        raise AppError("INVALID_BATCH", "Choose each class only once", 400)
+    if plan.kind != "MONTHLY":
+        raise AppError("INVALID_BATCH", "Monthly plans reserve recurring class seats", 400)
+    schedules = list(
+        await db.scalars(
+            select(BatchSchedule)
+            .where(
+                BatchSchedule.merchant_id == merchant.id,
+                BatchSchedule.service_id.in_(service_ids),
+                BatchSchedule.id.in_(batch_ids),
+                BatchSchedule.is_active.is_(True),
+                BatchSchedule.one_off_date.is_(None),
+            )
+            .order_by(BatchSchedule.id)
+            .with_for_update()
+        )
+    )
+    if len(schedules) != len(batch_ids):
+        raise AppError("INVALID_BATCH", "Choose active classes covered by the plan", 400)
+    for item in schedules:
+        first = start + timedelta(days=(item.day_of_week - (start.weekday() + 1) % 7) % 7)
+        session = resolve_session(item, first, await exceptions_for(db, merchant.id, first))
+        seat_counts = await class_seat_counts(db, merchant.id, [item.id], first, now)
+        if session is None or seat_counts[item.id][0] >= session.max_capacity:
+            raise AppError("BATCH_FULL", "This class has no seat available", 409)
+        db.add(
+            PlanBatch(
+                merchant_id=merchant.id,
+                client_plan_id=plan.id,
+                batch_schedule_id=item.id,
+                from_date=start,
+            )
+        )
+
+
+def activate_without_payment(plan):
+    plan.status = "ACTIVE"
+    if plan.kind == "SESSIONS" and not plan.sessions_total:
+        plan.sessions_total = plan.sessions
+        plan.ends_on = plan.starts_on + timedelta(days=plan.valid_days)
+
+
+async def receive_plan_money(db, plan, merchant, payment, now):
+    if payment.request_id is not None:
+        prior = await db.get(MoneyEntry, payment.request_id)
+        if prior is not None:
+            if prior.merchant_id == merchant.id and prior.client_plan_id == plan.id:
+                return
+            raise AppError("INVALID_PAYMENT", "This payment could not be recorded", 409)
+    today = now.astimezone(ZoneInfo(merchant.timezone)).date()
+    before = {
+        "paid_till": plan.paid_till.isoformat() if plan.paid_till else None,
+        "ends_on": plan.ends_on.isoformat() if plan.ends_on else None,
+        "sessions_total": plan.sessions_total,
+        "status": plan.status,
+    }
+    if plan.kind == "MONTHLY":
+        proposed = payment.covers_till or covers_till(plan)
+        lower = plan.paid_till + timedelta(days=1) if plan.paid_till else plan.starts_on
+        if proposed < lower:
+            raise AppError("INVALID_DATE", "Choose a later paid-through date", 400)
+        plan.paid_till = proposed
+    elif plan.sessions_total == 0:
+        plan.sessions_total = plan.sessions
+        plan.ends_on = plan.starts_on + timedelta(days=plan.valid_days)
+    else:
+        plan.sessions_total += plan.sessions
+        renewed = today + timedelta(days=plan.valid_days)
+        plan.ends_on = max(plan.ends_on or renewed, renewed)
+    plan.status = "ACTIVE"
+    db.add(
+        MoneyEntry(
+            **({"id": payment.request_id} if payment.request_id else {}),
+            merchant_id=merchant.id,
+            client_plan_id=plan.id,
+            amount=payment.amount,
+            method=payment.method,
+            kind="PLAN",
+            received_on=today,
+            before=before,
+            created_at=now,
+        )
+    )
+
+
+async def plan_capacity(db, plan, merchant, now):
+    if plan.kind != "SESSIONS":
+        return None, None
+    used = await db.scalar(
+        select(func.sum(PlanUse.sessions)).where(
+            PlanUse.merchant_id == merchant.id,
+            PlanUse.client_plan_id == plan.id,
+        )
+    )
+    reserved = await db.scalar(
+        select(func.count(Booking.id)).where(
+            Booking.merchant_id == merchant.id,
+            Booking.client_plan_id == plan.id,
+            Booking.booking_status == "CONFIRMED",
+            func.timezone(merchant.timezone, Booking.booking_date + Booking.start_time)
+            >= now,
+        )
+    )
+    left = plan.sessions_total - int(used or 0)
+    return left, left - int(reserved or 0)
+
+
+async def require_plan_covers(db, plan, merchant, booking, now):
+    covered = await db.scalar(
+        select(ClientPlanService.id).where(
+            ClientPlanService.merchant_id == merchant.id,
+            ClientPlanService.client_plan_id == plan.id,
+            ClientPlanService.service_id == booking.service_id,
+        )
+    )
+    if plan.status != "ACTIVE" or not covered or booking.booking_date < plan.starts_on:
+        raise AppError("PLAN_UNAVAILABLE", "This plan cannot be used for this service", 409)
+    if plan.kind == "MONTHLY":
+        if plan.paid_till is None or booking.booking_date > plan.paid_till:
+            raise AppError("FEE_DUE", "Please pay your fee first.", 409)
+    else:
+        _, free = await plan_capacity(db, plan, merchant, now)
+        if not free or free < 1 or not plan.ends_on or booking.booking_date > plan.ends_on:
+            raise AppError(
+                "NO_SESSIONS", "This plan has no sessions available for that date", 409
+            )
+
+
+def create_plan_link(db, plan):
+    token, hashed = new_management_token()
+    db.add(PlanLink(merchant_id=plan.merchant_id, client_plan_id=plan.id, token_hash=hashed))
+    return token
+
+
+def open_due(now):
+    return or_(
+        PlanDue.status == "CLAIMED",
+        and_(
+            PlanDue.status == "AWAITING",
+            PlanDue.expires_at > now,
+        ),
+    )

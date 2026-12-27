@@ -17,7 +17,7 @@ from app.api.dependencies import (
 from app.core.booking_limits import limit_public_booking
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
-from app.models import Booking, Merchant, Service
+from app.models import Booking, ClientPlan, Merchant, Service
 from app.schemas.api import BookingInitiateRequest, BookingInitiateResponse
 from app.schemas.quick_add import OwnerBookingRequest, SeriesRequest
 from app.services.billing_service import billing_summary
@@ -138,7 +138,10 @@ async def create_confirmed_booking(
             redeemed = await db.scalar(
                 select(Booking.id).where(Booking.captcha_token_hash == verification)
             )
-            if redeemed:
+            plan_redeemed = await db.scalar(select(ClientPlan.id).where(
+                ClientPlan.request_id == UUID(hex=verification[:32]),
+            ))
+            if redeemed or plan_redeemed:
                 raise AppError(
                     "VERIFICATION_REQUIRED",
                     "Refresh the booking verification and try again",

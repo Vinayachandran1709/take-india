@@ -9,7 +9,7 @@ from sqlalchemy import or_, select
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.core.exceptions import AppError
-from app.models import Booking, ClientPlan, Customer, Person, Service
+from app.models import Booking, ClientPlan, ClientPlanService, Customer, Person, Service
 from app.schemas.appointments import AppointmentSelection
 from app.services.appointments import resolve_appointment
 from app.services.availability_service import appointment_availability, get_availability
@@ -57,6 +57,13 @@ async def suggest_clients(
         ClientPlan.merchant_id == merchant.id, ClientPlan.customer_id.in_(ids),
         ClientPlan.status == "ACTIVE",
     ).order_by(ClientPlan.created_at.desc())))
+    covered_rows = (await db.execute(select(
+        ClientPlanService.client_plan_id, ClientPlanService.service_id,
+    ).where(ClientPlanService.merchant_id == merchant.id,
+            ClientPlanService.client_plan_id.in_([plan.id for plan in plans])))).all() if plans else []
+    covered = {}
+    for plan_id, service_id in covered_rows:
+        covered.setdefault(plan_id, []).append(service_id)
     return [{
         "id": row.id, "name": row.full_name, "last_four": row.phone_number[-4:],
         "messages_ok": message_consent(row),
@@ -67,7 +74,8 @@ async def suggest_clients(
         )) else None,
         "last_service_id": visit.service_id if visit else None,
         "last_service": visit.service_title if visit else None,
-        "plans": [{"id": plan.id, "person_id": plan.person_id, "name": plan.name}
+        "plans": [{"id": plan.id, "person_id": plan.person_id, "name": plan.name,
+                   "service_ids": covered.get(plan.id, [])}
                   for plan in plans if plan.customer_id == row.id],
     } for row in rows]
 

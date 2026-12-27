@@ -17,6 +17,7 @@ from app.models import (
     BatchSchedule,
     Booking,
     BookingGuest,
+    ClientPlan,
     Customer,
     Merchant,
     Person,
@@ -44,6 +45,7 @@ from app.services.custom_fields import validate_custom_field_responses
 from app.services.money_entries import record_booking_money, visit_snapshot
 from app.services.next_visits import next_visit_booked
 from app.services.payment_policy import amount_due_now, effective_advance_rule
+from app.services.plans import require_plan_covers
 from app.services.schedule_exceptions import (
     blocked,
     daily_sessions,
@@ -512,6 +514,7 @@ async def initiate_booking(
     reference_factory: ReferenceFactory = generate_booking_reference,
     v1_offline: bool = False,
     manual: bool = False,
+    plan_public: bool = False,
 ) -> Booking:
     now_utc = require_aware_utc(clock())
     merchant, service = await load_public_service(db, payload.service_id)
@@ -521,7 +524,7 @@ async def initiate_booking(
         and payload.staff_member_id is not None
     ):
         raise AppError("INVALID_STAFF", "This business assigns the professional for you", 400)
-    if not manual:
+    if not manual or plan_public:
         require_booking_window(merchant, payload.booking_date, now_utc)
     allow_hours = manual and getattr(payload, "any_time", False)
     if allow_hours and service.booking_mode != BookingMode.APPOINTMENT:
@@ -561,6 +564,11 @@ async def initiate_booking(
         raise AppError("INVALID_SEATS", "Multiple seats are only for paid classes", 400)
     price *= seats
     advance_amount *= seats
+    requested_plan = getattr(payload, "client_plan_id", None) if manual else None
+    if requested_plan and (seats != 1 or use_demo_seat):
+        raise AppError("INVALID_PLAN", "A plan booking uses one paid-plan place", 400)
+    if requested_plan:
+        price = advance_amount = Decimal("0.00")
     payment = getattr(payload, "payment", None) if manual else None
     if payment and payment.mode != "LINK":
         advance_amount = Decimal("0.00")
@@ -585,16 +593,17 @@ async def initiate_booking(
             409,
         )
     responses = await validate_responses(
-        db, service, payload.custom_field_responses, require_all=not manual,
+        db, service, payload.custom_field_responses, require_all=not manual or plan_public,
     )
 
     if service.booking_mode == BookingMode.APPOINTMENT:
         start_time, end_time, staff_id, schedule_id = await appointment_values(
-            db, merchant, service, payload, now_utc, appointment, customer=not manual,
+            db, merchant, service, payload, now_utc, appointment,
+            customer=not manual or plan_public,
         )
     elif service.booking_mode == BookingMode.BATCH:
         start_time, end_time, staff_id, schedule_id = await batch_values(
-            db, merchant, service, payload, now_utc, owner=manual,
+            db, merchant, service, payload, now_utc, owner=manual and not plan_public,
         )
     else:
         start_time, end_time, staff_id, schedule_id = await custom_order_values(
@@ -619,6 +628,14 @@ async def initiate_booking(
                 and not manual and not payload.for_other_name):
             raise AppError("PET_NAME_REQUIRED", "Enter the pet's name", 400)
         person = await resolve_person(db, merchant.id, customer, person_id=person_id, name=name)
+    if requested_plan:
+        plan = await db.scalar(select(ClientPlan).where(
+            ClientPlan.id == requested_plan, ClientPlan.merchant_id == merchant.id,
+            ClientPlan.customer_id == customer.id, ClientPlan.person_id == person.id,
+        ).with_for_update())
+        if plan is None:
+            raise AppError("PLAN_UNAVAILABLE", "Choose an active plan for this person", 409)
+        await require_plan_covers(db, plan, merchant, payload, now_utc)
     is_demo = getattr(service, "is_free_demo", False) or use_demo_seat
     if is_demo and seats != 1:
         raise AppError("INVALID_SEATS", "A free trial uses one seat", 400)
@@ -667,7 +684,8 @@ async def initiate_booking(
             ),
             "service_id": service.id,
             "customer_id": customer.id,
-            "source": "OWNER" if manual else "STORE",
+            "source": "PLAN" if requested_plan else ("OWNER" if manual else "STORE"),
+            "client_plan_id": requested_plan,
             "request_id": getattr(payload, "request_id", None) if manual else None,
             "person_id": person.id if person is not None else None,
             "seats": seats,
@@ -757,6 +775,7 @@ async def confirm_booking_without_payment(
     reference_factory: ReferenceFactory = generate_booking_reference,
     owner_override: bool = False,
     public_limit: int = 5,
+    plan_public: bool = False,
 ) -> Booking:
     """Reserve and confirm in one transaction; the caller commits both together."""
     booking = await initiate_booking(
@@ -765,7 +784,8 @@ async def confirm_booking_without_payment(
         clock=clock,
         reference_factory=reference_factory,
         v1_offline=True,
-        manual=owner_override,
+        manual=owner_override or plan_public,
+        plan_public=plan_public,
     )
     if not owner_override:
         # initiate_booking upserts the merchant/phone customer first. Its
@@ -777,7 +797,9 @@ async def confirm_booking_without_payment(
                 Booking.merchant_id == booking.merchant_id,
                 Booking.customer_id == booking.customer_id,
                 Booking.created_at > now_utc - timedelta(hours=24),
-                Booking.source == "STORE",
+                or_(Booking.source == "STORE", and_(
+                    Booking.source == "PLAN", Booking.request_id.is_(None),
+                )),
                 Booking.booking_status.in_(_COUNTED_BOOKING_STATUSES),
                 or_(
                     Booking.advance_status.not_in(("AWAITING", "NOT_RECEIVED")),

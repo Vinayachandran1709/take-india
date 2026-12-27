@@ -26,9 +26,11 @@ CHECK = "OWNER_PAYMENT_CHECK"
 CANCEL = "OWNER_CANCELLED"
 MOVE = "OWNER_MOVED"
 REMINDER = "OWNER_PAYMENT_REMINDER"
+PLAN_CHECK = "OWNER_PLAN_PAYMENT_CHECK"
 LABELS = {
     NEW: "New booking", CHECK: "Payment to check", CANCEL: "Booking cancelled by customer",
     MOVE: "Booking moved by customer", REMINDER: "Payment still waiting for you",
+    PLAN_CHECK: "Plan payment to check",
 }
 RETRY_MINUTES = (1, 5, 30, 120)
 
@@ -107,6 +109,15 @@ async def queue_booking_alert(db, booking, kind, dedupe_key, now) -> UUID | None
         "service": service_words(merchant, getattr(booking, "service_title", None) or title),
         "when": when_text(booking.booking_date, booking.start_time),
     }, now)
+
+
+async def queue_plan_payment_alert(db, merchant, plan_id, due_id, now):
+    # The existing booking templates have booking-only buttons. Plan alerts use email.
+    return await db.scalar(insert(MessageLog).values(
+        merchant_id=merchant.id, kind=PLAN_CHECK, dedupe_key=f"plan-check:{due_id}:{plan_id}",
+        recipient=alert_phone(merchant), template_name="plan-payment-email",
+        status="queued", next_attempt_at=now, created_at=now,
+    ).on_conflict_do_nothing(index_elements=[MessageLog.dedupe_key]).returning(MessageLog.id))
 
 
 def reminder_delivery_time(now, timezone):
@@ -266,6 +277,8 @@ async def deliver_owner_alert(alert_id):
             merchant is None or not reminder_unanswered(booking, merchant.timezone, now)
         ):
             result = SendResult(False, error_code="resolved")
+        elif alert.kind == PLAN_CHECK:
+            result = SendResult(False, error_code="email_only")
         elif now - alert.created_at > timedelta(hours=12) or alert.payload is None:
             result = SendResult(False, error_code="expired")
         elif (merchant is None or not phone_verified(merchant)
@@ -339,11 +352,17 @@ async def send_fallback(alert_id) -> bool | None:
             recipient = merchant.email if merchant is not None else None
             brand = one_line(merchant.business_name) if merchant is not None else ""
             label = LABELS[alert.kind]
-            url = booking_url(get_settings(), alert.booking_id)
+            if alert.kind == PLAN_CHECK:
+                plan_id = UUID(alert.dedupe_key.rsplit(":", 1)[1])
+                url = f"{get_settings().public_dashboard_url.rstrip('/')}/dashboard/plans/{plan_id}"
+                subject = "plan"
+            else:
+                url = booking_url(get_settings(), alert.booking_id)
+                subject = "booking"
         accepted = False
         try:
             if recipient:
-                text = f"{label} at {brand}. Open the booking: {url}"
+                text = f"{label} at {brand}. Open the {subject}: {url}"
                 accepted = await send_email(
                     recipient, f"typein: {label}", f"<p>{escape(text)}</p>", text,
                     idempotency_key=f"owner-alert/{alert_id}", max_attempts=3,

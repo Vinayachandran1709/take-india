@@ -1,0 +1,596 @@
+"""Owner plan offers and decisions, scoped to the current business."""
+
+from datetime import timedelta
+from uuid import UUID
+
+from fastapi import APIRouter, Response
+from sqlalchemy import delete, func, select, update
+
+from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
+from app.core.config import get_settings
+from app.core.exceptions import AppError
+from app.models import (
+    Booking,
+    ClientPlan,
+    ClientPlanService,
+    Merchant,
+    MoneyEntry,
+    Person,
+    PlanBatch,
+    PlanDue,
+    PlanOffer,
+    PlanOfferService,
+    PlanUse,
+    Service,
+)
+from app.schemas.plans import (
+    PlanAssignment,
+    PlanDecision,
+    PlanEnd,
+    PlanOfferInput,
+    PlanReceipt,
+    SessionAdjustment,
+)
+from app.services.change_policy import cancel_booking
+from app.services.customer_messages import add_message_task
+from app.services.next_visits import next_visit_cancelled
+from app.services.plans import (
+    activate_without_payment,
+    add_batches,
+    covers_till,
+    create_plan_link,
+    open_due,
+    plan_capacity,
+    receive_plan_money,
+    snapshot_plan,
+)
+from app.services.quick_add import business_date
+
+router = APIRouter(prefix="/merchants/me", tags=["owner plans"])
+
+
+async def tenant_lock(db, merchant):
+    await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
+
+
+async def owned_plan(db, merchant, plan_id):
+    await tenant_lock(db, merchant)
+    item = await db.scalar(
+        select(ClientPlan)
+        .where(
+            ClientPlan.merchant_id == merchant.id,
+            ClientPlan.id == plan_id,
+        )
+        .with_for_update()
+    )
+    if item is None:
+        raise AppError("NOT_FOUND", "Plan not found", 404)
+    return item
+
+
+async def offer_details(db, owner_id, *, public=False):
+    query = select(PlanOffer).where(PlanOffer.merchant_id == owner_id)
+    if public:
+        query = query.where(PlanOffer.show_on_store.is_(True), PlanOffer.is_active.is_(True))
+    offers = list(await db.scalars(query.order_by(PlanOffer.sort_order, PlanOffer.id)))
+    linked = (
+        await db.execute(
+            select(
+                PlanOfferService.plan_offer_id,
+                Service.id,
+                Service.title,
+            )
+            .join(
+                Service,
+                (Service.id == PlanOfferService.service_id)
+                & (Service.merchant_id == PlanOfferService.merchant_id),
+            )
+            .where(
+                PlanOfferService.merchant_id == owner_id,
+                *([Service.is_active.is_(True)] if public else []),
+            )
+            .order_by(Service.title, Service.id)
+        )
+    ).all()
+    return [
+        {
+            **{
+                name: getattr(offer, name)
+                for name in (
+                    "id",
+                    "name",
+                    "kind",
+                    "months",
+                    "sessions",
+                    "valid_days",
+                    "show_on_store",
+                    "is_active",
+                    "no_show_counts",
+                )
+            },
+            "price": str(offer.price),
+            "services": [
+                {"id": item, "title": title} for key, item, title in linked if key == offer.id
+            ],
+        }
+        for offer in offers
+    ]
+
+
+@router.get("/plan-offers")
+async def list_offers(merchant: CurrentMerchant, db: DatabaseSession, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return await offer_details(db, merchant.id)
+
+
+async def save_offer(db, merchant, payload, *, offer_id=None):
+    await tenant_lock(db, merchant)
+    services = list(
+        await db.scalars(
+            select(Service.id).where(
+                Service.merchant_id == merchant.id,
+                Service.id.in_(payload.service_ids),
+                Service.is_active.is_(True),
+            )
+        )
+    )
+    if len(services) != len(payload.service_ids):
+        raise AppError("INVALID_SERVICE", "Choose active services from this business", 400)
+    values = payload.model_dump(exclude={"service_ids"})
+    if offer_id:
+        offer = await db.scalar(
+            select(PlanOffer).where(
+                PlanOffer.merchant_id == merchant.id,
+                PlanOffer.id == offer_id,
+            )
+        )
+        if offer is None:
+            raise AppError("NOT_FOUND", "Plan offer not found", 404)
+        for field, value in values.items():
+            setattr(offer, field, value)
+        await db.execute(
+            delete(PlanOfferService).where(
+                PlanOfferService.merchant_id == merchant.id,
+                PlanOfferService.plan_offer_id == offer.id,
+            )
+        )
+    else:
+        order = await db.scalar(
+            select(func.max(PlanOffer.sort_order)).where(
+                PlanOffer.merchant_id == merchant.id,
+            )
+        )
+        offer = PlanOffer(merchant_id=merchant.id, sort_order=(order or 0) + 1, **values)
+        db.add(offer)
+        await db.flush()
+    db.add_all(
+        PlanOfferService(
+            merchant_id=merchant.id,
+            plan_offer_id=offer.id,
+            service_id=service_id,
+        )
+        for service_id in services
+    )
+    await db.commit()
+    return {"id": offer.id}
+
+
+@router.post("/plan-offers", status_code=201)
+async def create_offer(
+    payload: PlanOfferInput, merchant: CurrentMerchant, db: DatabaseSession
+):
+    return await save_offer(db, merchant, payload)
+
+
+@router.put("/plan-offers/{offer_id}")
+async def change_offer(
+    offer_id: UUID,
+    payload: PlanOfferInput,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+):
+    return await save_offer(db, merchant, payload, offer_id=offer_id)
+
+
+@router.post("/plans", status_code=201)
+async def assign_plan(
+    payload: PlanAssignment,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+):
+    await tenant_lock(db, merchant)
+    previous = await db.scalar(
+        select(ClientPlan.id).where(
+            ClientPlan.merchant_id == merchant.id,
+            ClientPlan.request_id == payload.request_id,
+        )
+    )
+    if previous:
+        return {"id": previous}
+    offer = await db.scalar(
+        select(PlanOffer).where(
+            PlanOffer.merchant_id == merchant.id,
+            PlanOffer.id == payload.offer_id,
+            PlanOffer.is_active.is_(True),
+        )
+    )
+    person = await db.scalar(
+        select(Person).where(
+            Person.merchant_id == merchant.id,
+            Person.id == payload.person_id,
+            Person.is_active.is_(True),
+        )
+    )
+    if offer is None or person is None:
+        raise AppError("NOT_FOUND", "Choose a person and an active plan offer", 404)
+    plan, services = await snapshot_plan(
+        db,
+        offer,
+        person,
+        payload.starts_on,
+        "OWNER",
+        request_id=payload.request_id,
+    )
+    await add_batches(
+        db, merchant, plan, services, payload.batch_ids, payload.starts_on, clock()
+    )
+    if payload.payment:
+        await receive_plan_money(db, plan, merchant, payload.payment, clock())
+    else:
+        activate_without_payment(plan)
+    await db.commit()
+    return {"id": plan.id}
+
+
+async def plan_view(db, merchant, plan, now):
+    remaining, free = await plan_capacity(db, plan, merchant, now)
+    services = (
+        await db.execute(
+            select(Service.id, Service.title)
+            .join(
+                ClientPlanService,
+                (ClientPlanService.service_id == Service.id)
+                & (ClientPlanService.merchant_id == Service.merchant_id),
+            )
+            .where(
+                ClientPlanService.client_plan_id == plan.id,
+                ClientPlanService.merchant_id == merchant.id,
+                Service.is_active.is_(True),
+            )
+            .order_by(Service.title)
+        )
+    ).all()
+    person = await db.get(Person, plan.person_id)
+    due = await db.scalar(
+        select(PlanDue)
+        .where(
+            PlanDue.merchant_id == merchant.id,
+            PlanDue.client_plan_id == plan.id,
+            open_due(now),
+        )
+        .order_by(PlanDue.created_at.desc())
+        .limit(1)
+    )
+    return {
+        "id": plan.id,
+        "person": person.name,
+        "client_id": plan.customer_id,
+        "name": plan.name,
+        "kind": plan.kind,
+        "status": plan.status,
+        "price": str(plan.price),
+        "paid_till": plan.paid_till,
+        "starts_on": plan.starts_on,
+        "ends_on": plan.ends_on,
+        "sessions_left": remaining,
+        "free_to_book": free,
+        "covers_till": covers_till(plan),
+        "services": [{"id": service_id, "title": title} for service_id, title in services],
+        "due": {
+            "id": due.id,
+            "amount": str(due.amount),
+            "status": due.status,
+            "reference": due.reference,
+        }
+        if due
+        else None,
+    }
+
+
+@router.get("/plans")
+async def list_plans(
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    response: Response,
+    customer_id: UUID | None = None,
+    offset: int = 0,
+):
+    response.headers["Cache-Control"] = "no-store"
+    rows = (
+        await db.execute(
+            select(ClientPlan, Person.name)
+            .join(
+                Person,
+                (Person.id == ClientPlan.person_id)
+                & (Person.merchant_id == ClientPlan.merchant_id),
+            )
+            .where(
+                ClientPlan.merchant_id == merchant.id,
+                *([ClientPlan.customer_id == customer_id] if customer_id else []),
+            )
+            .order_by(ClientPlan.created_at.desc(), ClientPlan.id)
+            .offset(max(offset, 0))
+            .limit(50)
+        )
+    ).all()
+    return [
+        {
+            "id": plan.id,
+            "person": person,
+            "name": plan.name,
+            "status": plan.status,
+            "paid_till": plan.paid_till,
+            "price": str(plan.price),
+        }
+        for plan, person in rows
+    ]
+
+
+@router.get("/plans/{plan_id}")
+async def get_plan(
+    plan_id: UUID,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    plan = await db.scalar(
+        select(ClientPlan).where(
+            ClientPlan.id == plan_id,
+            ClientPlan.merchant_id == merchant.id,
+        )
+    )
+    if plan is None:
+        raise AppError("NOT_FOUND", "Plan not found", 404)
+    data = await plan_view(db, merchant, plan, clock())
+    entries = list(
+        await db.scalars(
+            select(MoneyEntry)
+            .where(
+                MoneyEntry.merchant_id == merchant.id,
+                MoneyEntry.client_plan_id == plan.id,
+                MoneyEntry.voided_at.is_(None),
+            )
+            .order_by(MoneyEntry.created_at.desc())
+            .limit(50)
+        )
+    )
+    data["entries"] = [
+        {
+            "id": entry.id,
+            "amount": str(entry.amount),
+            "method": entry.method,
+            "received_on": entry.received_on,
+            "can_void": bool(entry.before)
+            and clock() - entry.created_at <= timedelta(hours=24),
+        }
+        for entry in entries
+    ]
+    data["bookings"] = [
+        {
+            "id": booking.id,
+            "date": booking.booking_date,
+            "at": booking.start_time,
+            "service": booking.service_title,
+        }
+        for booking in await future_plan_visits(db, merchant, plan, clock())
+    ]
+    return data
+
+
+async def future_plan_visits(db, merchant, plan, now, *, after=None):
+    query = (
+        select(Booking)
+        .where(
+            Booking.merchant_id == merchant.id,
+            Booking.client_plan_id == plan.id,
+            Booking.booking_status == "CONFIRMED",
+            func.timezone(merchant.timezone, Booking.booking_date + Booking.start_time)
+            >= now,
+        )
+        .order_by(Booking.booking_date, Booking.start_time)
+    )
+    if after:
+        query = query.where(Booking.booking_date > after).with_for_update()
+    return list(await db.scalars(query.limit(101)))
+
+
+@router.post("/plans/{plan_id}/decision")
+async def decide_plan(
+    plan_id: UUID,
+    payload: PlanDecision,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+):
+    plan = await owned_plan(db, merchant, plan_id)
+    due = await db.scalar(
+        select(PlanDue)
+        .where(
+            PlanDue.client_plan_id == plan.id,
+            PlanDue.merchant_id == merchant.id,
+            PlanDue.status == "CLAIMED",
+        )
+        .order_by(PlanDue.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if payload.action in {"NOT_RECEIVED", "DECLINE"}:
+        if due:
+            due.status, due.closed_at = "NOT_RECEIVED", clock()
+        if plan.status == "REQUESTED":
+            plan.status = "DECLINED"
+        elif not due:
+            raise AppError("INVALID_STATE", "There is no payment to reject", 409)
+    elif payload.action == "ACTIVATE":
+        if plan.status != "REQUESTED" or due:
+            raise AppError("INVALID_STATE", "Record the verified decision for this plan", 409)
+        activate_without_payment(plan)
+    elif plan.status in {"ACTIVE", "REQUESTED"}:
+        if due:
+            method = payload.payment.method if payload.payment else "UPI"
+            payment = PlanReceipt(
+                amount=due.amount,
+                method=method,
+                request_id=due.id,
+                covers_till=payload.payment.covers_till if payload.payment else None,
+            )
+            due.status, due.closed_at = "RECEIVED", clock()
+        elif payload.payment:
+            payment = payload.payment
+        else:
+            raise AppError("PAYMENT_REQUIRED", "Enter the amount received", 400)
+        await receive_plan_money(db, plan, merchant, payment, clock())
+    else:
+        raise AppError("INVALID_STATE", "This plan cannot receive a payment", 409)
+    await db.commit()
+    return {"status": plan.status}
+
+
+@router.post("/plans/{plan_id}/money/{entry_id}/void")
+async def void_plan_payment(
+    plan_id: UUID,
+    entry_id: UUID,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+):
+    from datetime import date
+
+    plan = await owned_plan(db, merchant, plan_id)
+    rows = list(
+        await db.scalars(
+            select(MoneyEntry)
+            .where(
+                MoneyEntry.merchant_id == merchant.id,
+                MoneyEntry.client_plan_id == plan.id,
+                MoneyEntry.voided_at.is_(None),
+                MoneyEntry.kind == "PLAN",
+            )
+            .order_by(MoneyEntry.created_at.desc(), MoneyEntry.id.desc())
+            .limit(2)
+        )
+    )
+    entry = rows[0] if rows and rows[0].id == entry_id else None
+    if entry is None or not entry.before or clock() - entry.created_at > timedelta(hours=24):
+        raise AppError(
+            "INVALID_STATE", "Only the latest payment can be corrected within 24 hours", 409
+        )
+    entry.voided_at = clock()
+    plan.paid_till = (
+        date.fromisoformat(entry.before["paid_till"]) if entry.before["paid_till"] else None
+    )
+    plan.ends_on = (
+        date.fromisoformat(entry.before["ends_on"]) if entry.before["ends_on"] else None
+    )
+    plan.sessions_total = entry.before["sessions_total"]
+    plan.status = entry.before["status"]
+    await db.commit()
+    return {"status": plan.status}
+
+
+@router.post("/plans/{plan_id}/sessions")
+async def change_sessions(
+    plan_id: UUID,
+    payload: SessionAdjustment,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+):
+    plan = await owned_plan(db, merchant, plan_id)
+    left, free = await plan_capacity(db, plan, merchant, clock())
+    if plan.status != "ACTIVE" or left is None or (payload.change < 0 and (free or 0) <= 0):
+        raise AppError(
+            "INVALID_STATE", "This change would take an already booked session", 409
+        )
+    db.add(
+        PlanUse(
+            merchant_id=merchant.id,
+            client_plan_id=plan.id,
+            sessions=-payload.change,
+            used_on=business_date(merchant, clock()),
+            note=payload.reason,
+        )
+    )
+    await db.commit()
+    return {"sessions_left": left + payload.change}
+
+
+@router.post("/plans/{plan_id}/end")
+async def end_plan(
+    plan_id: UUID,
+    payload: PlanEnd,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+):
+    plan = await owned_plan(db, merchant, plan_id)
+    if plan.status == "ENDED":
+        return {"status": plan.status}
+    now = clock()
+    if plan.status != "ACTIVE" or payload.last_day < business_date(merchant, now):
+        raise AppError(
+            "INVALID_DATE", "Choose today or a later last day for an active plan", 400
+        )
+    affected = await future_plan_visits(db, merchant, plan, now, after=payload.last_day)
+    ids = {item.id for item in affected}
+    keep, cancel = set(payload.keep), set(payload.cancel)
+    if keep & cancel or keep | cancel != ids:
+        raise AppError("BOOKINGS_CHANGED", "Choose keep or cancel for every later visit", 409)
+    for booking in affected:
+        if booking.id in cancel:
+            cancel_booking(booking, now=now)
+            await next_visit_cancelled(db, booking, merchant, now)
+            await add_message_task(db, booking, "CANCELLED_BY_BUSINESS", now)
+    await db.execute(
+        update(PlanBatch)
+        .where(
+            PlanBatch.merchant_id == merchant.id,
+            PlanBatch.client_plan_id == plan.id,
+            PlanBatch.from_date <= payload.last_day,
+            (PlanBatch.to_date.is_(None) | (PlanBatch.to_date > payload.last_day)),
+        )
+        .values(to_date=payload.last_day)
+    )
+    await db.execute(
+        delete(PlanBatch).where(
+            PlanBatch.merchant_id == merchant.id,
+            PlanBatch.client_plan_id == plan.id,
+            PlanBatch.from_date > payload.last_day,
+        )
+    )
+    plan.ends_on, plan.ended_at, plan.status = payload.last_day, now, "ENDED"
+    await db.commit()
+    return {"status": plan.status}
+
+
+@router.post("/plans/{plan_id}/link")
+async def plan_link(
+    plan_id: UUID,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    response: Response,
+    clock: CurrentClock,
+):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    plan = await owned_plan(db, merchant, plan_id)
+    if plan.status == "DECLINED" or (
+        plan.ended_at and clock() > plan.ended_at + timedelta(days=60)
+    ):
+        raise AppError("INVALID_STATE", "This plan link is no longer available", 409)
+    token = create_plan_link(db, plan)
+    await db.commit()
+    return {"url": f"{get_settings().public_storefront_url.rstrip('/')}/plan/{token}"}

@@ -8,9 +8,11 @@ import { apiBaseUrl, rupees } from "@/lib/api";
 import type { PaymentInstructions } from "@/lib/types";
 import { useHydrated } from "@/lib/use-hydrated";
 
-export function PaymentPanel({ payment, expiresAt, serverNow, token, business, onClaimed }: {
+export function PaymentPanel({ payment, expiresAt, serverNow, token, business, onClaimed, plan = false, renewal = false }: {
   payment: PaymentInstructions; expiresAt: string; serverNow: string; token: string; business: string;
   onClaimed: () => void;
+  plan?: boolean;
+  renewal?: boolean;
 }) {
   const hydrated = useHydrated();
   const [elapsed, setElapsed] = useState(0);
@@ -38,7 +40,7 @@ export function PaymentPanel({ payment, expiresAt, serverNow, token, business, o
     if (busy || expired) return;
     setBusy(true); setMessage("");
     try {
-      await axios.post(`${apiBaseUrl}/manage/${encodeURIComponent(token)}/payment-claim`, {
+      await axios.post(`${apiBaseUrl}/${plan ? "plans" : "manage"}/${encodeURIComponent(token)}/payment-claim`, {
         transaction_reference: reference.trim() || null,
       });
       onClaimed();
@@ -52,7 +54,7 @@ export function PaymentPanel({ payment, expiresAt, serverNow, token, business, o
   return <section className="mt-5 rounded-2xl border border-[var(--border)] bg-white p-5">
     <h2 className="text-xl font-bold">{expired ? "This hold has expired" : "Pay " + rupees(payment.amount) + " to confirm"}</h2>
     {expired ? <p className="mt-3">Do not pay using these instructions. Contact the business if you already paid; this booking is not confirmed.</p> : <>
-      <p className="mt-3">Pay directly to {payment.payee_name}. Your time is held for {String(Math.floor(remaining / 60)).padStart(2, "0")}:{String(remaining % 60).padStart(2, "0")}.</p>
+      <p className="mt-3">Pay directly to {payment.payee_name}. {renewal ? "These payment instructions expire in" : plan ? "Your seat is held for" : "Your time is held for"} {String(Math.floor(remaining / 60)).padStart(2, "0")}:{String(remaining % 60).padStart(2, "0")}.</p>
       <label className="mt-4 block text-sm">UPI ID<input ref={upi} readOnly value={payment.upi_id} className="mt-2 w-full rounded-xl border p-3" /></label>
       <button type="button" disabled={!hydrated} onClick={() => void copy(payment.upi_id, "UPI ID", upi.current)} className="mt-2 min-h-11 rounded-xl bg-[var(--brand)] px-4 py-2 font-bold text-white">Copy UPI ID</button>
       <label className="mt-4 block text-sm">Amount<input ref={amountInput} readOnly value={amount} className="mt-2 w-full rounded-xl border p-3" /></label>
@@ -71,7 +73,7 @@ export function PaymentPanel({ payment, expiresAt, serverNow, token, business, o
       <label className="mt-4 block text-sm font-semibold">UPI Ref No or UTR (optional)<input value={reference} disabled={!hydrated} maxLength={60} onChange={(event) => setReference(event.target.value)} className="mt-2 w-full rounded-xl border p-3" /></label>
       <p className="mt-2 text-sm">It is the 12-digit number shown after you pay.</p>
       <button type="button" disabled={!hydrated || busy} onClick={() => void claim()} className="mt-4 min-h-11 rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white disabled:opacity-50">{busy ? "Recording…" : "I've paid"}</button>
-      <p className="mt-3 text-sm">{business} checks the payment and then confirms your booking. typein does not collect or return this money.</p>
+      <p className="mt-3 text-sm">{business} checks the payment and then confirms your {plan ? "plan" : "booking"}. typein does not collect or return this money.</p>
     </>}
     {message && <p role="status" className="mt-3 text-sm">{message}</p>}
   </section>;

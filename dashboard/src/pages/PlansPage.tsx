@@ -1,0 +1,151 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useParams } from 'react-router-dom'
+
+import { api, errorMessage } from '../lib/api'
+import { useConfirm } from '../lib/confirm'
+import { rupees } from '../lib/money'
+import { useDashboardQuery } from '../lib/useDashboardQuery'
+import type { Service } from '../lib/types'
+import { Sheet } from '../components/Sheet'
+
+type Offer = { id: string; name: string; kind: 'MONTHLY' | 'SESSIONS'; price: string; months?: number;
+  sessions?: number; valid_days?: number; no_show_counts: boolean; show_on_store: boolean; is_active: boolean;
+  services: { id: string; title: string }[] }
+type Summary = { id: string; person: string; name: string; status: string; price: string; paid_till?: string }
+type OwnedPlan = Summary & { kind: Offer['kind']; ends_on?: string; sessions_left?: number; free_to_book?: number;
+  covers_till?: string; due?: { id: string; status: string; amount: string; reference: string };
+  entries: { id: string; amount: string; method: string; received_on: string; can_void: boolean }[];
+  bookings: { id: string; date: string; at: string; service: string }[] }
+
+export function PlansPage() {
+  const offers = useDashboardQuery<Offer[]>('/merchants/me/plan-offers')
+  const plans = useDashboardQuery<Summary[]>('/merchants/me/plans')
+  const [editing, setEditing] = useState<Offer | true>()
+  return <div className="mx-auto max-w-4xl space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h1>Plans</h1>
+      <button className="primary" onClick={() => setEditing(true)}>Add plan</button></div>
+    <section className="panel"><h2>Plans you sell</h2><p className="mb-3">Beginner yoga, monthly · 10 classes · 6 laser sessions</p>
+      {offers.error && <p role="alert">{offers.error}</p>}
+      {offers.data?.map(offer => <div className="flex flex-wrap items-center justify-between gap-2 border-t py-3" key={offer.id}>
+        <div><p className="font-bold">{offer.name} · {rupees(offer.price)}</p>
+          <p>{offer.kind === 'MONTHLY' ? offer.months + ' month(s)' : offer.sessions + ' sessions'} · {offer.is_active && offer.show_on_store ? 'On the store' : 'Hidden'}</p></div>
+        <button className="secondary" onClick={() => setEditing(offer)}>Edit</button></div>)}</section>
+    <section className="panel"><h2>Client plans</h2>{plans.error && <p role="alert">{plans.error}</p>}
+      {plans.data?.map(plan => <Link className="owner-more-row" key={plan.id} to={'/dashboard/plans/' + plan.id}>{plan.person} · {plan.name} · {plan.status.toLowerCase()}</Link>)}</section>
+    {editing && <OfferSheet offer={editing === true ? undefined : editing}
+      onClose={() => setEditing(undefined)} onSaved={() => { offers.reload(); setEditing(undefined) }}/>}</div>
+}
+
+function OfferSheet({ offer, onClose, onSaved }: { offer?: Offer; onClose: () => void; onSaved: () => void }) {
+  const services = useDashboardQuery<Service[]>('/services')
+  const [kind, setKind] = useState<Offer['kind']>(offer?.kind ?? 'MONTHLY')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError('')
+    const values = new FormData(event.currentTarget)
+    const payload = { name: values.get('name'), price: values.get('price'), kind,
+      months: kind === 'MONTHLY' ? Number(values.get('months')) : null,
+      sessions: kind === 'SESSIONS' ? Number(values.get('sessions')) : null,
+      valid_days: kind === 'SESSIONS' ? Number(values.get('valid')) : null,
+      no_show_counts: kind === 'SESSIONS' && values.has('no_show'), show_on_store: values.has('show'),
+      is_active: values.has('active'), service_ids: values.getAll('services') }
+    try {
+      if (offer) await api.put('/merchants/me/plan-offers/' + offer.id, payload)
+      else await api.post('/merchants/me/plan-offers', payload)
+      onSaved()
+    } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
+  }
+  return <Sheet title={offer ? 'Edit plan' : 'Add plan'} onClose={onClose}><form className="grid gap-3 py-3" onSubmit={event => void save(event)}>
+    <label>Name<input name="name" defaultValue={offer?.name} required minLength={2} maxLength={120}/></label>
+    <label>Type<select value={kind} onChange={event => setKind(event.target.value as Offer['kind'])}>
+      <option value="MONTHLY">Monthly</option><option value="SESSIONS">Sessions</option></select></label>
+    <label>Price<input name="price" type="number" min="0.01" step="0.01" defaultValue={offer?.price} required/></label>
+    {kind === 'MONTHLY' ? <label>Months<select name="months" defaultValue={offer?.months ?? 1}>
+      {[1,3,6,12].map(month => <option key={month}>{month}</option>)}</select></label> : <>
+      <label>Number of sessions<input name="sessions" type="number" min={1} max={200} required defaultValue={offer?.sessions}/></label>
+      <label>Valid for (days)<input name="valid" type="number" min={1} max={730} required defaultValue={offer?.valid_days}/></label>
+      <label><input type="checkbox" name="no_show" defaultChecked={offer?.no_show_counts}/> Count the session if they don't come</label></>}
+    <fieldset className="grid gap-2"><legend>Services covered</legend>{services.data?.filter(service => service.is_active).map(service =>
+      <label key={service.id}><input type="checkbox" name="services" value={service.id}
+        defaultChecked={offer?.services.some(item => item.id === service.id)}/> {service.title}</label>)}</fieldset>
+    <label><input type="checkbox" name="show" defaultChecked={offer?.show_on_store ?? true}/> Show on my store</label>
+    <label><input type="checkbox" name="active" defaultChecked={offer?.is_active ?? true}/> Active</label>
+    {error && <p role="alert" className="text-red-700">{error}</p>}<button className="primary" disabled={busy}>Save</button>
+  </form></Sheet>
+}
+
+export function PlanPage() {
+  const { planId } = useParams()
+  const plan = useDashboardQuery<OwnedPlan>('/merchants/me/plans/' + planId, undefined, Boolean(planId))
+  const [mode, setMode] = useState<'PAY' | 'SESSIONS' | 'END'>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [link, setLink] = useState('')
+  const [lastDay, setLastDay] = useState('')
+  const [paymentId, setPaymentId] = useState(() => crypto.randomUUID())
+  const confirm = useConfirm()
+  const data = plan.data
+  const base = '/merchants/me/plans/' + planId
+  if (!data) return <p role={plan.error ? 'alert' : 'status'}>{plan.error || 'Loading plan…'}</p>
+  async function post(path: string, payload: object) {
+    setBusy(true); setError('')
+    try { await api.post(base + path, payload); plan.reload(); setMode(undefined) }
+    catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
+  }
+  async function copyLink() {
+    setBusy(true); setError('')
+    try {
+      const { data } = await api.post<{url: string}>(base + '/link'); setLink(data.url)
+      await navigator.clipboard.writeText(data.url)
+    } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const values = new FormData(event.currentTarget)
+    if (mode === 'PAY') void post('/decision', { action: 'RECEIVED', payment: { amount: values.get('amount'),
+      method: values.get('method'), covers_till: values.get('covers_till') || null, request_id: values.get('request_id') } })
+    if (mode === 'SESSIONS') void post('/sessions', { reason: values.get('reason'), change: Number(values.get('change')) })
+    if (mode === 'END') {
+      const affected = data?.bookings.filter(booking => booking.date > lastDay) ?? []
+      void post('/end', { last_day: lastDay, keep: affected.filter(booking => values.get(booking.id) === 'KEEP').map(booking => booking.id),
+        cancel: affected.filter(booking => values.get(booking.id) === 'CANCEL').map(booking => booking.id) })
+    }
+  }
+  return <div className="mx-auto max-w-3xl space-y-4"><Link to="/dashboard/plans">All plans</Link>
+    <section className="panel"><h1>{data.name}</h1><p>{data.person} · {data.status.toLowerCase()}</p>
+      <p>{data.kind === 'MONTHLY' ? data.paid_till ? 'Paid till ' + data.paid_till : 'No fee recorded yet'
+        : data.sessions_left + ' sessions left · ' + data.free_to_book + ' free to book'}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {['ACTIVE','REQUESTED'].includes(data.status) && <button className="primary" onClick={() => { setPaymentId(crypto.randomUUID()); setMode('PAY') }}>Payment received</button>}
+        {data.status === 'ACTIVE' && data.kind === 'SESSIONS' && <button className="secondary" onClick={() => setMode('SESSIONS')}>Add or take back a session</button>}
+        {data.status === 'ACTIVE' && <button className="secondary" onClick={() => setMode('END')}>End plan</button>}
+        <button className="secondary" disabled={busy} onClick={() => void copyLink()}>Copy private plan link</button></div>
+      {link && <label>Private plan link<input readOnly value={link}/></label>}</section>
+    {(data.status === 'REQUESTED' || data.due?.status === 'CLAIMED') && <section className="panel">
+      <h2>{data.due?.status === 'CLAIMED' ? 'Payment to check' : 'New plan request'}</h2>
+      {data.due?.status === 'CLAIMED' ? <><p>Check your bank or UPI app first. {rupees(data.due.amount)}</p>
+        <button className="primary" disabled={busy} onClick={() => { setPaymentId(crypto.randomUUID()); setMode('PAY') }}>Received</button>
+        <button className="secondary" disabled={busy} onClick={() => void post('/decision',{action:'NOT_RECEIVED'})}>Not received</button></> : <>
+        <button className="secondary" disabled={busy} onClick={() => void post('/decision',{action:'ACTIVATE'})}>Accept without payment</button>
+        <button className="secondary" disabled={busy} onClick={() => void post('/decision',{action:'DECLINE'})}>Decline</button></>}</section>}
+    <section className="panel"><h2>Payment history</h2>{data.entries.map(entry => <div className="my-2 flex flex-wrap items-center gap-3" key={entry.id}>
+      <p>{entry.received_on} · {rupees(entry.amount)} · {entry.method}</p>{entry.can_void && <button className="secondary" disabled={busy}
+        onClick={async () => { if ((await confirm('Mark this payment as entered by mistake?')).confirmed) await post('/money/' + entry.id + '/void', {}) }}>Entered by mistake</button>}</div>)}</section>
+    {error && !mode && <p role="alert">{error}</p>}
+    {mode && <Sheet title={mode === 'PAY' ? 'Payment received' : mode === 'END' ? 'End plan' : 'Adjust sessions'} onClose={() => setMode(undefined)}>
+      <form className="grid gap-3 py-3" onSubmit={submit}>
+        {mode === 'PAY' && <><input type="hidden" name="request_id" value={data.due?.id ?? paymentId}/>
+          <p>Check your bank or UPI app first.</p>
+          <label>Amount<input type="number" min="0.01" step="0.01" name="amount" defaultValue={data.due?.amount ?? data.price} required/></label>
+          <label>Method<select name="method"><option>UPI</option><option>CASH</option><option>CARD</option><option>OTHER</option></select></label>
+          {data.kind === 'MONTHLY' && <label>Covers till<input type="date" name="covers_till" defaultValue={data.covers_till}/></label>}</>}
+        {mode === 'SESSIONS' && <><label>Change<select name="change"><option value="1">Add one session</option><option value="-1">Take back one session</option></select></label>
+          <label>Reason<input name="reason" minLength={2} maxLength={120} required/></label></>}
+        {mode === 'END' && <><label>Last day<input type="date" required value={lastDay} onChange={event => setLastDay(event.target.value)}/></label>
+          {lastDay && data.bookings.filter(booking => booking.date > lastDay).map(booking => <label key={booking.id}>{booking.date} · {booking.service}
+            <select name={booking.id} required><option value="">Choose what to do</option><option value="KEEP">Keep visit</option>
+              <option value="CANCEL">Cancel visit</option></select></label>)}</>}
+        {error && <p role="alert">{error}</p>}<button className="primary" disabled={busy}>Save</button>
+      </form></Sheet>}</div>
+}

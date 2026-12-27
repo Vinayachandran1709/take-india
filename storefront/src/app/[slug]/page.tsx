@@ -6,7 +6,8 @@ import { ArrowRight, CalendarClock } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 
 import { StorefrontHeader } from "@/components/storefront-header";
-import { getStorefront, servicePrice } from "@/lib/api";
+import { getStorefront, rupees, servicePrice } from "@/lib/api";
+import { getPlanOffers } from "@/lib/plans";
 import { BusinessActions, BusinessDetails } from "@/components/business-details";
 import { ClassTimetable } from "@/components/class-timetable";
 import { businessJson, currentStoreAddress, merchantMetadata, merchantToday, publicImage, serviceTypeLabels } from "@/lib/merchant-page";
@@ -23,6 +24,7 @@ export default async function MerchantStorefront({ params, searchParams }: PageP
   const storefront = await getStorefront(slug);
   if (!storefront) notFound();
   const query = await searchParams;
+  const plans = await getPlanOffers(slug);
   if (storefront.merchant.slug !== slug) redirect(currentStoreAddress(storefront.merchant.slug, query));
 
   return (
@@ -37,6 +39,14 @@ export default async function MerchantStorefront({ params, searchParams }: PageP
           <p className="mt-4 text-base leading-7 text-[var(--muted)]">Choose a service to see free times. If payment is needed now, your time is held for 15 minutes while you pay the business directly.</p>
         </div>
         {!storefront.merchant.accepting_bookings && <p role="status" className="mt-8 rounded-2xl border border-[#e6cf9b] bg-[#fff8e9] p-4 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}
+        {plans.length > 0 && <section id="plans" className="my-6 grid gap-3">
+          <h2 className="text-xl font-bold">Plans</h2>
+          {plans.map(plan => <article className="rounded-xl border bg-white p-4" key={plan.id}>
+            <h3 className="font-semibold">{plan.name}</h3>
+            <p>{rupees(plan.price)} · {plan.services.map(service => service.title).join(", ")}</p>
+            <Link className="mt-2 inline-block min-h-11 font-bold underline" href={"/" + slug + "/plans/" + plan.id}>Join</Link>
+          </article>)}
+        </section>}
         {storefront.services.length === 0 ? (
           <div className="mt-10 rounded-3xl border border-dashed border-[var(--border)] p-10 text-center text-[var(--muted)]">No services are accepting bookings yet.</div>
         ) : (

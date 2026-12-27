@@ -8,6 +8,7 @@ import { BookingForm } from "@/components/booking-form";
 import { ServicePhotos } from "@/components/service-photos";
 import { StorefrontHeader } from "@/components/storefront-header";
 import { getStorefront, servicePrice } from "@/lib/api";
+import { getPlanOffers } from "@/lib/plans";
 import { BusinessActions } from "@/components/business-details";
 import { currentStoreAddress, merchantMetadata, merchantToday, serviceTypeLabels } from "@/lib/merchant-page";
 
@@ -32,6 +33,7 @@ export default async function ServicePage({
   if (!service && query.again === "1") redirect(currentStoreAddress(storefront.merchant.slug, { changed: "1" }));
   if (!service) notFound();
   if (storefront.merchant.slug !== slug) redirect(currentStoreAddress(storefront.merchant.slug, query, serviceId));
+  const plans = (await getPlanOffers(slug)).filter(plan => plan.services.some(item => item.id === service.id));
   const today = merchantToday(storefront.merchant.timezone);
   const options = service.appointment_options;
   const previousAddons = Array.isArray(query.addon) ? query.addon : typeof query.addon === "string" ? [query.addon] : [];
@@ -64,6 +66,10 @@ export default async function ServicePage({
               <span className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 py-2"><BadgeIndianRupee size={17} />{servicePrice(service)}</span>
               <span className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 py-2"><Clock3 size={17} />{service.duration_minutes ? `${service.duration_minutes} minutes` : service.booking_mode === "CUSTOM_ORDER" ? `${service.prep_lead_time_hours ?? 0}h lead time` : "Fixed schedule"}</span>
             </div>
+            {plans.length > 0 && <div className="mt-4"><h2 className="font-bold">Plans</h2>
+              {plans.map(plan => <Link key={plan.id} className="block py-2 underline"
+                href={"/" + slug + "/plans/" + plan.id}>{plan.name} · Join</Link>)}
+            </div>}
             <p className="mt-6 text-sm leading-6 text-[var(--muted)]">{storefront.merchant.customer_cancellations_allowed === false ? "Customer cancellation is unavailable. Rescheduling is subject to the applicable cutoff and availability; contact the business for help." : storefront.merchant.change_cutoff_hours == null ? `Cancellation ${service.allow_cancellations ? `requires more than ${service.cancel_cutoff_hours} hours' notice` : "requires owner action"}. Rescheduling ${service.reschedule_cutoff_hours == null ? "requires owner action" : `requires more than ${service.reschedule_cutoff_hours} hours' notice`}.` : `Customer cancellation/rescheduling requires more than ${storefront.merchant.change_cutoff_hours} hours' notice. At the cutoff or later, contact the owner.`} All times are in {storefront.merchant.timezone}.</p>
           </section>
           {storefront.merchant.accepting_bookings ? <BookingForm otherServices={storefront.services} advanceRule={storefront.merchant.advance_rule} refundHours={storefront.merchant.advance_refund_hours} cutoff={storefront.merchant.change_cutoff_hours} cancellationAllowed={storefront.merchant.customer_cancellations_allowed} slug={slug} service={service} businessName={storefront.merchant.business_name} businessPhone={storefront.merchant.phone_number} businessVertical={storefront.merchant.business_vertical} minDate={today} maxDate={storefront.merchant.booking_window_end} initialSelection={{ variant_id: variant ?? null, add_on_ids: addOns, additional_service_ids: [] }} initialStaff={staff} initialDate={date} initialSession={typeof query.session === "string" ? query.session : ""} /> : <p role="status" className="rounded-3xl border border-[#e6cf9b] bg-[#fff8e9] p-6 font-semibold text-[#614819]">This business is not accepting bookings right now.</p>}

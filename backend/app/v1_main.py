@@ -23,6 +23,8 @@ from app.api.v1 import (
     meta_webhooks,
     onboarding,
     operations,
+    plans,
+    public_plans,
     quick_add,
     schedule_exceptions,
     schedules,
@@ -60,6 +62,8 @@ for router in (
     agenda.router,
     today.router,
     operations.router,
+    plans.router,
+    public_plans.router,
     quick_add.router,
     schedule_exceptions.router,
     merchants.router,
@@ -80,7 +84,7 @@ for router in (
 ):
     if router in (
         agenda.router, today.router, operations.router, quick_add.router,
-        schedule_exceptions.router,
+        schedule_exceptions.router, plans.router,
         services.router, staff.router, schedules.router, contact_checks.router,
     ):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])
