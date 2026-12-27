@@ -13,6 +13,7 @@ from app.core.security import decode_access_claims
 from app.models import AuthSession, Merchant
 from app.services.billing_service import billing_summary
 from app.services.session_service import ACCESS_COOKIE, require_csrf, session_uuid
+from app.services.settings_pin import OPEN_ROUTES, require_settings_pin
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
 DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
@@ -61,6 +62,9 @@ async def get_current_merchant(
     elif cookie_auth:
         raise AppError("AUTHENTICATION_REQUIRED", "Sign in to continue", 401)
     request.state.auth_session_id = identifier
+    path = getattr(request.scope.get("route"), "path", "").removeprefix("/api/v1")
+    if merchant.settings_pin_hash and f"{request.method} {path}" not in OPEN_ROUTES:
+        await require_settings_pin(db, merchant, identifier, clock)
     return merchant
 
 

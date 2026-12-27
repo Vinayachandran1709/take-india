@@ -97,6 +97,7 @@ class TokenResponse(ApiModel):
 
 
 class MerchantOut(ApiModel):
+    settings_pin_set: bool = False
     email_verified: bool = False
     alert_phone: str = ""
     alert_phone_verified: bool = Field(default=False, validation_alias="alert_phone_is_verified")

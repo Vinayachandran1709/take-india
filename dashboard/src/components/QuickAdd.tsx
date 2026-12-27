@@ -36,7 +36,7 @@ function localParts(zone?: string) {
 export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () => void }) {
   const { merchant } = useSession()
   const online = useOnline()
-  const services = useDashboardQuery<Service[]>('/services').data?.filter(service => service.is_active) ?? []
+  const services = useDashboardQuery<Service[]>(merchant?.settings_pin_set ? '/merchants/me/quick-services' : '/services').data?.filter(service => service.is_active) ?? []
   const [q, setQ] = useState('')
   const [typeName, setTypeName] = useState(false)
   const [client, setClient] = useState<Client | undefined>(() => seed?.client ? {
@@ -102,10 +102,10 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   useEffect(() => {
     if (!serviceId) return
     const controller = new AbortController()
-    void api.get<CustomField[]>('/services/' + serviceId + '/custom-fields', { signal: controller.signal })
+    void api.get<CustomField[]>(merchant?.settings_pin_set ? '/merchants/me/quick-services/' + serviceId + '/questions' : '/services/' + serviceId + '/custom-fields', { signal: controller.signal })
       .then(({ data }) => setFields(data)).catch(error => { if (!controller.signal.aborted) setError(errorMessage(error)) })
     return () => controller.abort()
-  }, [serviceId])
+  }, [serviceId, merchant?.settings_pin_set])
 
   useEffect(() => {
     if (!serviceId) return

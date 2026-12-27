@@ -11,7 +11,8 @@ type Batch = { id: string; day_of_week: number; start_time: string; staff_member
 const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 function PlanBatchChoices({ service }: { service: { id: string; title: string } }) {
-  const q = useDashboardQuery<Batch[]>('/services/' + service.id + '/batch-schedules')
+  const { merchant } = useSession()
+  const q = useDashboardQuery<Batch[]>(merchant?.settings_pin_set ? '/merchants/me/quick-services/' + service.id + '/batches' : '/services/' + service.id + '/batch-schedules')
   const groups = new Map<string, Batch[]>()
   for (const item of q.data ?? []) {
     if (!item.is_active || item.one_off_date) continue
@@ -34,7 +35,7 @@ export function GivePlanSheet({ person, name, onClose, onSaved }: {
   person: string; name?: string; onClose: () => void; onSaved: (id: string) => void
 }) {
   const { merchant } = useSession()
-  const offers = useDashboardQuery<Offer[]>('/merchants/me/plan-offers')
+  const offers = useDashboardQuery<Offer[]>(merchant?.settings_pin_set ? '/merchants/me/quick-plan-offers' : '/merchants/me/plan-offers')
   const [offer, setOffer] = useState('')
   const [paid, setPaid] = useState(false)
   const [busy, setBusy] = useState(false)

@@ -18,7 +18,7 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
   const { merchant } = useSession()
   const online = useOnline()
   const slug = merchant?.slug ?? ''
-  const serviceQuery = useDashboardQuery<Service[]>('/services')
+  const serviceQuery = useDashboardQuery<Service[]>(merchant?.settings_pin_set ? '/merchants/me/quick-services' : '/services')
   const options = serviceQuery.data && merchant ? { services: serviceQuery.data.filter(item => item.is_active), slug: merchant.slug } : null
   const [serviceId, setService] = useState('')
   const [date, setDate] = useState('')
@@ -55,11 +55,11 @@ export function ManualBooking({ onDone }: { onDone: () => void }) {
     Promise.all([api.get<{ available_slots: Slot[]; appointment_total: Quote }>('/merchants/me/available-slots',
       { params: { service_id: serviceId, date, variant_id: variant || null, additional_service_ids: extras, add_on_ids: addons },
         paramsSerializer: { indexes: null }, signal: controller.signal }),
-    api.get<CustomField[]>(`/services/${serviceId}/custom-fields`, { signal: controller.signal })]).then(([availability, intake]) => {
+    api.get<CustomField[]>(merchant?.settings_pin_set ? `/merchants/me/quick-services/${serviceId}/questions` : `/services/${serviceId}/custom-fields`, { signal: controller.signal })]).then(([availability, intake]) => {
       if (!controller.signal.aborted) { setSlots({ key, items: availability.data.available_slots.filter((item) => item.available), quote: availability.data.appointment_total }); setFields(intake.data) }
     }).catch((error) => { if (!controller.signal.aborted) setError(errorMessage(error)) })
     return () => controller.abort()
-  }, [serviceId, date, key, slug, variant, extras, addons])
+  }, [serviceId, date, key, slug, variant, extras, addons, merchant?.settings_pin_set])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

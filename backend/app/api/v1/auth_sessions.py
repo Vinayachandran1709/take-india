@@ -209,6 +209,8 @@ async def reset_password(
     if merchant is None or reset is None or reset.used_at is not None or reset.expires_at <= now:
         raise invalid
     merchant.password_hash = hash_password(payload.password)
+    merchant.settings_pin_locked_until = None
+    merchant.settings_pin_failures = 0
     merchant.auth_version = (merchant.auth_version or 0) + 1
     await db.execute(update(PasswordReset).where(PasswordReset.merchant_id == merchant.id,
                                                 PasswordReset.used_at.is_(None)).values(used_at=now))

@@ -45,22 +45,22 @@ export function ScheduleExceptions({ closuresOnly = false }: { closuresOnly?: bo
   const [groupLink, setGroupLink] = useState('')
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([api.get<Service[]>('/services', { signal: controller.signal }),
-      api.get<Staff[]>('/staff', { signal: controller.signal }),
+    Promise.all([api.get<Service[]>(merchant?.settings_pin_set ? '/merchants/me/quick-services' : '/services', { signal: controller.signal }),
+      api.get<Staff[]>(merchant?.settings_pin_set ? '/merchants/me/quick-staff' : '/staff', { signal: controller.signal }),
       api.get<Item[]>('/merchants/me/schedule-exceptions', { signal: controller.signal })]).then(([services, staff, exceptions]) => {
       if (!controller.signal.aborted) { setServices(services.data.filter((item) => item.booking_mode === 'BATCH' && item.is_active)); setStaff(staff.data.filter((item) => item.is_active)); setItems(exceptions.data) }
     }).catch((error) => { if (!controller.signal.aborted) setError(errorMessage(error)) })
     return () => controller.abort()
-  }, [])
+  }, [merchant?.settings_pin_set])
   useEffect(() => {
     if (!draft.service_id) return
     const serviceId = draft.service_id
     const controller = new AbortController()
-    api.get<BatchSchedule[]>(`/services/${serviceId}/batch-schedules`, { signal: controller.signal }).then(({ data }) => {
+    api.get<BatchSchedule[]>(merchant?.settings_pin_set ? `/merchants/me/quick-services/${serviceId}/batches` : `/services/${serviceId}/batch-schedules`, { signal: controller.signal }).then(({ data }) => {
       if (!controller.signal.aborted) setSchedules({ serviceId, items: data.filter((item) => item.is_active) })
     }).catch((error) => { if (!controller.signal.aborted) setError(errorMessage(error)) })
     return () => controller.abort()
-  }, [draft.service_id])
+  }, [draft.service_id, merchant?.settings_pin_set])
 
   function change(values: Partial<Draft>) { setDraft({ ...draft, ...values }); setPreview(null); setAttested(false); setError(''); setMessage('') }
   async function requestPreview(operation: Operation) {

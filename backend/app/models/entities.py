@@ -137,6 +137,10 @@ class Merchant(TimestampMixin, Base):
     setup_marks: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     setup_hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    @property
+    def settings_pin_set(self) -> bool:
+        return bool(self.settings_pin_hash)
+
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     retain_advance: Mapped[bool] = mapped_column(

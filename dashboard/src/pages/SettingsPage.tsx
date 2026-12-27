@@ -1,3 +1,4 @@
+import { OwnerPinSettings } from '../components/OwnerPinSettings'
 import { TimeInput } from '../components/TimeInput'
 import { SharePage } from '../components/SharePage'
 import { UpiSettings } from '../components/UpiSettings'
@@ -114,6 +115,7 @@ export function SettingsPage() {
         </fieldset>
       </form>
     </div>
+    <OwnerPinSettings configured={Boolean(merchant.settings_pin_set)} />
     <section className="panel mt-6"><h2>Sign-in</h2>
       <button className="secondary mt-3" disabled={busy || !online} onClick={() => void signOutOthers()}>
         {busy ? 'Saving…' : 'Sign out other phones'}

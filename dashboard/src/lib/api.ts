@@ -2,10 +2,11 @@ import axios, { type InternalAxiosRequestConfig } from 'axios'
 
 import { clearSessionState, getCsrf, setCsrf } from './auth'
 import { invalidateDashboardQueries, queryIdentity } from './dashboard-cache'
+import { requestPin } from './pin-gate'
 
 export type ApiError = { detail?: string; error?: { code?: string; message?: string; details?: unknown } }
 
-type RetryConfig = InternalAxiosRequestConfig & { sessionRetried?: boolean; csrfRetried?: boolean; sessionIdentity?: number }
+type RetryConfig = InternalAxiosRequestConfig & { sessionRetried?: boolean; csrfRetried?: boolean; pinRetried?: boolean; sessionIdentity?: number }
 const options = { baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1', withCredentials: true }
 export const api = axios.create(options)
 const sessionApi = axios.create(options)
@@ -42,12 +43,19 @@ api.interceptors.request.use(async config => {
 
 api.interceptors.response.use(response => {
   if (!publicAuth.has(response.config.url ?? '') && (response.config as RetryConfig).sessionIdentity !== queryIdentity()) return Promise.reject(new Error('Session changed'))
-  if (!['get', 'head', 'options'].includes(response.config.method ?? 'get')) invalidateDashboardQueries()
+  if (!['get', 'head', 'options'].includes(response.config.method ?? 'get') && !response.config.url?.startsWith('/auth/pin')) invalidateDashboardQueries()
   return response
 }, async error => {
     const config = error.config as RetryConfig | undefined
     if (config && config.sessionIdentity !== queryIdentity()) return Promise.reject(new Error('Session changed'))
     const code = error.response?.data?.error?.code
+    if (config && code === 'PIN_REQUIRED' && !config.pinRetried && !config.signal?.aborted &&
+        !['/auth/pin/unlock', '/auth/pin/recover', '/auth/pin/lock'].includes(config.url ?? '')) {
+      config.pinRetried = true
+      if (await requestPin(config.sessionIdentity ?? queryIdentity()) && config.sessionIdentity === queryIdentity()) {
+        return api.request(config)
+      }
+    }
     if (config && code === 'CSRF_REJECTED' && !config.csrfRetried) {
       config.csrfRetried = true
       config.headers['X-CSRF-Token'] = await loadCsrf()

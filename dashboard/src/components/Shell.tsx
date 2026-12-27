@@ -15,6 +15,7 @@ import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { Service } from '../lib/types'
 import { ConfirmProvider } from './ConfirmProvider'
 import { InstallPanel } from './InstallPanel'
+import { PinProvider } from './PinProvider'
 import { QuickAdd } from './QuickAdd'
 import { Sheet } from './Sheet'
 
@@ -49,7 +50,7 @@ function NavigationLink({ item }: { item: NavItem }) {
 
 export function MorePage() {
   const session = useSession()
-  const q = useDashboardQuery<Service[]>('/services')
+  const q = useDashboardQuery<Service[]>(session.merchant?.settings_pin_set ? '/merchants/me/quick-services' : '/services', {}, !session.merchant?.billing?.locked)
   const [install, setInstall] = useState(false)
   const [err, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -151,5 +152,5 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  return <ConfirmProvider><Frame>{children}</Frame></ConfirmProvider>
+  return <ConfirmProvider><PinProvider><Frame>{children}</Frame></PinProvider></ConfirmProvider>
 }

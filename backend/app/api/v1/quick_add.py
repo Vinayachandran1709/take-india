@@ -8,12 +8,25 @@ from fastapi import APIRouter, Query, Response
 from sqlalchemy import or_, select
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
+from app.api.v1.plans import offer_details
 from app.core.exceptions import AppError
-from app.models import Booking, ClientPlan, ClientPlanService, Customer, Person, Service
+from app.models import (
+    BatchSchedule,
+    Booking,
+    ClientPlan,
+    ClientPlanService,
+    Customer,
+    Person,
+    Service,
+    StaffMember,
+)
+from app.models.entities import ServiceCustomField
+from app.schemas.api import BatchScheduleOut, CustomFieldOut
 from app.schemas.appointments import AppointmentSelection
 from app.services.appointments import resolve_appointment
 from app.services.availability_service import appointment_availability, get_availability
 from app.services.consents import message_consent
+from app.services.payment_policy import effective_payment_mode
 from app.services.quick_add import business_date
 from app.services.schedule_exceptions import exceptions_for
 
@@ -130,3 +143,64 @@ async def next_free(
     )
     return {"slots": slots if day else slots[:6], "closed": closed,
             "appointment_total": quote.total if quote else None}
+
+
+@router.get("/quick-services")
+async def quick_services(merchant: CurrentMerchant, db: DatabaseSession, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    rows = await db.scalars(select(Service).where(
+        Service.merchant_id == merchant.id, Service.is_active.is_(True),
+    ).order_by(Service.created_at, Service.id))
+    return [{
+        "id": row.id, "title": row.title, "booking_mode": row.booking_mode,
+        "price": row.price, "duration_minutes": row.duration_minutes, "is_active": True,
+        "appointment_options": row.appointment_options, "payment_mode": effective_payment_mode(row),
+        "demo_seats_per_session": row.demo_seats_per_session,
+    } for row in rows]
+
+
+@router.get("/quick-staff")
+async def quick_staff(merchant: CurrentMerchant, db: DatabaseSession, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    rows = (await db.execute(select(StaffMember.id, StaffMember.name).where(
+        StaffMember.merchant_id == merchant.id, StaffMember.is_active.is_(True),
+    ).order_by(StaffMember.name, StaffMember.id))).all()
+    return [{"id": identifier, "name": name, "is_active": True} for identifier, name in rows]
+
+
+async def require_quick_service(db, merchant, service_id):
+    if await db.scalar(select(Service.id).where(
+        Service.id == service_id, Service.merchant_id == merchant.id, Service.is_active.is_(True),
+    )) is None:
+        raise AppError("NOT_FOUND", "Service not found", 404)
+
+
+@router.get("/quick-services/{service_id}/questions", response_model=list[CustomFieldOut])
+async def quick_questions(
+    service_id: UUID, merchant: CurrentMerchant, db: DatabaseSession, response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    await require_quick_service(db, merchant, service_id)
+    return list(await db.scalars(select(ServiceCustomField).where(
+        ServiceCustomField.merchant_id == merchant.id, ServiceCustomField.service_id == service_id,
+    ).order_by(ServiceCustomField.display_order, ServiceCustomField.id)))
+
+
+@router.get("/quick-services/{service_id}/batches", response_model=list[BatchScheduleOut])
+async def quick_batches(
+    service_id: UUID, merchant: CurrentMerchant, db: DatabaseSession, response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    await require_quick_service(db, merchant, service_id)
+    return list(await db.scalars(select(BatchSchedule).where(
+        BatchSchedule.merchant_id == merchant.id, BatchSchedule.service_id == service_id,
+        BatchSchedule.is_active.is_(True),
+    ).order_by(BatchSchedule.day_of_week, BatchSchedule.start_time, BatchSchedule.id)))
+
+
+@router.get("/quick-plan-offers")
+async def quick_plan_offers(merchant: CurrentMerchant, db: DatabaseSession, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    rows = await offer_details(db, merchant.id)
+    return [{key: row[key] for key in ("id", "name", "kind", "price", "is_active", "services")}
+            for row in rows if row["is_active"]]

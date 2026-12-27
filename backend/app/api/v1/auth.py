@@ -22,6 +22,16 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
 _DUMMY_HASH = hash_password("typein-invalid-account-check")
 
 
+def session_merchant(merchant, now):
+    result = MerchantOut.model_validate(merchant)
+    result.billing = BillingSummary.model_validate(billing_summary(merchant, now))
+    if merchant.settings_pin_hash:
+        result.upi_id = result.upi_payee_name = result.owner_alert_phone = result.review_url = None
+        result.alert_phone = result.owner_name = ""
+        result.alert_phone_verified = False
+    return result
+
+
 @router.get("/slug-available")
 async def slug_available(
     request: Request,
@@ -80,9 +90,7 @@ async def signup(
         # Browser clients use HttpOnly cookies. Retain the bearer contract for CLI clients.
         access_token=access if request.headers.get("origin") is None else "",
         csrf_token=csrf_token(session.id),
-        merchant=MerchantOut.model_validate(merchant).model_copy(
-            update={"billing": BillingSummary.model_validate(billing_summary(merchant, clock()))}
-        ),
+        merchant=session_merchant(merchant, clock()),
     )
 
 
@@ -114,9 +122,7 @@ async def login(
     return AuthResponse(
         access_token=access if request.headers.get("origin") is None else "",
         csrf_token=csrf_token(session.id),
-        merchant=MerchantOut.model_validate(merchant).model_copy(
-            update={"billing": BillingSummary.model_validate(billing_summary(merchant, clock()))}
-        ),
+        merchant=session_merchant(merchant, clock()),
     )
 
 
@@ -127,6 +133,4 @@ async def auth_me(
     response: Response,
 ) -> MerchantOut:
     response.headers["Cache-Control"] = "no-store"
-    return MerchantOut.model_validate(merchant).model_copy(
-        update={"billing": BillingSummary.model_validate(billing_summary(merchant, clock()))}
-    )
+    return session_merchant(merchant, clock())

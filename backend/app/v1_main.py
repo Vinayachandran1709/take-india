@@ -31,6 +31,7 @@ from app.api.v1 import (
     schedule_exceptions,
     schedules,
     services,
+    settings_pin,
     share,
     staff,
     storefront,
@@ -61,6 +62,7 @@ install_exception_handlers(app)
 for router in (
     auth.router,
     auth_sessions.router,
+    settings_pin.router,
     onboarding.router,
     agenda.router,
     share.router,
