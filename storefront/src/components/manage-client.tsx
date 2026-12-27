@@ -6,6 +6,7 @@ import { TimeInput } from '@/components/time-input';
 
 
 import axios from "axios";
+import Link from "next/link";
 import { CalendarDays, LoaderCircle } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 
@@ -152,6 +153,11 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
         </dl>
         <p className="mt-4 text-xs text-[var(--muted)]">Times shown in {booking.timezone}.</p>
         {booking.booking_status === "CONFIRMED" && <a className="mt-4 inline-block font-semibold text-[var(--brand)] underline" referrerPolicy="no-referrer" href={`${apiBaseUrl}/manage/${encodeURIComponent(token)}/calendar`}>Add to calendar (.ics)</a>}
+        {booking.person_name && <p className="mt-3 break-words">For {booking.person_name}</p>}
+        {!!booking.attendee_names?.length && <p className="mt-2 break-words">People: {booking.attendee_names.join(", ")}</p>}
+        {booking.plan_name && <p className="mt-2 break-words">Plan: {booking.plan_name}</p>}
+        <Link className="mt-3 inline-flex min-h-11 items-center font-semibold text-[var(--brand)] underline"
+          href={`/${encodeURIComponent(booking.merchant_slug)}/services/${encodeURIComponent(booking.service_id)}`}>Book again</Link>
         {booking.before_visit_note && <p className="mt-3 whitespace-pre-line break-words">{booking.before_visit_note}</p>}
         {(booking.seats ?? 1) > 1 && <p className="mt-3 text-sm">All {booking.seats} seats move or cancel together.</p>}
         <p className="mt-3 text-sm text-[var(--muted)]">{booking.customer_cancellations_allowed === false ? "Customer cancellation is unavailable. You can reschedule before the applicable cutoff, or contact the business for help." : booking.change_cutoff_hours != null

@@ -162,10 +162,10 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(manualRow.getByText('Attended', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Clients', exact: true }).click();
-    await expect(page.getByText(`Last attended: ${DAY}`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`Last visit: ${DAY}`, { exact: true })).toBeVisible();
     const csv = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export CSV', exact: true }).click();
-    expect((await csv).suggestedFilename()).toBe('customers.csv');
+    expect((await csv).suggestedFilename()).toBe('clients.csv');
     await openDashboardPage(page, 'Settings');
     await expect(page.getByLabel('Public booking link', { exact: true })).toHaveValue(`${STORE}/${owner.merchant.slug}`);
     const qr = page.waitForEvent('download');

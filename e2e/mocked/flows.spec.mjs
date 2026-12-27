@@ -323,7 +323,7 @@ for (const [index, label] of ['Salon', 'Bridal studio', 'Nail studio', 'Yoga or 
 
 test('timetable filters preserve date/session and remembered details never retain consent', async ({ page }) => {
   await page.goto('/synthetic-studio');
-  await page.getByLabel('Class date', { exact: true }).fill('2030-01-07');
+  await expect(page.getByRole('button', {name:'Today',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.getByLabel('Teacher filter').selectOption('Synthetic Teacher');
   if (page.viewportSize().width < 500) {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -406,7 +406,7 @@ for (const { path, label, available } of [
       await paused;
       await route.continue();
     });
-    const date = page.getByLabel(label, { exact: true });
+    const date = label === 'Class date' ? page.getByRole('button',{name:'Today',exact:true}) : page.getByLabel(label, { exact: true });
     try {
       await page.goto(path, { waitUntil: 'commit' });
       await expect(date).toBeVisible();
@@ -418,7 +418,8 @@ for (const { path, label, available } of [
     } finally {
       release();
     }
-    await date.fill('2030-01-07');
+    if (label === 'Booking date') await date.fill('2030-01-07');
+    else await expect(date).toBeEnabled();
     await expect(available(page)).toBeVisible();
   });
 }

@@ -1,3 +1,4 @@
+import { NextFree, NextFreeProvider } from "@/components/next-free";
 import { CommonQuestions } from "@/components/common-questions";
 import Link from "next/link";
 import Image from "next/image";
@@ -24,6 +25,7 @@ export default async function MerchantStorefront({ params, searchParams }: PageP
   const storefront = await getStorefront(slug);
   if (!storefront) notFound();
   const query = await searchParams;
+  const today = storefront.merchant.today ?? merchantToday(storefront.merchant.timezone);
   const plans = await getPlanOffers(slug);
   if (storefront.merchant.slug !== slug) redirect(currentStoreAddress(storefront.merchant.slug, query));
 
@@ -50,6 +52,7 @@ export default async function MerchantStorefront({ params, searchParams }: PageP
         {storefront.services.length === 0 ? (
           <div className="mt-10 rounded-3xl border border-dashed border-[var(--border)] p-10 text-center text-[var(--muted)]">No services are accepting bookings yet.</div>
         ) : (
+          <NextFreeProvider slug={slug} today={today} enabled={storefront.merchant.accepting_bookings}>
           <div id="services" className="mt-10 scroll-mt-5 space-y-9">
             {storefront.categories.map((category) => (
               <section key={category}>
@@ -63,6 +66,10 @@ export default async function MerchantStorefront({ params, searchParams }: PageP
                       {source && <Image src={source} alt={service.title + ", photo 1"} width={480} height={360}
                         unoptimized loading="lazy" className="mt-4 aspect-[4/3] w-full rounded-2xl object-cover" />}
                       <h3 className="mt-6 text-xl font-bold tracking-tight">{service.title}</h3>
+                      {service.workshop_date && <p className="mt-2 font-semibold">
+                        {new Date(service.workshop_date + "T12:00:00Z").toLocaleDateString("en-IN", {weekday:"long",day:"numeric",month:"long",timeZone:"UTC"})}
+                      </p>}
+                      <NextFree id={service.id}/>
                       {service.is_free_demo && <p className="mt-3 font-bold text-[var(--brand)]">Free demo class · one per person</p>}
                       <p className="mt-2 line-clamp-2 text-sm leading-6 text-[var(--muted)]">{service.description ?? "Reserve this service online."}</p>
                       <div className="mt-6 flex items-end justify-between"><span className="font-bold">{servicePrice(service)}</span><span className="flex items-center gap-1 text-xs text-[var(--muted)]"><CalendarClock size={14} />{service.duration_minutes ? `${service.duration_minutes} min` : service.booking_mode === "BATCH" ? "Scheduled class" : `${service.prep_lead_time_hours ?? 0}h notice`}</span></div>
@@ -73,8 +80,9 @@ export default async function MerchantStorefront({ params, searchParams }: PageP
               </section>
             ))}
           </div>
+          </NextFreeProvider>
         )}
-        {storefront.merchant.accepting_bookings && <ClassTimetable slug={slug} services={storefront.services} today={merchantToday(storefront.merchant.timezone)} lastDate={storefront.merchant.booking_window_end} timezone={storefront.merchant.timezone} />}
+        {storefront.merchant.accepting_bookings && <ClassTimetable slug={slug} services={storefront.services} today={today} lastDate={storefront.merchant.booking_window_end} timezone={storefront.merchant.timezone} />}
         <CommonQuestions questions={storefront.faqs} />
         <BusinessDetails storefront={storefront} />
       </section>

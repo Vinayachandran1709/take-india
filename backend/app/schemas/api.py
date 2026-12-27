@@ -611,6 +611,7 @@ class BatchScheduleOut(BatchScheduleCreate):
 
 
 class PublicMerchantOut(ApiModel):
+    today: date | None = None
     customer_cancellations_allowed: bool = True
     show_staff_to_customers: bool = True
     area: str | None = None
@@ -641,6 +642,7 @@ class PublicStaffOut(ApiModel):
 
 
 class PublicServiceOut(ApiModel):
+    workshop_date: date | None = None
     photos: list[PhotoOut] = Field(default_factory=list)
     demo_seats_per_session: int | None = None
     appointment_options: AppointmentOptions | None = None

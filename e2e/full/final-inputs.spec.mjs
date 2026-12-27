@@ -125,12 +125,14 @@ test('owner and private-link withdrawals are tenant-scoped idempotent and stop f
 
 test('inactive schedule identity is reusable while historical bookings and future guards survive', async ({ page }, info) => {
   const owner = await createOwner(page.request, { mode: 'BATCH' });
-  const reads = [];
-  page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/available-slots')) reads.push(request); });
+  const loaded = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith('/opening-times') && url.searchParams.has('date');
+  });
   await page.goto(`${STORE}/${owner.merchant.slug}`);
-  await expect(page.getByLabel('Class date', { exact: true })).toHaveValue('');
-  await expect(page.getByText('No classes match this date and filter.', { exact: true })).toHaveCount(0);
-  expect(reads.length).toBe(0);
+  await expect(page.getByRole('button', { name:'Today',exact:true })).toHaveAttribute('aria-pressed','true');
+  expect((await loaded).status()).toBe(200);
+  await expect(page.getByRole('button', {name:/Mon.*7|7.*Mon/})).toBeVisible();
   const old = owner.batches[0];
   const saved = await book(owner);
   expect((await owner.call('DELETE', `/services/${owner.service.id}/batch-schedules/${old.id}`)).status()).toBe(409);

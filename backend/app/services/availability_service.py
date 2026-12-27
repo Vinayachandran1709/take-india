@@ -1,4 +1,6 @@
 import uuid
+from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -28,6 +30,8 @@ from app.services.schedule_exceptions import (
     class_schedules,
     daily_sessions,
     exceptions_for,
+    interval,
+    overlaps,
     resolve_session,
     teacher_is_free,
     teacher_reserved,
@@ -74,6 +78,47 @@ async def station_bookings(db, merchant_id, day, now, *, exclude_booking_id=None
     return list(await db.scalars(query))
 
 
+@dataclass
+class DayAvailability:
+    hours: OperatingHour | None
+    exceptions: list
+    classes: list
+    assignments: dict
+    staff: dict
+    bookings: list
+    appointments: list
+    counts: dict
+    demos: dict
+
+
+async def day_availability(db, merchant, day, now, service_ids):
+    exceptions = await exceptions_for(db, merchant.id, day)
+    sessions = await daily_sessions(db, merchant.id, day, exceptions)
+    assignments = defaultdict(list)
+    for service_id, staff_id in (await db.execute(select(
+        ServiceStaff.service_id, ServiceStaff.staff_member_id,
+    ).where(ServiceStaff.merchant_id == merchant.id,
+            ServiceStaff.service_id.in_(service_ids)).order_by(ServiceStaff.staff_member_id))).all():
+        assignments[service_id].append(staff_id)
+    staff = {row.id: row for row in await db.scalars(select(StaffMember).where(
+        StaffMember.merchant_id == merchant.id, StaffMember.is_active.is_(True),
+    ))}
+    rows = (await db.execute(select(Booking, Service.booking_mode).join(Service, and_(
+        Service.id == Booking.service_id, Service.merchant_id == Booking.merchant_id,
+    )).where(Booking.merchant_id == merchant.id, Booking.booking_date == day,
+             occupying_booking(now)))).all()
+    bookings, appointments, demos = [], [], defaultdict(int)
+    for booking, mode in rows:
+        bookings.append(booking)
+        if mode == BookingMode.APPOINTMENT:
+            appointments.append(booking)
+        if booking.is_demo:
+            demos[booking.batch_schedule_id] += 1
+    counts = await class_seat_counts(db, merchant.id, [item.id for item in sessions], day, now)
+    return DayAvailability(await operating_hour_for(db, merchant.id, day), exceptions, sessions,
+                           assignments, staff, bookings, appointments, counts, demos)
+
+
 def station_peak(bookings, start, end, gap=0):
     from app.services.schedule_exceptions import seconds
 
@@ -103,16 +148,19 @@ async def appointment_availability(
     buffer_minutes: int | None = None,
     permitted_staff: set[uuid.UUID] | None = None,
     exclude_booking_id: uuid.UUID | None = None,
+    prepared: DayAvailability | None = None,
 ) -> list[dict[str, Any]]:
     rules = booking_rules(merchant)
     if customer and booking_date > booking_window_end(merchant, now_utc):
         return []
     gap = rules.buffer_minutes if buffer_minutes is None else buffer_minutes
-    exceptions = await exceptions_for(db, merchant.id, booking_date)
-    classes = await daily_sessions(db, merchant.id, booking_date, exceptions)
+    exceptions = (prepared.exceptions if prepared
+                  else await exceptions_for(db, merchant.id, booking_date))
+    classes = (prepared.classes if prepared
+               else await daily_sessions(db, merchant.id, booking_date, exceptions))
     if any(item.kind == "BLOCK_DAY" for item in exceptions):
         return []
-    hours = await operating_hour_for(db, merchant.id, booking_date)
+    hours = prepared.hours if prepared else await operating_hour_for(db, merchant.id, booking_date)
     windows = business_windows(hours)
     minutes = duration_minutes or service.duration_minutes
     if not windows or not minutes or minutes < 0 or permitted_staff == set():
@@ -122,71 +170,82 @@ async def appointment_availability(
     if booking_date < now_local.date():
         return []
 
-    assigned_staff_ids = list(
-        await db.scalars(
-            select(ServiceStaff.staff_member_id)
-            .where(
-                ServiceStaff.service_id == service.id,
-                ServiceStaff.merchant_id == merchant.id,
-            )
-            .order_by(ServiceStaff.staff_member_id)
-        )
-    )
-    staff = list(
-        await db.scalars(
-            select(StaffMember)
-            .join(
-                ServiceStaff,
-                and_(
-                    ServiceStaff.staff_member_id == StaffMember.id,
-                    ServiceStaff.merchant_id == StaffMember.merchant_id,
-                ),
-            )
-            .where(
-                ServiceStaff.service_id == service.id,
-                ServiceStaff.merchant_id == merchant.id,
-                StaffMember.is_active.is_(True),
-            )
-            .order_by(StaffMember.id)
-        )
-    )
-    if permitted_staff is not None:
-        staff = [member for member in staff if member.id in permitted_staff]
-
-    staff_bookings: list[Booking] = []
-    merchant_resource_bookings: list[Booking] = []
-    if assigned_staff_ids:
-        staff_bookings = list(
-            await db.scalars(
-                select(Booking).where(
-                    Booking.merchant_id == merchant.id,
-                    Booking.booking_date == booking_date,
-                    Booking.staff_member_id.in_([member.id for member in staff]),
-                    Booking.batch_schedule_id.is_(None),
-                    occupying_booking(now_utc),
-                )
-            )
+    if prepared:
+        assigned_staff_ids = prepared.assignments.get(service.id, [])
+        staff = [prepared.staff[key] for key in assigned_staff_ids if key in prepared.staff
+                 and (permitted_staff is None or key in permitted_staff)]
+        staff_bookings = [row for row in prepared.bookings if row.staff_member_id is not None
+                          and row.batch_schedule_id is None] if assigned_staff_ids else []
+        merchant_resource_bookings = (
+            [row for row in prepared.appointments if row.staff_member_id is None]
+            if not assigned_staff_ids else []
         )
     else:
-        merchant_resource_bookings = list(
+        assigned_staff_ids = list(
             await db.scalars(
-                select(Booking)
+                select(ServiceStaff.staff_member_id)
+                .where(
+                    ServiceStaff.service_id == service.id,
+                    ServiceStaff.merchant_id == merchant.id,
+                )
+                .order_by(ServiceStaff.staff_member_id)
+            )
+        )
+        staff = list(
+            await db.scalars(
+                select(StaffMember)
                 .join(
-                    Service,
+                    ServiceStaff,
                     and_(
-                        Service.id == Booking.service_id,
-                        Service.merchant_id == Booking.merchant_id,
+                        ServiceStaff.staff_member_id == StaffMember.id,
+                        ServiceStaff.merchant_id == StaffMember.merchant_id,
                     ),
                 )
                 .where(
-                    Booking.merchant_id == merchant.id,
-                    Booking.booking_date == booking_date,
-                    Booking.staff_member_id.is_(None),
-                    Service.booking_mode == BookingMode.APPOINTMENT,
-                    occupying_booking(now_utc),
+                    ServiceStaff.service_id == service.id,
+                    ServiceStaff.merchant_id == merchant.id,
+                    StaffMember.is_active.is_(True),
                 )
+                .order_by(StaffMember.id)
             )
         )
+        if permitted_staff is not None:
+            staff = [member for member in staff if member.id in permitted_staff]
+
+        staff_bookings: list[Booking] = []
+        merchant_resource_bookings: list[Booking] = []
+        if assigned_staff_ids:
+            staff_bookings = list(
+                await db.scalars(
+                    select(Booking).where(
+                        Booking.merchant_id == merchant.id,
+                        Booking.booking_date == booking_date,
+                        Booking.staff_member_id.in_([member.id for member in staff]),
+                        Booking.batch_schedule_id.is_(None),
+                        occupying_booking(now_utc),
+                    )
+                )
+            )
+        else:
+            merchant_resource_bookings = list(
+                await db.scalars(
+                    select(Booking)
+                    .join(
+                        Service,
+                        and_(
+                            Service.id == Booking.service_id,
+                            Service.merchant_id == Booking.merchant_id,
+                        ),
+                    )
+                    .where(
+                        Booking.merchant_id == merchant.id,
+                        Booking.booking_date == booking_date,
+                        Booking.staff_member_id.is_(None),
+                        Service.booking_mode == BookingMode.APPOINTMENT,
+                        occupying_booking(now_utc),
+                    )
+                )
+            )
 
     if exclude_booking_id is not None:
         staff_bookings = [booking for booking in staff_bookings if booking.id != exclude_booking_id]
@@ -196,9 +255,11 @@ async def appointment_availability(
     slots: list[dict[str, Any]] = []
     duration = timedelta(minutes=minutes)
     station_limit = getattr(merchant, "station_limit", None)
-    room_bookings = await station_bookings(
-        db, merchant.id, booking_date, now_utc, exclude_booking_id=exclude_booking_id,
-    ) if station_limit else []
+    room_bookings = []
+    if station_limit:
+        room_bookings = prepared.appointments if prepared else await station_bookings(
+            db, merchant.id, booking_date, now_utc, exclude_booking_id=exclude_booking_id,
+        )
     starts = []
     notice = now_utc + timedelta(minutes=rules.min_notice_minutes if customer else 0)
     interval = timedelta(minutes=rules.slot_interval_minutes)
@@ -337,14 +398,17 @@ async def batch_availability(
     *,
     exclude_booking_id: uuid.UUID | None = None,
     allow_today_started: bool = False,
+    prepared: DayAvailability | None = None,
 ) -> list[dict[str, Any]]:
     now_local = require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
     if booking_date < now_local.date():
         return []
-    exceptions = await exceptions_for(db, merchant.id, booking_date)
+    exceptions = (prepared.exceptions if prepared
+                  else await exceptions_for(db, merchant.id, booking_date))
     if any(item.kind == "BLOCK_DAY" for item in exceptions):
         return []
-    schedules = [
+    schedules = ([item for item in prepared.classes if item.service_id == service.id]
+                 if prepared else [
         session
         for schedule in await class_schedules(
             db,
@@ -353,10 +417,10 @@ async def batch_availability(
             booking_date,
         )
         if (session := resolve_session(schedule, booking_date, exceptions)) is not None
-    ]
+    ])
     if not schedules:
         return []
-    counts = await class_seat_counts(
+    counts = prepared.counts if prepared else await class_seat_counts(
         db, merchant.id, [schedule.id for schedule in schedules], booking_date, now_utc,
         exclude_booking_id=exclude_booking_id,
     )
@@ -368,27 +432,47 @@ async def batch_availability(
             continue
         remaining = max(schedule.max_capacity - counts[schedule.id][0], 0)
         teacher_name = None
-        teacher_available = await teacher_is_free(
-            db, merchant.id, booking_date, schedule, now_utc, exclude_booking_id=exclude_booking_id
-        )
-        if schedule.staff_member_id is not None:
-            teacher = await db.scalar(
-                select(StaffMember).where(
-                    StaffMember.id == schedule.staff_member_id,
-                    StaffMember.merchant_id == merchant.id,
-                    StaffMember.is_active.is_(True),
+        if prepared:
+            staff_id = schedule.staff_member_id
+            teacher = prepared.staff.get(staff_id)
+            teacher_available = staff_id is None or (
+                teacher is not None
+                and staff_works(teacher, booking_date, schedule.start_time, schedule.end_time)
+                and not teacher_reserved(prepared.classes, staff_id, schedule.start_time,
+                                         schedule.end_time, exclude_batch_id=schedule.id)
+                and not any(
+                    row.staff_member_id == staff_id and row.batch_schedule_id != schedule.id
+                    and overlaps(interval(row.start_time, row.end_time),
+                                 interval(schedule.start_time, schedule.end_time))
+                    for row in prepared.bookings
                 )
             )
-            teacher_available = teacher_available and teacher is not None and staff_works(
-                teacher, booking_date, schedule.start_time, schedule.end_time
+            teacher_name = teacher.name if teacher else None
+        else:
+            teacher_available = await teacher_is_free(
+                db, merchant.id, booking_date, schedule, now_utc,
+                exclude_booking_id=exclude_booking_id,
             )
-            teacher_name = teacher.name if teacher is not None else None
+            if schedule.staff_member_id is not None:
+                teacher = await db.scalar(
+                    select(StaffMember).where(
+                        StaffMember.id == schedule.staff_member_id,
+                        StaffMember.merchant_id == merchant.id,
+                        StaffMember.is_active.is_(True),
+                    )
+                )
+                teacher_available = teacher_available and teacher is not None and staff_works(
+                    teacher, booking_date, schedule.start_time, schedule.end_time
+                )
+                teacher_name = teacher.name if teacher is not None else None
         demo_limit = getattr(service, "demo_seats_per_session", None)
         demo_remaining = 0
         if demo_limit:
-            demo_taken = await occupied_demo_seats(
-                db, merchant.id, schedule.id, booking_date, now_utc, exclude_id=exclude_booking_id
-            )
+            demo_taken = (prepared.demos.get(schedule.id, 0) if prepared
+                          else await occupied_demo_seats(
+                              db, merchant.id, schedule.id, booking_date, now_utc,
+                              exclude_id=exclude_booking_id,
+                          ))
             demo_remaining = max(0, min(remaining, demo_limit - demo_taken))
         slots.append(
             {
@@ -421,8 +505,9 @@ async def custom_order_availability(
     service: Service,
     booking_date: date,
     now_utc: datetime,
+    *, prepared: DayAvailability | None = None,
 ) -> tuple[list[dict[str, Any]], datetime]:
-    hours = await operating_hour_for(db, merchant.id, booking_date)
+    hours = prepared.hours if prepared else await operating_hour_for(db, merchant.id, booking_date)
     now_local = require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
     earliest = now_local + timedelta(hours=service.prep_lead_time_hours or 0)
     if booking_date < earliest.date():

@@ -1,9 +1,9 @@
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Query
-from sqlalchemy import or_, select
+from fastapi import APIRouter, Query, Response
+from sqlalchemy import func, or_, select
 
 from app.api.dependencies import CurrentClock, DatabaseSession
 from app.core.exceptions import AppError
@@ -28,7 +28,13 @@ from app.schemas.api import (
 from app.schemas.appointments import AppointmentSelection
 from app.schemas.faqs import PublicFaq
 from app.services.appointments import resolve_appointment
-from app.services.availability_service import appointment_availability, get_availability
+from app.services.availability_service import (
+    appointment_availability,
+    batch_availability,
+    custom_order_availability,
+    day_availability,
+    get_availability,
+)
 from app.services.billing_service import billing_summary
 from app.services.booking_rules import booking_rules, booking_window_end
 from app.services.custom_fields import generic_note
@@ -129,8 +135,17 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
             )
         )
     photos = await service_photos(db, merchant.id, [service.id for service in services])
+    workshop_rows = (await db.execute(select(
+        BatchSchedule.service_id, func.min(BatchSchedule.one_off_date),
+    ).where(BatchSchedule.merchant_id == merchant.id,
+            BatchSchedule.service_id.in_([item.id for item in services]),
+            BatchSchedule.is_active.is_(True),
+            BatchSchedule.one_off_date >= business_date(merchant, clock()),
+    ).group_by(BatchSchedule.service_id))).all() if services else []
+    workshops = dict(workshop_rows)
     public_services = [
         PublicServiceOut(
+            workshop_date=workshops.get(service.id),
             is_free_demo=getattr(service, "is_free_demo", False),
             photos=[PhotoOut.model_validate(photo) for photo in photos.get(service.id, [])],
             appointment_options=getattr(service, "appointment_options", None),
@@ -158,6 +173,7 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
     merchant_view = PublicMerchantOut.model_validate(merchant, from_attributes=True).model_copy(
         update={
             "accepting_bookings": not billing_summary(merchant, clock())["locked"],
+            "today": business_date(merchant, clock()),
             "advance_rule": rule,
             "advance_refund_hours": refund_hours,
             "min_notice_minutes": times.min_notice_minutes,
@@ -183,6 +199,64 @@ async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) ->
             )
         ],
     )
+
+
+@router.get("/{slug}/opening-times")
+async def opening_times(
+    slug: str, db: DatabaseSession, clock: CurrentClock, response: Response,
+    date_for_classes: Annotated[date | None, Query(alias="date")] = None,
+):
+    response.headers["Cache-Control"] = "no-store"
+    merchant = await public_merchant(slug, db)
+    now = clock()
+    if billing_summary(merchant, now)["locked"]:
+        return {}
+    today = business_date(merchant, now)
+    last = min(today + timedelta(days=6), booking_window_end(merchant, now))
+    possible = list(await db.scalars(select(Service).where(
+        Service.merchant_id == merchant.id, Service.is_active.is_(True),
+        *((Service.booking_mode == "BATCH",) if date_for_classes else ()),
+    ).order_by(Service.id)))
+    if not possible:
+        return {}
+    days = [date_for_classes] if date_for_classes else [
+        today + timedelta(days=offset) for offset in range((last-today).days + 1)
+    ]
+    result = {}
+    for day in days:
+        if not today <= day <= last or not possible:
+            continue
+        prepared = await day_availability(db, merchant, day, now, [row.id for row in possible])
+        if any(item.kind == "BLOCK_DAY" for item in prepared.exceptions):
+            continue
+        pending = []
+        for service in possible:
+            if service.booking_mode == "BATCH":
+                slots = await batch_availability(db, merchant, service, day, now, prepared=prepared)
+                if merchant.show_staff_to_customers is False:
+                    for slot in slots:
+                        slot["teacher_name"] = None
+            elif service.booking_mode == "APPOINTMENT":
+                slots = await appointment_availability(
+                    db, merchant, service, day, now, customer=True, prepared=prepared,
+                )
+            else:
+                slots, _ = await custom_order_availability(
+                    db, merchant, service, day, now, prepared=prepared,
+                )
+            if date_for_classes:
+                result[str(service.id)] = slots
+                continue
+            first = next((item for item in slots if item["available"] and (
+                not service.is_free_demo or not service.demo_seats_per_session
+                or item.get("demo_seats_remaining", 0) > 0
+            )), None)
+            if first is not None:
+                result[str(service.id)] = {"date": day, "time": first["start_time"]}
+            else:
+                pending.append(service)
+        possible = pending
+    return result
 
 
 @router.get("/{slug}/available-slots", response_model=AvailabilityResponse)

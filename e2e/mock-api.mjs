@@ -170,12 +170,20 @@ http.createServer(async (request, response) => {
   if (path === '/api/v1/merchants/me/share') return reply({ url: `http://127.0.0.1:3300/${merchant.slug}`, qr_image: tinyPng });
   if (path === '/api/v1/auth/slug-available') return reply({ available: true });
   if (path === '/api/v1/storefront') return reply({ slugs: ['synthetic-studio'] });
+  if (path === '/api/v1/merchants/me/setup') return reply({ completed:8, hidden:false });
+  if (path.endsWith('/opening-times')) {
+    if (new URL(request.url,'http://127.0.0.1').searchParams.has('date')) return reply({
+      [demoId]: [{ start_time:'10:00', end_time:'11:00', batch_schedule_id:demoId,
+        remaining_capacity:5, teacher_name:'Synthetic Teacher', available:true }],
+    });
+    return reply({ [serviceId]: { date:'2030-01-07', time:'10:00' } });
+  }
   if (path === '/api/v1/services') return reply(services.map(service => ({ ...service, photos: photos.filter(photo => photo.service_id === service.id) })));
   if (path === '/api/v1/staff') return reply([]);
   if (path.endsWith('/batch-schedules')) return reply([]);
   if (path.endsWith('/custom-fields')) return reply([]);
   if (['/api/v1/storefront/synthetic-studio', '/api/v1/storefront/synthetic-old'].includes(path)) return reply({
-    merchant, services: services.map(service => ({ ...service, photos: photos.filter(photo => photo.service_id === service.id) })),
+    merchant: {...merchant,today:'2030-01-07'}, services: services.map(service => ({ ...service, photos: photos.filter(photo => photo.service_id === service.id) })),
     hours, categories: ['Services'], faqs: faqs.filter(item => item.is_active),
   });
   if (path.startsWith('/api/v1/storefront/synthetic-type-')) {

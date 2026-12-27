@@ -25,6 +25,7 @@ export type AppointmentTotal = { items: AppointmentItem[]; total_price: string; 
 export type Photo = { id: string; url: string; thumb_url: string; width: number; height: number };
 
 export type Service = {
+  workshop_date?: string | null;
   photos?: Photo[];
   demo_seats_per_session?: number | null;
   appointment_options?: {
@@ -55,6 +56,7 @@ export type PublicFaq = { question: string; answer: string };
 export type Storefront = {
   faqs?: PublicFaq[];
   merchant: {
+  today?: string | null;
     advance_rule?: "REFUND_UNTIL" | "KEEP" | null;
     advance_refund_hours?: number | null;
     min_notice_minutes?: number | null;
@@ -131,6 +133,9 @@ export type BookingResult = {
 };
 
 export type ManagedBooking = {
+  person_name?: string | null;
+  attendee_names?: string[];
+  plan_name?: string | null;
   before_visit_note?: string | null;
   seats?: number;
   booking_reference: string;

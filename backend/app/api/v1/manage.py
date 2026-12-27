@@ -11,7 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import CurrentClock, DatabaseSession
 from app.core.clock import require_aware_utc
 from app.core.exceptions import AppError
-from app.models import Booking, BookingManagementLink, Customer, Merchant, Service
+from app.models import (
+    Booking,
+    BookingGuest,
+    BookingManagementLink,
+    ClientPlan,
+    Customer,
+    Merchant,
+    Person,
+    Service,
+)
 from app.models.enums import BookingStatus
 from app.schemas.api import AvailabilityResponse
 from app.schemas.manage import ManageBookingResponse, ManageRescheduleRequest, PaymentClaimRequest
@@ -143,7 +152,19 @@ async def get_managed_booking(
         BookingStatus.PENDING_PAYMENT, BookingStatus.PAYMENT_UNDER_REVIEW
     }:
         customer_name = customer.full_name
+    person = await db.scalar(select(Person.name).where(
+        Person.id == booking.person_id, Person.merchant_id == merchant.id,
+        Person.customer_id == booking.customer_id,
+    )) if booking.person_id else None
+    names = list(await db.scalars(select(BookingGuest.name).where(
+        BookingGuest.booking_id == booking.id, BookingGuest.merchant_id == merchant.id,
+    ).order_by(BookingGuest.sort_order, BookingGuest.id))) if booking.seats > 1 else []
+    plan = await db.scalar(select(ClientPlan.name).where(
+        ClientPlan.id == booking.client_plan_id, ClientPlan.merchant_id == merchant.id,
+        ClientPlan.customer_id == booking.customer_id,
+    )) if booking.client_plan_id else None
     return ManageBookingResponse(
+        person_name=person, attendee_names=names, plan_name=plan,
         seats=getattr(booking, "seats", 1),
         booking_reference=booking.booking_reference,
         service_id=service.id,

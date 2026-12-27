@@ -310,6 +310,8 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
           {!privatePlan && otherPerson && <label className="mt-3 block">{pet ? "Pet's name" : "Their name"}
             <input className="mt-2 w-full rounded-xl border p-3" required minLength={2} maxLength={160} value={personName} onChange={event => setPersonName(event.target.value)}/>
           </label>}
+          {!privatePlan && someoneElse && ["EDUCATION", "YOGA_DANCE"].includes(businessVertical ?? "") &&
+            <p className="mt-2 text-sm">If you book for a child, you confirm that you are the parent or have the parent&apos;s permission.</p>}
           {!privatePlan && service.booking_mode === "BATCH" && !useDemo && !service.is_free_demo && selectedSlot && <div className="mt-4 space-y-3">
             <label className="block">How many people?
               <select className="ml-2 rounded-xl border p-2" value={seats} onChange={event => {
