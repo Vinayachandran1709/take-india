@@ -19,10 +19,21 @@ from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
 from app.models import Booking, Merchant, Service
 from app.schemas.api import BookingInitiateRequest, BookingInitiateResponse
+from app.schemas.quick_add import OwnerBookingRequest, SeriesRequest
 from app.services.billing_service import billing_summary
 from app.services.booking_service import confirm_booking_without_payment
 from app.services.customer_messages import add_message_task
 from app.services.owner_alerts import NEW, deliver_owner_alert, queue_booking_alert
+from app.services.quick_add import (
+    business_date,
+    owner_customer,
+    owner_response,
+    owner_service,
+    preview_series,
+    save_owner_booking,
+    saved_series,
+    series_dates,
+)
 from app.services.turnstile import verify_public_booking
 from app.services.upi import payment_instructions
 
@@ -35,37 +46,57 @@ router = APIRouter(prefix="/bookings", tags=["bookings"])
     status_code=status.HTTP_201_CREATED,
 )
 async def create_owner_booking(
-    payload: BookingInitiateRequest,
+    payload: OwnerBookingRequest,
     merchant: CurrentMerchant,
     db: DatabaseSession,
     clock: CurrentClock,
     response: Response,
 ) -> BookingInitiateResponse:
-    """An authenticated owner can override the public per-phone limit."""
     response.headers["Cache-Control"] = "no-store"
     await require_billing_access(merchant, clock)
-    service_id = await db.scalar(
-        select(Service.id).where(
-            Service.id == payload.service_id,
-            Service.merchant_id == merchant.id,
-            Service.is_active.is_(True),
-        )
-    )
-    if service_id is None:
-        raise AppError("NOT_FOUND", "Service not found", 404)
-    booking = await confirm_booking_without_payment(db, payload, clock=clock, owner_override=True)
-    _, booking.management_token_hash = new_management_token()
-    if booking.booking_status == "CONFIRMED":
-        await add_message_task(db, booking, "CONFIRMED", clock())
+    await owner_service(db, merchant, payload.service_id)
+    if payload.request_id:
+        existing = await db.scalar(select(Booking).where(
+            Booking.merchant_id == merchant.id, Booking.request_id == payload.request_id,
+        ))
+        if existing is not None:
+            return owner_response(existing, merchant, clock)
+    booking = await save_owner_booking(db, await owner_customer(db, merchant.id, payload), clock)
     await db.commit()
-    return BookingInitiateResponse.model_validate(booking).model_copy(
-        update={
-            "management_token": None,
-            "owner_booking_id": getattr(booking, "id", None),
-            "payment": payment_instructions(booking, merchant),
-            "server_now": clock(),
-        }
+    return owner_response(booking, merchant, clock)
+
+
+@router.post("/series/preview")
+async def preview_owner_series(
+    payload: SeriesRequest, merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    await require_billing_access(merchant, clock)
+    service = await owner_service(db, merchant, payload.booking.service_id)
+    now = clock()
+    return await preview_series(
+        db, merchant, service, series_dates(payload, business_date(merchant, now)), now,
     )
+
+
+@router.post("/series", response_model=list[BookingInitiateResponse], status_code=201)
+async def create_owner_series(
+    payload: SeriesRequest, merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    await require_billing_access(merchant, clock)
+    await owner_service(db, merchant, payload.booking.service_id)
+    bookings = await saved_series(db, merchant.id, payload.request_id)
+    if not bookings:
+        for booking in series_dates(payload, business_date(merchant, clock())).values():
+            booking = await owner_customer(db, merchant.id, booking)
+            bookings.append(await save_owner_booking(
+                db, booking, clock, series_id=payload.request_id,
+            ))
+        await db.commit()
+    return [owner_response(booking, merchant, clock) for booking in bookings]
 
 
 async def require_booking_access(

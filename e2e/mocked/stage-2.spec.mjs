@@ -23,7 +23,7 @@ test('Stage 2 phone shell has five controls, returns sheet focus and retains the
   const add = page.getByRole('button', { name: 'Quick add', exact: true });
   await add.click();
   await expect(page.getByRole('dialog')).toHaveAccessibleName('Quick add');
-  await expect(page.getByLabel('Customer phone')).toBeVisible();
+  await expect(page.getByLabel('Phone or name')).toBeVisible();
   const screenshots = resolve('..', 'work', 'stage-2-screens');
   await mkdir(screenshots, { recursive: true });
   if (narrow) {

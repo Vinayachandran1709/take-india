@@ -669,6 +669,16 @@ class BookingInitiateRequest(ApiModel):
     batch_schedule_id: uuid.UUID | None = None
     custom_field_responses: dict[str, Any] = Field(default_factory=dict)
 
+    @model_validator(mode="before")
+    @classmethod
+    def refuse_owner_options(cls, value):
+        if cls is BookingInitiateRequest and isinstance(value, dict) and value.keys() & {
+            "request_id", "customer_id", "person_id", "person_name", "seats", "guest_names",
+            "any_time", "over_capacity", "client_plan_id", "payment",
+        }:
+            raise ValueError("These options are available only to the business")
+        return value
+
     _normalize_phone = field_validator("customer_phone")(normalized_phone)
 
 

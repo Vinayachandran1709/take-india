@@ -14,7 +14,7 @@ import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { Service } from '../lib/types'
 import { ConfirmProvider } from './ConfirmProvider'
 import { InstallPanel } from './InstallPanel'
-import { ManualBooking } from './ManualBooking'
+import { QuickAdd } from './QuickAdd'
 import { Sheet } from './Sheet'
 
 const base = '/dashboard'
@@ -135,7 +135,7 @@ function Frame({ children }: { children: ReactNode }) {
         <NavigationLink item={links.clients}/>
         <NavigationLink item={links.more}/>
       </nav>
-      {add && billing && !billing.locked && <Sheet title="Quick add" onClose={() => setAdd(false)}><ManualBooking onDone={() => undefined}/></Sheet>}
+      {add && billing && !billing.locked && <Sheet title="Quick add" onClose={() => setAdd(false)}><QuickAdd onClose={() => setAdd(false)}/></Sheet>}
       {install && <InstallPanel onClose={() => setInstall(false)}/>}
     </div>
   </QuickAddContext.Provider>

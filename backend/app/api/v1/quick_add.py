@@ -1,0 +1,121 @@
+"""Tenant-only lookups used by the Quick add sheet."""
+
+from datetime import date, timedelta
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Response
+from sqlalchemy import or_, select
+
+from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
+from app.core.exceptions import AppError
+from app.models import Booking, ClientPlan, Customer, Person, Service
+from app.schemas.appointments import AppointmentSelection
+from app.services.appointments import resolve_appointment
+from app.services.availability_service import appointment_availability, get_availability
+from app.services.quick_add import business_date
+from app.services.schedule_exceptions import exceptions_for
+
+router = APIRouter(prefix="/merchants/me", tags=["owner quick add"])
+
+
+@router.get("/clients/suggest")
+async def suggest_clients(
+    merchant: CurrentMerchant, db: DatabaseSession, response: Response,
+    q: Annotated[str, Query(max_length=160)],
+):
+    response.headers["Cache-Control"] = "no-store"
+    query = q.strip()
+    if len(query) < 3:
+        return []
+    people = select(Person.customer_id).where(
+        Person.merchant_id == merchant.id, Person.is_active.is_(True),
+        Person.name.icontains(query, autoescape=True),
+    )
+    rows = list(await db.scalars(select(Customer).where(
+        Customer.merchant_id == merchant.id,
+        or_(
+            Customer.full_name.icontains(query, autoescape=True),
+            Customer.phone_number.contains(query, autoescape=True),
+            Customer.id.in_(people),
+        ),
+    ).order_by(Customer.full_name, Customer.id).limit(5)))
+    if not rows:
+        return []
+    ids = [row.id for row in rows]
+    household = list(await db.scalars(select(Person).where(
+        Person.merchant_id == merchant.id, Person.is_active.is_(True), Person.customer_id.in_(ids),
+    ).order_by(Person.name, Person.id)))
+    visits = list(await db.scalars(select(Booking).where(
+        Booking.merchant_id == merchant.id, Booking.customer_id.in_(ids),
+        Booking.booking_status.in_(("CONFIRMED", "COMPLETED", "NO_SHOW")),
+    ).distinct(Booking.customer_id).order_by(
+        Booking.customer_id, Booking.booking_date.desc(), Booking.start_time.desc(),
+    )))
+    plans = list(await db.scalars(select(ClientPlan).where(
+        ClientPlan.merchant_id == merchant.id, ClientPlan.customer_id.in_(ids),
+        ClientPlan.status == "ACTIVE",
+    ).order_by(ClientPlan.created_at.desc())))
+    return [{
+        "id": row.id, "name": row.full_name, "last_four": row.phone_number[-4:],
+        "messages_ok": bool(row.messages_ok_at and not row.messages_stopped_at),
+        "people": [{"id": person.id, "name": person.name}
+                   for person in household if person.customer_id == row.id],
+        "last_visit": visit.booking_date if (visit := next(
+            (visit for visit in visits if visit.customer_id == row.id), None,
+        )) else None,
+        "last_service_id": visit.service_id if visit else None,
+        "last_service": visit.service_title if visit else None,
+        "plans": [{"id": plan.id, "person_id": plan.person_id, "name": plan.name}
+                  for plan in plans if plan.customer_id == row.id],
+    } for row in rows]
+
+
+@router.get("/next-free")
+async def next_free(
+    merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock, response: Response,
+    service_id: UUID, day: date | None = None, variant_id: UUID | None = None,
+    additional_service_ids: Annotated[list[UUID] | None, Query(max_length=3)] = None,
+    add_on_ids: Annotated[list[UUID] | None, Query(max_length=3)] = None,
+):
+    response.headers["Cache-Control"] = "no-store"
+    service = await db.scalar(select(Service).where(
+        Service.id == service_id, Service.merchant_id == merchant.id, Service.is_active.is_(True),
+    ))
+    if service is None:
+        raise AppError("NOT_FOUND", "Service not found", 404)
+    now = clock()
+    today = business_date(merchant, now)
+    if day and day < today:
+        raise AppError("INVALID_DATE", "Choose today or a later date", 400)
+    quote = None
+    if service.booking_mode == "APPOINTMENT" and (
+        variant_id or additional_service_ids or add_on_ids
+    ):
+        quote = await resolve_appointment(db, merchant.id, service, AppointmentSelection(
+            variant_id=variant_id, additional_service_ids=additional_service_ids or [],
+            add_on_ids=add_on_ids or [],
+        ))
+    slots = []
+    for offset in range(1 if day else 14):
+        chosen = day or today + timedelta(days=offset)
+        if quote:
+            available = await appointment_availability(
+                db, merchant, service, chosen, now, customer=False,
+                duration_minutes=quote.total.duration_minutes,
+                permitted_staff=quote.permitted_staff,
+            )
+        else:
+            available, _ = await get_availability(
+                db, merchant, service, chosen, clock, customer=False,
+            )
+        slots.extend({**slot, "day": chosen} for slot in available if slot["available"] or (
+            day is not None and slot.get("remaining_capacity") == 0
+        ))
+        if day is None and len(slots) >= 6:
+            break
+    closed = day is not None and any(
+        item.kind == "BLOCK_DAY" for item in await exceptions_for(db, merchant.id, day)
+    )
+    return {"slots": slots if day else slots[:6], "closed": closed,
+            "appointment_total": quote.total if quote else None}

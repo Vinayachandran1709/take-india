@@ -51,12 +51,13 @@ export function TodayPage() {
   const online = useOnline()
   const q = useDashboardQuery<Daily>('/merchants/me/today', { date: day, offset })
   const actions = useBookingCardActions(q.reload)
+  const reload = q.reload
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && navigator.onLine) q.reload()
+      if (document.visibilityState === 'visible' && navigator.onLine) reload()
     }, 60_000)
     return () => window.clearInterval(id)
-  }, [q.reload])
+  }, [reload])
   useEffect(() => {
     if (!saved) return
     const id = window.setTimeout(() => setSaved(''), 3500)

@@ -216,6 +216,7 @@ async def batch_availability(
     now_utc: datetime,
     *,
     exclude_booking_id: uuid.UUID | None = None,
+    allow_today_started: bool = False,
 ) -> list[dict[str, Any]]:
     now_local = require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
     if booking_date < now_local.date():
@@ -253,7 +254,8 @@ async def batch_availability(
     slots: list[dict[str, Any]] = []
     for schedule in schedules:
         session_start = local_datetime(booking_date, schedule.start_time, merchant.timezone)
-        if session_start <= now_local:
+        today_started = allow_today_started and booking_date == now_local.date()
+        if session_start <= now_local and not today_started:
             continue
         remaining = max(schedule.max_capacity - int(counts.get(schedule.id, 0)), 0)
         teacher_name = None
@@ -353,7 +355,9 @@ async def get_availability(
             db, merchant, service, booking_date, now_utc, customer=customer,
         ), None
     if service.booking_mode == BookingMode.BATCH:
-        return await batch_availability(db, merchant, service, booking_date, now_utc), None
+        return await batch_availability(
+            db, merchant, service, booking_date, now_utc, allow_today_started=not customer,
+        ), None
     return await custom_order_availability(db, merchant, service, booking_date, now_utc)
 
 async def booking_move_availability(db, merchant, service, booking, day, now, *, customer):

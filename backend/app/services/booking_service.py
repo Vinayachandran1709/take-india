@@ -16,8 +16,11 @@ from app.core.exceptions import AppError
 from app.models import (
     BatchSchedule,
     Booking,
+    BookingGuest,
     Customer,
     Merchant,
+    MoneyEntry,
+    Person,
     Service,
     ServiceCustomField,
     ServiceStaff,
@@ -92,7 +95,7 @@ async def load_public_service(db: AsyncSession, service_id: uuid.UUID) -> tuple[
 
 
 async def validate_responses(
-    db: AsyncSession, service: Service, responses: dict[str, Any]
+    db: AsyncSession, service: Service, responses: dict[str, Any], *, require_all: bool = True
 ) -> dict[str, Any]:
     fields = list(
         await db.scalars(
@@ -104,7 +107,7 @@ async def validate_responses(
             .order_by(ServiceCustomField.display_order, ServiceCustomField.id)
         )
     )
-    return validate_custom_field_responses(fields, responses)
+    return validate_custom_field_responses(fields, responses, require_all=require_all)
 
 
 async def upsert_customer(
@@ -181,6 +184,7 @@ async def appointment_resource(
     exclude_booking_id: uuid.UUID | None = None,
     permitted_staff: set[uuid.UUID] | None = None,
     buffer_minutes: int = 0,
+    outside_hours: bool = False,
 ) -> uuid.UUID | None:
     exceptions = await exceptions_for(db, merchant.id, booking_date)
     classes = await daily_sessions(db, merchant.id, booking_date, exceptions)
@@ -194,6 +198,12 @@ async def appointment_resource(
             .order_by(ServiceStaff.staff_member_id)
         )
     )
+
+    def unavailable(staff_id):
+        if outside_hours:
+            staff_exceptions = [item for item in exceptions if item.kind == "STAFF_OFF"]
+            return blocked(staff_exceptions, start_time, end_time, staff_id=staff_id)
+        return blocked(exceptions, start_time, end_time, staff_id=staff_id)
 
     if permitted_staff is not None:
         assigned_ids = [staff_id for staff_id in assigned_ids if staff_id in permitted_staff]
@@ -225,8 +235,8 @@ async def appointment_resource(
         if staff is None:
             raise AppError("NOT_FOUND", "Staff member not found", 404)
         if (
-            not staff_works(staff, booking_date, start_time, end_time)
-            or blocked(exceptions, start_time, end_time, staff_id=staff.id)
+            (not outside_hours and not staff_works(staff, booking_date, start_time, end_time))
+            or unavailable(staff.id)
             or teacher_reserved(classes, staff.id, start_time, end_time)
         ):
             raise AppError("SLOT_UNAVAILABLE", "That staff member is unavailable", 409)
@@ -245,7 +255,7 @@ async def appointment_resource(
         return staff.id
 
     if not assigned_ids:
-        if blocked(exceptions, start_time, end_time):
+        if unavailable(None):
             raise AppError("SLOT_UNAVAILABLE", "The business is closed at that time", 409)
         locked_merchant = await db.scalar(
             select(Merchant)
@@ -289,8 +299,8 @@ async def appointment_resource(
         if staff is None:
             continue
         if (
-            not staff_works(staff, booking_date, start_time, end_time)
-            or blocked(exceptions, start_time, end_time, staff_id=staff.id)
+            (not outside_hours and not staff_works(staff, booking_date, start_time, end_time))
+            or unavailable(staff.id)
             or teacher_reserved(classes, staff.id, start_time, end_time)
         ):
             continue
@@ -335,11 +345,15 @@ async def appointment_values(
     if customer:
         require_appointment_notice(merchant, start, now_utc)
     window = fitting_window(hours, payload.start_time, end.time())
+    outside_hours = not customer and getattr(payload, "any_time", False)
+    today = now_utc.astimezone(ZoneInfo(merchant.timezone)).date()
     if (
-        start <= now_utc
-        or end.date() != start.date()
-        or window is None
-        or not on_slot_grid(window[0], payload.start_time, rules.slot_interval_minutes)
+        end.date() != start.date()
+        or payload.booking_date < today
+        or (not outside_hours and (
+            start <= now_utc or window is None
+            or not on_slot_grid(window[0], payload.start_time, rules.slot_interval_minutes)
+        ))
     ):
         raise AppError("SLOT_UNAVAILABLE", "The requested slot is unavailable", 409)
 
@@ -354,6 +368,7 @@ async def appointment_values(
         now_utc=now_utc,
         permitted_staff=appointment.permitted_staff if appointment else None,
         buffer_minutes=rules.buffer_minutes,
+        outside_hours=outside_hours,
     )
     return start.time(), end.time(), staff_id, None
 
@@ -364,6 +379,8 @@ async def batch_values(
     service: Service,
     payload: BookingInitiateRequest,
     now_utc: datetime,
+    *,
+    owner: bool = False,
 ) -> tuple[time, time, uuid.UUID | None, uuid.UUID]:
     if (
         payload.batch_schedule_id is None
@@ -394,7 +411,8 @@ async def batch_values(
     if session is None:
         raise AppError("BATCH_UNAVAILABLE", "This class is unavailable on that date", 409)
     session_start = local_datetime(payload.booking_date, session.start_time, merchant.timezone)
-    if session_start <= require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone)):
+    now_local = require_aware_utc(now_utc).astimezone(ZoneInfo(merchant.timezone))
+    if session_start <= now_local and not (owner and payload.booking_date == now_local.date()):
         raise AppError("BATCH_UNAVAILABLE", "This batch is unavailable on the selected date", 409)
     if session.staff_member_id is not None:
         teacher = await db.scalar(
@@ -419,14 +437,15 @@ async def batch_values(
         ):
             raise AppError("BATCH_UNAVAILABLE", "The teacher is unavailable at this time", 409)
     count = await db.scalar(
-        select(func.count(Booking.id)).where(
+        select(func.sum(Booking.seats)).where(
             Booking.merchant_id == merchant.id,
             Booking.batch_schedule_id == schedule.id,
             Booking.booking_date == payload.booking_date,
             occupying_booking(now_utc),
         )
     )
-    if int(count or 0) >= session.max_capacity:
+    if (int(count or 0) + getattr(payload, "seats", 1) > session.max_capacity
+            and not (owner and getattr(payload, "over_capacity", False))):
         raise AppError("BATCH_FULL", "This batch has reached capacity", 409)
     if getattr(payload, "use_demo_seat", False):
         limit = getattr(service, "demo_seats_per_session", None)
@@ -509,7 +528,11 @@ async def initiate_booking(
         raise AppError("INVALID_STAFF", "This business assigns the professional for you", 400)
     if not manual:
         require_booking_window(merchant, payload.booking_date, now_utc)
-    await require_open_day(db, merchant.id, payload.booking_date)
+    allow_hours = manual and getattr(payload, "any_time", False)
+    if allow_hours and service.booking_mode != BookingMode.APPOINTMENT:
+        raise AppError("INVALID_TIME", "Other time is only available for appointments", 400)
+    if not allow_hours:
+        await require_open_day(db, merchant.id, payload.booking_date)
     appointment = None
     price = service.price
     advance_amount = amount_due_now(service, price) if v1_offline else service.advance_token_amount
@@ -538,6 +561,18 @@ async def initiate_booking(
             )
         price = appointment.total.total_price
         advance_amount = appointment.total.advance
+    seats = getattr(payload, "seats", 1) if manual else 1
+    if seats != 1 and (use_demo_seat or service.booking_mode != BookingMode.BATCH):
+        raise AppError("INVALID_SEATS", "Multiple seats are only for paid classes", 400)
+    price *= seats
+    advance_amount *= seats
+    payment = getattr(payload, "payment", None) if manual else None
+    if payment and payment.mode != "LINK":
+        advance_amount = Decimal("0.00")
+    if payment and payment.mode == "LINK" and advance_amount <= 0:
+        raise AppError("ADVANCE_REQUIRED", "This service has no advance payment", 409)
+    if payment and payment.mode == "RECEIVED" and payment.amount > price:
+        raise AppError("INVALID_AMOUNT", "The amount cannot exceed the booking total", 409)
     advance = v1_offline and advance_amount > 0
     rule, refund_hours = effective_advance_rule(merchant)
     requires_agreement = rule == "KEEP" or refund_hours > 0
@@ -554,7 +589,9 @@ async def initiate_booking(
             "Contact the business to arrange this advance booking",
             409,
         )
-    responses = await validate_responses(db, service, payload.custom_field_responses)
+    responses = await validate_responses(
+        db, service, payload.custom_field_responses, require_all=not manual,
+    )
 
     if service.booking_mode == BookingMode.APPOINTMENT:
         start_time, end_time, staff_id, schedule_id = await appointment_values(
@@ -562,7 +599,7 @@ async def initiate_booking(
         )
     elif service.booking_mode == BookingMode.BATCH:
         start_time, end_time, staff_id, schedule_id = await batch_values(
-            db, merchant, service, payload, now_utc
+            db, merchant, service, payload, now_utc, owner=manual,
         )
     else:
         start_time, end_time, staff_id, schedule_id = await custom_order_values(
@@ -570,11 +607,19 @@ async def initiate_booking(
         )
 
     customer = await upsert_customer(db, merchant.id, payload.customer_name, payload.customer_phone)
+    if payload.whatsapp_consent:
+        customer.messages_ok_at = now_utc
+        customer.messages_ok_version = CONSENT_TEXT_VERSION
     if not manual and getattr(payload, "offers_consent", False):
         customer.offers_opt_in_at = now_utc
         customer.offers_opt_in_version = CONSENT_TEXT_VERSION
         customer.offers_opt_out_at = None
+    person = None
+    if manual and (getattr(payload, "person_id", None) or getattr(payload, "person_name", None)):
+        person = await resolve_owner_person(db, merchant.id, customer, payload)
     is_demo = getattr(service, "is_free_demo", False) or use_demo_seat
+    if is_demo and seats != 1:
+        raise AppError("INVALID_SEATS", "A free trial uses one seat", 400)
     if is_demo:
         await require_demo_eligibility(db, merchant.id, customer.id)
     payable = advance_amount if advance_amount > Decimal("0.00") else price
@@ -587,7 +632,7 @@ async def initiate_booking(
     hold_expires_at = now_utc + timedelta(
         minutes=(30 if manual else 15) if v1_offline else get_settings().booking_hold_minutes
     )
-    return await insert_booking_with_retry(
+    booking = await insert_booking_with_retry(
         db,
         {
             "merchant_id": merchant.id,
@@ -620,6 +665,10 @@ async def initiate_booking(
             ),
             "service_id": service.id,
             "customer_id": customer.id,
+            "source": "OWNER" if manual else "STORE",
+            "request_id": getattr(payload, "request_id", None) if manual else None,
+            "person_id": person.id if person is not None else None,
+            "seats": seats,
             "whatsapp_consent_at": now_utc if payload.whatsapp_consent else None,
             "consent_text_version": CONSENT_TEXT_VERSION if payload.whatsapp_consent else None,
             "staff_member_id": staff_id,
@@ -641,6 +690,44 @@ async def initiate_booking(
         payload.booking_date,
         reference_factory,
     )
+    if manual and seats > 1:
+        db.add_all(BookingGuest(
+            merchant_id=merchant.id, booking_id=booking.id, name=name, sort_order=index,
+            person_id=person.id if person is not None and index == 0 else None,
+        ) for index, name in enumerate(payload.guest_names))
+    if payment and payment.mode == "RECEIVED":
+        booking.amount_paid = payment.amount
+        booking.advance_status = "RECEIVED"
+        booking.payment_received_at = now_utc
+        booking.payment_status = (
+            PaymentStatus.FULLY_PAID if payment.amount == price else PaymentStatus.ADVANCE_PAID
+        )
+        db.add(MoneyEntry(merchant_id=merchant.id, booking_id=booking.id, amount=payment.amount,
+                          method=payment.method, kind="VISIT",
+                          received_on=now_utc.astimezone(ZoneInfo(merchant.timezone)).date()))
+    return booking
+
+
+async def resolve_owner_person(db, merchant_id, customer, payload):
+    query = select(Person).where(
+        Person.merchant_id == merchant_id, Person.customer_id == customer.id,
+        Person.is_active.is_(True),
+    )
+    if payload.person_id:
+        item = await db.scalar(query.where(Person.id == payload.person_id))
+        if item is None:
+            raise AppError("NOT_FOUND", "Person not found", 404)
+        return item
+    name = payload.person_name.strip()
+    existing = await db.scalar(query.where(func.lower(Person.name) == name.lower()))
+    if existing:
+        return existing
+    if await db.scalar(select(func.count()).select_from(query.subquery())) >= 10:
+        raise AppError("PEOPLE_LIMIT", "This client already has ten active people", 409)
+    item = Person(merchant_id=merchant_id, customer_id=customer.id, name=name)
+    db.add(item)
+    await db.flush()
+    return item
 
 
 async def require_demo_eligibility(db, merchant_id, customer_id):

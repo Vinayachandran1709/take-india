@@ -19,7 +19,7 @@ def generic_note(field) -> bool:
 
 
 def validate_custom_field_responses(
-    fields: list[ServiceCustomField], responses: dict[str, Any]
+    fields: list[ServiceCustomField], responses: dict[str, Any], *, require_all: bool = True
 ) -> dict[str, Any]:
     errors: list[dict[str, str]] = []
     by_label = {field.field_label: field for field in fields}
@@ -28,7 +28,7 @@ def validate_custom_field_responses(
         errors.append({"field": unknown, "message": "Unexpected custom field"})
 
     for label, field in by_label.items():
-        required = field.is_required and not generic_note(field)
+        required = require_all and field.is_required and not generic_note(field)
         present = label in responses
         if required and not present:
             errors.append({"field": label, "message": "This field is required"})
