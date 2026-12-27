@@ -6,6 +6,7 @@ const { root, env } = require('./runtime.cjs');
 const guard = require('./local-target.cjs');
 const io = { cwd: root, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true };
 const previous = '10ac00000006';
+const stageOne = '10ac00000007';
 let stage = 'prepare';
 try {
   guard.rejectInheritedConfiguration();
@@ -28,8 +29,8 @@ try {
       TAKE_INDIA_ENV_FILE: path.join(root, 'work', '__disabled_env_file__'),
       PYTHONPATH: path.join(root, 'work', 'python-deps') },
   });
-  const upgrade = sql('upgrade', previous, guard.revision);
-  const downgrade = sql('downgrade', guard.revision, previous);
+  const upgrade = sql('upgrade', previous, stageOne);
+  const downgrade = sql('downgrade', stageOne, previous);
   const runSql = (input, expectedError) => {
     guard.inspectContainer(target.container_id, 'full');
     if (guard.codeSha() !== target.code_sha) throw Error();
@@ -42,9 +43,11 @@ try {
     return result.stdout.trim();
   };
   const current = () => runSql('SELECT version_num FROM alembic_version;');
+  stage = 'prepare-stage-one';
+  runSql(sql('downgrade', guard.revision, stageOne));
   stage = 'wrong-head';
   runSql(upgrade, 'Unexpected migration version');
-  if (current() !== guard.revision) throw Error();
+  if (current() !== stageOne) throw Error();
   stage = 'clean-downgrade';
   runSql(downgrade);
   if (current() !== previous) throw Error();
@@ -68,7 +71,7 @@ try {
 
   stage = 'upgrade-backfill';
   runSql(upgrade);
-  if (current() !== guard.revision || runSql([
+  if (current() !== stageOne || runSql([
     "SELECT (SELECT advance_rule = 'KEEP' FROM merchants WHERE slug='legacy-keep')",
     "AND (SELECT advance_rule = 'REFUND_UNTIL' FROM merchants WHERE slug='legacy-pilot')",
     "AND (SELECT payment_mode = 'NONE' FROM services WHERE title='at venue')",
@@ -89,15 +92,16 @@ try {
   stage = 'data-preserving-downgrade';
   runSql("UPDATE merchants SET upi_button_enabled=true WHERE slug='legacy-keep';");
   runSql(downgrade, 'Preserve Stage 1 data');
-  if (current() !== guard.revision) throw Error();
+  if (current() !== stageOne) throw Error();
   runSql("UPDATE merchants SET upi_button_enabled=false WHERE slug='legacy-keep';");
   runSql("UPDATE customers SET offers_opt_in_at=now();");
   runSql(downgrade, 'Preserve Stage 1 data');
-  if (current() !== guard.revision) throw Error();
+  if (current() !== stageOne) throw Error();
   runSql("UPDATE customers SET offers_opt_in_at=NULL;");
   runSql(downgrade);
   if (current() !== previous) throw Error();
   runSql(upgrade);
+  runSql(sql('upgrade', stageOne, guard.revision));
   guard.verifyApproval({ mode: 'full', requireEmpty: false });
   console.log('STAGE_1_SCHEMA_REHEARSAL=PASS run=' + target.run_id + ' code=' + target.code_sha);
 } catch {

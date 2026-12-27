@@ -40,7 +40,7 @@ class ScheduleException(Base):
         UniqueConstraint("merchant_id", "request_id", name="uq_exception_request"),
         UniqueConstraint("merchant_id", "last_request_id", name="uq_exception_last_request"),
         CheckConstraint("kind IN ('CANCEL_SESSION','CHANGE_SESSION','EXTRA_SESSION',"
-                        "'BLOCK_DAY','STAFF_OFF')", name="exception_kind"),
+                        "'BLOCK_DAY','STAFF_OFF','BLOCK_HOURS')", name="exception_kind"),
         CheckConstraint("max_capacity IS NULL OR max_capacity > 0", name="exception_capacity"),
         Index("ix_exception_merchant_date_active", "merchant_id", "booking_date", "is_active"),
     )

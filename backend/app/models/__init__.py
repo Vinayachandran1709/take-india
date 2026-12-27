@@ -28,6 +28,22 @@ from app.models.stage_1 import (
     MerchantFaq,
     MerchantSlugAlias,
 )
+from app.models.stage_2 import (
+    BookingGuest,
+    ClassMark,
+    ClientMessage,
+    ClientPlan,
+    ClientPlanService,
+    ImportRun,
+    MoneyEntry,
+    NextVisit,
+    Person,
+    PlanBatch,
+    PlanDue,
+    PlanLink,
+    PlanOffer,
+    PlanOfferService,
+)
 from app.models.waitlist import WaitlistEntry
 
 __all__ = [
@@ -60,4 +76,18 @@ __all__ = [
     "MerchantFaq",
     "MerchantSlugAlias",
     "WaitlistEntry",
+    "BookingGuest",
+    "ClassMark",
+    "ClientMessage",
+    "ClientPlan",
+    "ClientPlanService",
+    "ImportRun",
+    "MoneyEntry",
+    "NextVisit",
+    "Person",
+    "PlanBatch",
+    "PlanDue",
+    "PlanLink",
+    "PlanOffer",
+    "PlanOfferService",
 ]

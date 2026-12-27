@@ -202,6 +202,12 @@ def offline(head):
             sql = guarded_sql(sql, baseline, destination).rstrip()
             expected = ROOT / "docs/migrations" / f"pilot_{file}.sql"
             check(sql == expected.read_text("utf8").rstrip(), file + " SQL matches")
+        prior = "10ac00000007"
+        stage_two = guarded_sql(run("alembic", "upgrade", f"{prior}:{head}", "--sql"), prior, head)
+        check(
+            stage_two == (ROOT / "docs/migrations/stage_2_upgrade.sql").read_text("utf8"),
+            "Stage 2 one-step SQL matches",
+        )
         tests = (
             "release_dry_run",
             "v1_readiness",

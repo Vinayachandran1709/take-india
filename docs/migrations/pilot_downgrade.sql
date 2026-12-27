@@ -2,11 +2,128 @@ BEGIN;
 
 DO $$ BEGIN
     IF (SELECT count(*) FROM alembic_version) <> 1
-       OR NOT EXISTS (SELECT FROM alembic_version WHERE version_num = '10ac00000007') THEN
+       OR NOT EXISTS (SELECT FROM alembic_version WHERE version_num = '10ac00000008') THEN
         RAISE EXCEPTION 'Unexpected migration version; stop and reconcile';
     END IF;
 END $$;
 
+
+-- Running downgrade 10ac00000008 -> 10ac00000007
+
+DO $$ BEGIN
+        IF EXISTS (SELECT FROM import_runs) OR EXISTS (SELECT FROM client_messages) OR EXISTS (SELECT FROM next_visits) OR EXISTS (SELECT FROM money_entries) OR EXISTS (SELECT FROM plan_links) OR EXISTS (SELECT FROM plan_uses) OR EXISTS (SELECT FROM class_marks) OR EXISTS (SELECT FROM booking_guests) OR EXISTS (SELECT FROM plan_dues) OR EXISTS (SELECT FROM plan_batches) OR EXISTS (SELECT FROM client_plan_services) OR EXISTS (SELECT FROM client_plans) OR EXISTS (SELECT FROM plan_offer_services) OR EXISTS (SELECT FROM plan_offers) OR EXISTS (SELECT FROM people)
+        OR EXISTS (SELECT FROM merchants WHERE business_vertical IS NOT NULL
+            AND business_vertical NOT IN ('SALON','BRIDAL_STUDIO','NAIL_STUDIO','YOGA_DANCE','BEAUTY_CLINIC','HEALTH_WELLNESS'))
+        OR EXISTS (SELECT FROM merchants WHERE settings_pin_hash IS NOT NULL OR settings_pin_failures <> 0
+            OR settings_pin_locked_until IS NOT NULL OR station_limit IS NOT NULL OR public_booking_limit <> 5
+            OR morning_message_hour IS DISTINCT FROM 8 OR NOT monthly_report_email OR review_url IS NOT NULL
+            OR setup_marks <> '{}'::jsonb OR setup_hidden_at IS NOT NULL)
+        OR EXISTS (SELECT FROM auth_sessions WHERE settings_unlocked_until IS NOT NULL)
+        OR EXISTS (SELECT FROM services WHERE repeat_after_days IS NOT NULL OR before_visit_note IS NOT NULL)
+        OR EXISTS (SELECT FROM bookings WHERE person_id IS NOT NULL OR seats <> 1 OR source <> 'STORE'
+            OR request_id IS NOT NULL OR series_id IS NOT NULL
+            OR client_plan_id IS NOT NULL OR original_total IS NOT NULL)
+        OR EXISTS (SELECT FROM customers WHERE messages_ok_at IS NOT NULL
+            OR messages_ok_version IS NOT NULL OR messages_stopped_at IS NOT NULL)
+        OR EXISTS (SELECT FROM schedule_exceptions WHERE kind = 'BLOCK_HOURS')
+        THEN RAISE EXCEPTION 'Preserve Stage 2 data and settings; use a forward fix.';
+        END IF;
+    END $$;
+
+DROP INDEX uq_booking_demo_customer;
+
+CREATE UNIQUE INDEX uq_booking_demo_customer ON bookings (merchant_id, customer_id)
+        WHERE is_demo AND booking_status <> 'CANCELLED';
+
+DROP INDEX ix_bookings_series_id;
+
+ALTER TABLE bookings DROP CONSTRAINT fk_bookings_person_tenant,
+        DROP CONSTRAINT fk_bookings_plan_tenant, DROP CONSTRAINT uq_bookings_request;
+
+DROP TABLE import_runs;
+
+DROP TABLE client_messages;
+
+DROP TABLE next_visits;
+
+DROP TABLE money_entries;
+
+DROP TABLE plan_links;
+
+DROP TABLE plan_uses;
+
+DROP TABLE class_marks;
+
+DROP TABLE booking_guests;
+
+DROP TABLE plan_dues;
+
+DROP TABLE plan_batches;
+
+DROP TABLE client_plan_services;
+
+DROP TABLE client_plans;
+
+DROP TABLE plan_offer_services;
+
+DROP TABLE plan_offers;
+
+DROP TABLE people;
+
+ALTER TABLE merchants DROP CONSTRAINT ck_merchants_merchant_business_vertical,
+        ADD CONSTRAINT ck_merchants_merchant_business_vertical
+            CHECK (business_vertical IS NULL OR business_vertical IN ('SALON','BRIDAL_STUDIO','NAIL_STUDIO','YOGA_DANCE','BEAUTY_CLINIC','HEALTH_WELLNESS'));
+
+ALTER TABLE schedule_exceptions DROP CONSTRAINT ck_schedule_exceptions_exception_kind,
+        ADD CONSTRAINT ck_schedule_exceptions_exception_kind CHECK (kind IN ('CANCEL_SESSION','CHANGE_SESSION','EXTRA_SESSION','BLOCK_DAY','STAFF_OFF'));
+
+ALTER TABLE bookings DROP COLUMN person_id;
+
+ALTER TABLE bookings DROP COLUMN seats;
+
+ALTER TABLE bookings DROP COLUMN source;
+
+ALTER TABLE bookings DROP COLUMN request_id;
+
+ALTER TABLE bookings DROP COLUMN series_id;
+
+ALTER TABLE bookings DROP COLUMN client_plan_id;
+
+ALTER TABLE bookings DROP COLUMN original_total;
+
+ALTER TABLE customers DROP COLUMN messages_ok_at;
+
+ALTER TABLE customers DROP COLUMN messages_ok_version;
+
+ALTER TABLE customers DROP COLUMN messages_stopped_at;
+
+ALTER TABLE services DROP COLUMN repeat_after_days;
+
+ALTER TABLE services DROP COLUMN before_visit_note;
+
+ALTER TABLE auth_sessions DROP COLUMN settings_unlocked_until;
+
+ALTER TABLE merchants DROP COLUMN settings_pin_hash;
+
+ALTER TABLE merchants DROP COLUMN settings_pin_failures;
+
+ALTER TABLE merchants DROP COLUMN settings_pin_locked_until;
+
+ALTER TABLE merchants DROP COLUMN station_limit;
+
+ALTER TABLE merchants DROP COLUMN public_booking_limit;
+
+ALTER TABLE merchants DROP COLUMN morning_message_hour;
+
+ALTER TABLE merchants DROP COLUMN monthly_report_email;
+
+ALTER TABLE merchants DROP COLUMN review_url;
+
+ALTER TABLE merchants DROP COLUMN setup_marks;
+
+ALTER TABLE merchants DROP COLUMN setup_hidden_at;
+
+UPDATE alembic_version SET version_num='10ac00000007' WHERE alembic_version.version_num = '10ac00000008';
 
 -- Running downgrade 10ac00000007 -> 10ac00000006
 

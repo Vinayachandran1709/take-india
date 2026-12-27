@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from app.core.config import DEFAULT_BILLING_TRIAL_DAYS
 
-EXPECTED_SCHEMA_REVISION = "10ac00000007"
+EXPECTED_SCHEMA_REVISION = "10ac00000008"
 REQUIRED_SETTINGS = (
     "database_url",
     "direct_database_url",

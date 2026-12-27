@@ -61,9 +61,24 @@ async def count_rows(db, model, *conditions):
 
 
 async def erase_customer(db, merchant, phone, *, apply):
-    from sqlalchemy import delete, select, update
+    from sqlalchemy import delete, or_, select, update
 
-    from app.models import Booking, BookingManagementLink, Customer, CustomerMessageTask, MessageLog
+    from app.models import (
+        Booking,
+        BookingGuest,
+        BookingManagementLink,
+        ClientMessage,
+        ClientPlan,
+        Customer,
+        CustomerMessageTask,
+        MessageLog,
+        MoneyEntry,
+        NextVisit,
+        Person,
+        PlanDue,
+        PlanLink,
+        PlanUse,
+    )
 
     identifier = await db.scalar(select(Customer.id).where(
         Customer.merchant_id == merchant.id, Customer.phone_number == phone,
@@ -72,6 +87,12 @@ async def erase_customer(db, merchant, phone, *, apply):
         return {"customers": 0, "bookings": 0, "links": 0, "messages": 0, "tasks": 0}
     booked = select(Booking.id).where(
         Booking.merchant_id == merchant.id, Booking.customer_id == identifier,
+    )
+    plans = select(ClientPlan.id).where(
+        ClientPlan.merchant_id == merchant.id, ClientPlan.customer_id == identifier,
+    )
+    people = select(Person.id).where(
+        Person.merchant_id == merchant.id, Person.customer_id == identifier,
     )
     related = {"links": BookingManagementLink, "messages": MessageLog, "tasks": CustomerMessageTask}
     results = {
@@ -82,8 +103,16 @@ async def erase_customer(db, merchant, phone, *, apply):
         results[name] = await count_rows(
             db, model, model.merchant_id == merchant.id, model.booking_id.in_(booked),
         )
+    for name, model, relation in (
+        ("people", Person, Person.id.in_(people)),
+        ("plan_links", PlanLink, PlanLink.client_plan_id.in_(plans)),
+        ("client_messages", ClientMessage, ClientMessage.customer_id == identifier),
+        ("next_visits", NextVisit, NextVisit.customer_id == identifier),
+    ):
+        results[name] = await count_rows(db, model, model.merchant_id == merchant.id, relation)
     if not apply:
         return results
+    await db.execute(plans.order_by(ClientPlan.id).with_for_update())
     await db.execute(booked.order_by(Booking.id).with_for_update())
     customer = await db.scalar(select(Customer).where(
         Customer.merchant_id == merchant.id, Customer.id == identifier,
@@ -91,6 +120,30 @@ async def erase_customer(db, merchant, phone, *, apply):
     customer.full_name = "Deleted customer"
     customer.phone_number = "deleted-" + token_hex(4)
     customer.offers_opt_in_at = customer.offers_opt_in_version = customer.offers_opt_out_at = None
+    customer.messages_ok_at = customer.messages_ok_version = customer.messages_stopped_at = None
+    for model, condition in (
+        (PlanLink, PlanLink.client_plan_id.in_(plans)),
+        (ClientMessage, ClientMessage.customer_id == identifier),
+        (NextVisit, NextVisit.customer_id == identifier),
+    ):
+        await db.execute(delete(model).where(model.merchant_id == merchant.id, condition))
+    await db.execute(update(Person).where(
+        Person.merchant_id == merchant.id, Person.id.in_(people),
+    ).values(name="Deleted person", notes=None, is_active=False))
+    await db.execute(update(BookingGuest).where(
+        BookingGuest.merchant_id == merchant.id,
+        or_(BookingGuest.booking_id.in_(booked), BookingGuest.person_id.in_(people)),
+    ).values(name="Deleted person"))
+    await db.execute(update(PlanDue).where(
+        PlanDue.merchant_id == merchant.id, PlanDue.client_plan_id.in_(plans),
+    ).values(txn_ref=None))
+    await db.execute(update(PlanUse).where(
+        PlanUse.merchant_id == merchant.id, PlanUse.client_plan_id.in_(plans),
+    ).values(note=None))
+    await db.execute(update(MoneyEntry).where(
+        MoneyEntry.merchant_id == merchant.id,
+        or_(MoneyEntry.booking_id.in_(booked), MoneyEntry.client_plan_id.in_(plans)),
+    ).values(note=None, before=None))
     for model in related.values():
         await db.execute(delete(model).where(
             model.merchant_id == merchant.id, model.booking_id.in_(booked),
@@ -107,11 +160,22 @@ async def erase_customer(db, merchant, phone, *, apply):
 
 
 async def merchant_counts(db, merchant):
-    from app.models import BillingPayment, Booking, Customer, MediaAsset, MerchantFaq, Service
+    from app.models import (
+        BillingPayment,
+        Booking,
+        ClientPlan,
+        Customer,
+        MediaAsset,
+        MerchantFaq,
+        MoneyEntry,
+        Person,
+        Service,
+    )
 
     models = {
         "services": Service, "customers": Customer, "bookings": Booking, "photos": MediaAsset,
         "questions": MerchantFaq, "billing_payments_kept": BillingPayment,
+        "people": Person, "plans": ClientPlan, "money_entries": MoneyEntry,
     }
     return {name: await count_rows(db, model, model.merchant_id == merchant.id)
             for name, model in models.items()}
@@ -126,20 +190,35 @@ async def erase_merchant(db, merchant, *, apply):
         BillingPayment,
         BillingWebhookEvent,
         Booking,
+        BookingGuest,
         BookingManagementLink,
+        ClassMark,
+        ClientMessage,
+        ClientPlan,
+        ClientPlanService,
         ContactCheck,
         Customer,
         CustomerMessageTask,
+        ImportRun,
         MediaAsset,
         MerchantFaq,
         MerchantPaymentConfig,
         MerchantSlugAlias,
         MessageLog,
+        MoneyEntry,
+        NextVisit,
         OperatingHour,
         PasswordReset,
         PaymentCaptureAnomaly,
         PaymentTransaction,
         PaymentWebhookEvent,
+        Person,
+        PlanBatch,
+        PlanDue,
+        PlanLink,
+        PlanOffer,
+        PlanOfferService,
+        PlanUse,
         ScheduleException,
         Service,
         ServiceCustomField,
@@ -176,7 +255,10 @@ async def erase_merchant(db, merchant, *, apply):
     ))
     for model in (
         PaymentTransaction, MerchantPaymentConfig, BookingManagementLink, CustomerMessageTask,
-        MessageLog, MediaAsset, Booking, ScheduleException, BatchSchedule, ServiceCustomField,
+        MessageLog, MediaAsset, ClientMessage, NextVisit, MoneyEntry, PlanUse, ClassMark,
+        BookingGuest, Booking, PlanLink, PlanDue, ClientPlanService, PlanBatch, ClientPlan,
+        PlanOfferService, PlanOffer, Person, ImportRun, ScheduleException, BatchSchedule,
+        ServiceCustomField,
         ServiceStaff, Service, StaffMember, OperatingHour, Customer, MerchantFaq, MerchantSlugAlias,
         ContactCheck, AuthSession, PasswordReset,
     ):
@@ -195,10 +277,15 @@ async def erase_merchant(db, merchant, *, apply):
             "business_vertical", "area", "owner_alert_phone", "maps_url", "city",
             "logo_url", "cover_image_url", "address", "google_place_id", "upi_id",
             "upi_payee_name", "email_verified_at", "alert_phone_verified",
-            "onboarding_service_hash",
+            "onboarding_service_hash", "settings_pin_hash", "settings_pin_locked_until",
+            "station_limit", "review_url", "setup_hidden_at",
         ):
             setattr(merchant, field, None)
         merchant.upi_button_enabled = False
+        merchant.settings_pin_failures = 0
+        merchant.morning_message_hour = None
+        merchant.monthly_report_email = False
+        merchant.setup_marks = {}
     else:
         await db.delete(merchant)
     return report, objects
