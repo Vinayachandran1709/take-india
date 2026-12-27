@@ -11,4 +11,3 @@ function listen(onChange: () => void) {
 
 export const isOnline = () => navigator.onLine
 export const useOnline = () => useSyncExternalStore(listen, isOnline)
-

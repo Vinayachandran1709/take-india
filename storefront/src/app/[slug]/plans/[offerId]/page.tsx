@@ -12,7 +12,7 @@ export default async function JoinPlanPage({ params }: PageProps<"/[slug]/plans/
   const [store, plans] = await Promise.all([getStorefront(slug), getPlanOffers(slug)]);
   const offer = plans.find(item => item.id === offerId);
   if (!store || !offer) notFound();
-  const today = merchantToday(store.merchant.timezone);
+  const today = store.merchant.today ?? merchantToday(store.merchant.timezone);
   const limit = new Date(today + "T00:00:00Z");
   limit.setUTCDate(limit.getUTCDate() + 14);
   return <main className="mx-auto max-w-xl px-5 py-10">

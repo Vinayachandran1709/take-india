@@ -97,7 +97,14 @@ function Frame({ children }: { children: ReactNode }) {
   const isBilling = location.pathname.startsWith(base + '/billing')
   const isMore = location.pathname === links.more.to
   const included = [bookingsLink, clientsLink, ...Object.values(links)].find(link => link.to === location.pathname)
-  const detail = location.pathname.match(/^\/dashboard\/(bookings|clients)\//)?.[1]
+  const nested = [
+    [base + '/clients/import', 'Import from Excel', links.clients.to],
+    [base + '/setup', 'Finish setting up', links.settings.to],
+    [base + '/classes/', 'Class attendance', links.timetable.to],
+    [base + '/bookings/', 'Booking', links.bookings.to],
+    [base + '/clients/', 'Client', links.clients.to],
+    [base + '/plans/', 'Plan', links.plans.to],
+  ].find(([route]) => location.pathname === route || (route.endsWith('/') && location.pathname.startsWith(route)))
   const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: merchant?.timezone }).format()
 
   return <QuickAddContext.Provider value={openAdd}>
@@ -112,9 +119,9 @@ function Frame({ children }: { children: ReactNode }) {
         </nav>
       </aside>
       <header className="flex h-14 items-center gap-2 bg-[#123c2d] px-4 text-white lg:hidden">
-        {detail && <Link to={base + '/' + detail} className="grid min-h-11 min-w-11 place-items-center" aria-label="Back"><ArrowLeft size={21}/></Link>}
+        {nested && <Link to={nested[2]} className="grid min-h-11 min-w-11 place-items-center" aria-label="Back"><ArrowLeft size={21}/></Link>}
         <div className="min-w-0">
-          <p className="truncate font-bold">{today ? 'Today' : included?.label ?? (detail === 'clients' ? 'Client' : 'Booking')}</p>
+          <p className="truncate font-bold">{today ? 'Today' : included?.label ?? nested?.[1]}</p>
           {today && <p className="truncate text-[13px] text-[#dce4df]">{merchant?.business_name} · {date}</p>}
         </div>
       </header>

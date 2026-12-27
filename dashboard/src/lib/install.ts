@@ -57,4 +57,3 @@ export function installHelp() {
   if (/iPhone|iPad|iPod/i.test(agent)) return 'Tap Share, then Add to Home Screen.'
   return 'Open your browser menu and choose Add to home screen.'
 }
-

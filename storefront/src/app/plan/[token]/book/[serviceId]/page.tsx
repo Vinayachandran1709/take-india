@@ -16,10 +16,11 @@ export default async function PlanBookingPage({ params }: PageProps<"/plan/[toke
   const store = await getStorefront(plan.slug);
   const service = store?.services.find(item => item.id === serviceId);
   if (!store || !service) notFound();
+  const today = store.merchant.today ?? merchantToday(store.merchant.timezone);
   return <main className="mx-auto max-w-xl px-5 py-10">
     <h1 className="mb-4 text-3xl font-bold">Book {service.title} with your plan</h1>
     <BookingForm slug={plan.slug} service={service} businessName={plan.business_name}
-      businessVertical={store.merchant.business_vertical} minDate={merchantToday(store.merchant.timezone)}
+      businessVertical={store.merchant.business_vertical} minDate={today}
       maxDate={store.merchant.booking_window_end} initialDate="" initialSession=""
       privatePlan={{ token, name: plan.customer_name, phone: plan.customer_phone }}/>
   </main>;

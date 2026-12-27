@@ -15,4 +15,3 @@ export function InstallPanel({ onClose }: { onClose: () => void }) {
     {error && <p role="alert" className="mt-3">{error}</p>}
   </Sheet>
 }
-

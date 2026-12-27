@@ -31,4 +31,3 @@ export function Sheet({ title, children, onClose }: {
     <div className="sheet-content">{children}</div>
   </dialog>
 }
-

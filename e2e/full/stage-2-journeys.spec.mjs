@@ -129,7 +129,8 @@ test('Stage 2 staff without an unlock can book and cannot change UPI, open Money
     if (route.endsWith('settings')) {
       await lock.getByLabel('Owner PIN',{exact:true}).fill('7092');
       await lock.getByRole('button',{name:'Unlock',exact:true}).click();
-      await expect(page.getByRole('heading',{name:'Owner PIN',exact:true})).toBeVisible();
+      await expect(page.getByRole('button',{name:'Lock now',exact:true})).toBeVisible();
+      await expect(lock).toHaveCount(0);
       await shot(page,'owner-settings');
       await page.getByRole('button',{name:'Lock now',exact:true}).click();
       await expect(page).toHaveURL(DASH+'/dashboard');
@@ -163,6 +164,7 @@ test('Stage 2 class students import and class attendance see the same household 
   await shot(page,'clients',true);
   await page.getByRole('link',{name:'Synthetic Student 1',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Synthetic Student 1',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'People',exact:true})).toBeVisible();
   await shot(page,'client-profile');
   await result(await owner.call('PATCH','/services/'+owner.service.id,{demo_seats_per_session:1}));
   for (const [name,phone,trial] of [
@@ -210,7 +212,7 @@ test('Stage 2 class students import and class attendance see the same household 
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await expect(attention.getByRole('button',{name:'Received',exact:true})).toHaveCount(0);
   await page.goto(privatePlan.url);
-  await expect(page.getByText(/Paid till 2030-02-/)).toBeVisible();
+  await expect(page.getByText('active · Paid till 2030-01-31',{exact:true})).toBeVisible();
 });
 
 test('Stage 2 setup checklist and one request for storefront availability', async ({page}) => {
@@ -460,9 +462,10 @@ test('Stage 2 a ten-session plan is joined, paid, used and adjusted', async ({pa
   await expect(page.getByText(/10 sessions left/)).toBeVisible();
   await shot(page,'active-private-plan');
   await page.getByRole('link',{name:'Synthetic service',exact:true}).click();
+  await page.getByLabel('Booking date',{exact:true}).fill(DAY);
   await page.getByRole('button',{name:'10:00 AM',exact:true}).click();
   await expect(page.getByText('Included in your plan',{exact:true})).toBeVisible();
-  const created=page.waitForResponse(r=>r.url()===API+'/bookings/initiate' && r.request().method()==='POST');
+  const created=page.waitForResponse(r=>r.url()===API+'/plans/book' && r.request().method()==='POST');
   await page.getByRole('button',{name:'Confirm booking',exact:true}).click();
   const booking=await result(await created,201);
   await expect(page.getByText('Booking confirmed!',{exact:true})).toBeVisible();
@@ -570,8 +573,8 @@ test('Stage 2 a new owner completes all eight setup steps', async ({page,context
   const owner=await ownerSession(page.request,merchant,email,password,nonce.csrf_token);
   await verifyAlertPhone(owner);
   await page.goto(DASH+'/dashboard/setup');
-  await page.getByRole('button',{name:"I don't take advance payment",exact:true}).click();
-  await expect(page.getByRole('button',{name:"I don't take advance payment",exact:true})).toHaveCount(0);
+  const payment=page.getByRole('listitem').filter({has:page.getByRole('heading',{name:'5. Payment',exact:true})});
+  await expect(payment.getByText('Done',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:"I'm starting new",exact:true}).click();
   await expect(page.getByRole('button',{name:"I'm starting new",exact:true})).toHaveCount(0);
   await page.getByRole('link',{name:'Open Common questions',exact:true}).click();
@@ -607,4 +610,35 @@ test('Stage 2 a new owner completes all eight setup steps', async ({page,context
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await expect(page.getByRole('status')).toHaveText('Test booking cancelled.');
   await expect(page.getByText('8 of 8',{exact:true})).toBeVisible();
+});
+
+test('Stage 2 owner day and Quick add keep controls reachable with long text', async ({page}) => {
+  const owner=await createOwner(page.request);
+  await result(await owner.call('PATCH','/services/'+owner.service.id,{price:'100000'}));
+  const longName='Synthetic Customer With a Very Long Name for a Booking Who Is Bringing Another Person to the Appointment';
+  await book(owner,{customer_name:longName});
+  await page.setViewportSize({width:page.viewportSize().width<500?360:1280,height:850});
+  await page.goto(DASH+'/dashboard');
+  await page.getByRole('button',{name:/^Tomorrow/}).waitFor();
+  await clock(page.request,'2030-01-06T00:00:00Z');
+  await owner.login();
+  await page.reload();
+  await page.getByRole('button',{name:/^Tomorrow/}).click();
+  const card=page.getByRole('listitem').filter({has:page.getByRole('heading',{name:longName,exact:true})});
+  await expect(card).toContainText(/₹1,00,000/);
+  expect(await card.getByRole('link',{name:/^(Call|Chat)$/}).count()).toBe(2);
+  await page.addStyleTag({content:'html { font-size: 200% !important; }'});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await shot(page,'today-large-text',true);
+  await page.getByRole('button',{name:'Quick add',exact:true}).first().click();
+  const quick=page.getByRole('dialog',{name:'Quick add'});
+  const field=quick.getByLabel('Phone or name',{exact:true});
+  await field.focus();
+  await expect(field).toBeFocused();
+  await page.setViewportSize({width:page.viewportSize().width,height:460});
+  const submit=quick.getByRole('button',{name:'Add booking',exact:true});
+  await submit.scrollIntoViewIfNeeded();
+  await expect(submit).toBeInViewport();
+  await quick.getByRole('button',{name:'Close',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Quick add',exact:true}).first()).toBeFocused();
 });

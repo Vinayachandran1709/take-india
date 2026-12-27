@@ -330,4 +330,3 @@ class ImportRun(Record, Base):
     kind: Mapped[str] = mapped_column(String(24))
     rows_created: Mapped[int] = mapped_column(Integer)
     rows_updated: Mapped[int] = mapped_column(Integer)
-

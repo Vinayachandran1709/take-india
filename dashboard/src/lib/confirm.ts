@@ -9,4 +9,3 @@ export function useConfirm() {
   if (!confirm) throw Error('ConfirmProvider is required')
   return confirm
 }
-
