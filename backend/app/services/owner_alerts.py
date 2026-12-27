@@ -31,6 +31,7 @@ REMINDER = "OWNER_PAYMENT_REMINDER"
 PLAN_CHECK = "PLAN_CHECK"
 PLAN_REQUEST = "PLAN_REQUEST"
 OWNER_DAY = "OWNER_DAY"
+MONTHLY_REPORT = "MONTHLY_REPORT"
 LEGACY_PLAN_CHECK = "OWNER_PLAN_PAYMENT_CHECK"
 FALLBACK_AGE = timedelta(hours=24)
 LABELS = {
@@ -38,6 +39,7 @@ LABELS = {
     MOVE: "Booking moved by customer", REMINDER: "Payment still waiting for you",
     PLAN_CHECK: "Plan payment to check", LEGACY_PLAN_CHECK: "Plan payment to check",
     PLAN_REQUEST: "New plan request", OWNER_DAY: "Morning message",
+    MONTHLY_REPORT: "Monthly money report",
 }
 RETRY_MINUTES = (1, 5, 30, 120)
 

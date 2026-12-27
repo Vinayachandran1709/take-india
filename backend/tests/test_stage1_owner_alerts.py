@@ -15,7 +15,7 @@ from tests.helpers import merchant, service
 NOW = datetime(2030, 1, 7, 0, 0, tzinfo=UTC)
 
 
-async def fixture(db):
+async def fixture(db, *, reference="TI-TEST-ALERT"):
     owner = await merchant(db)
     item = await service(db, owner.id, advance="0")
     customer = Customer(
@@ -24,7 +24,7 @@ async def fixture(db):
     db.add(customer)
     await db.flush()
     booking = Booking(
-        booking_reference="TI-TEST-ALERT", merchant_id=owner.id, service_id=item.id,
+        booking_reference=reference, merchant_id=owner.id, service_id=item.id,
         customer_id=customer.id, booking_date=date(2030, 1, 7), start_time=time(10),
         end_time=time(11), booking_status=BookingStatus.CONFIRMED,
         payment_status=PaymentStatus.PENDING, total_amount=100, amount_to_pay=0,

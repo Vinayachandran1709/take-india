@@ -34,6 +34,7 @@ const links = {
   plans: { to: base + '/plans', label: 'Plans', icon: CreditCard },
   questions: { to: base + '/questions', label: 'Questions', icon: CircleHelp },
   settings: { to: base + '/settings', label: 'Settings', icon: Settings },
+  money: { to: base + '/money', label: 'Money', icon: CreditCard },
   billing: { to: base + '/billing', label: 'Billing', icon: CreditCard },
 }
 
@@ -57,8 +58,8 @@ export function MorePage() {
   const navigate = useNavigate()
   const hasClasses = q.data?.some(service => service.is_active && service.booking_mode === 'BATCH')
   const options = [
-    links.services, ...(hasClasses ? [links.timetable] : []), links.blockTime, links.share,
-    links.plans, links.followUp, links.questions, links.photos, links.settings, links.billing,
+    links.followUp, links.plans, links.services, ...(hasClasses ? [links.timetable] : []),
+    links.blockTime, links.share, links.questions, links.photos, links.money, links.settings, links.billing,
   ].filter(item => !session.merchant?.billing?.locked || item === links.billing)
   async function signOut() {
     if (busy) return
@@ -105,7 +106,8 @@ function Frame({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-3 font-bold"><img src="/favicon.svg" alt="" width="40" height="40"/>typein</div>
         <button className="primary mt-6 w-full" disabled={!online || billing?.locked} onClick={() => openAdd()}><Plus size={20}/>Quick add</button>
         <nav className="owner-desktop-nav mt-6 space-y-2" aria-label="Dashboard">
-          {[links.today, bookingsLink, clientsLink, { ...links.share, label: 'Store' }, links.settings, links.billing, links.more]
+          {[links.today, bookingsLink, clientsLink, links.followUp, links.plans,
+            { ...links.share, label: 'Store' }, links.money, links.settings, links.billing]
             .map(item => <NavigationLink key={item.to} item={item}/>)}
         </nav>
       </aside>

@@ -227,3 +227,9 @@ Verified means local code review and applicable automated tests only. See [test 
 - E13 at 12ea5e0 passed 93 guarded PostgreSQL checks, two focused no-I/O tests, and both frontend lint, types and builds. The business words and settings still need the final browser journeys.
 - E14 at 9f9ef66 passed 94 guarded PostgreSQL checks (183556907085961add3bb2e1a44eddcd), including every mounted protected route, CSRF, shared lockout, recovery, sliding expiry and a sessionless-token refusal. Both frontend lint, types and builds passed on the same screen code. The first guarded run passed 93 checks and failed one cookie recovery test because its fixed origin was outside the guard's allowlist. The test now uses the configured origin and still verifies the refusal without CSRF.
 - Worktree typein-stage-1, branch codex/stage-2. Browser PIN workflow and final security and release checks remain open. No shared database, deployment or provider changes.
+
+## 2026-12-27 | Stage 2 E15 local verification
+
+- E15 at a8ed642 passed 96 guarded PostgreSQL checks (3477321d84057487b906f46c8f84b110), including deduplicated morning alerts in local time, empty and late windows, the owner email retry with one idempotency key, and fallback content cleanup. No test sends reached a provider.
+- Read the two approved Meta template names in the specified account. Neither English template was present. The connector produced two exact previews and explicitly requested confirmation after the previews. No submission, template changes or messages. The provider step remains open.
+- Worktree typein-stage-1, branch codex/stage-2. Continue with E16. Final local checks and staging remain open.

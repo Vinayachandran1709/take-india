@@ -1,6 +1,7 @@
 export type Merchant = {
   settings_pin_set?: boolean
   morning_message_hour?: number | null
+  monthly_report_email?: boolean
   onboarding_status: 'profile' | 'service' | 'policy' | 'complete'
   onboarding_first_service_id: string | null
   business_vertical: string | null

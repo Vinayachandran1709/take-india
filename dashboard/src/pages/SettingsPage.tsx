@@ -51,6 +51,7 @@ export function SettingsPage() {
     if (form.get('business_vertical')) values.business_vertical = form.get('business_vertical')
     const morning = form.get('morning_message_hour')
     values.morning_message_hour = morning === 'off' ? null : Number(morning)
+    values.monthly_report_email = form.get('monthly_report_email') === 'on'
     setBusy(true); setMessage(''); setError('')
     try { const { data } = await api.patch<Merchant>('/merchant/me', values); setMerchant(data); setMessage('Profile saved.') }
     catch (failure) { setError(errorMessage(failure)) }
@@ -102,6 +103,7 @@ export function SettingsPage() {
         <label>Morning message<select name="morning_message_hour" defaultValue={merchant.morning_message_hour === null ? 'off' : merchant.morning_message_hour ?? 8}>
           <option value="off">Off</option>{[6, 7, 8, 9, 10, 11].map(hour => <option key={hour} value={hour}>{hour} AM</option>)}
         </select></label>
+        <label className="control-label"><input name="monthly_report_email" type="checkbox" defaultChecked={merchant.monthly_report_email ?? true}/> Monthly report by email</label>
         <label>Timezone<input required name="timezone" defaultValue={merchant.timezone} /></label>
         <button className="primary" disabled={busy}><Save size={17} /> Save profile</button>
       </fieldset></form></section>

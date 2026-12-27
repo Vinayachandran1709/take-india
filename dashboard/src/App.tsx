@@ -14,6 +14,7 @@ const BookingsPage = lazy(() => import('./pages/BookingsPage').then(module => ({
 const ClassPage = lazy(() => import('./pages/ClassPage').then(module => ({ default: module.ClassPage })))
 const CustomersPage = lazy(() => import('./pages/CustomersPage').then(module => ({ default: module.CustomersPage })))
 const DemoPage = lazy(() => import('./pages/DemoPage').then(module => ({ default: module.DemoPage })))
+const MoneyPage = lazy(() => import('./pages/MoneyPage').then(module => ({ default: module.MoneyPage })))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage').then(module => ({ default: module.OnboardingPage })))
 const PasswordRecoveryPage = lazy(() => import('./pages/PasswordRecoveryPage').then(module => ({ default: module.PasswordRecoveryPage })))
 const BlockTimePage = lazy(() => import('./components/ScheduleExceptions').then(module => ({
@@ -60,6 +61,7 @@ export default function App() {
       <Route path="customers" element={<CustomerRedirect/>}/>
       <Route path="clients" element={<CustomersPage/>}/>
       <Route path="more" element={<MorePage/>}/>
+      <Route path="money" element={<MoneyPage/>}/>
       <Route path="services" element={<ServicesPage/>}/>
       <Route path="follow-up" element={<FollowUpPage/>}/>
       <Route path="plans" element={<PlansPage/>}/>

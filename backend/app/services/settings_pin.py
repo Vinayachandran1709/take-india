@@ -55,6 +55,8 @@ OPEN_ROUTES = {
 }
 
 PROTECTED_ROUTES = {
+    "GET /merchants/me/money/day", "GET /merchants/me/money/month",
+    "GET /merchants/me/money/month.csv",
     "GET /merchant/me", "PATCH /merchant/me", "GET /merchant/me/change-policy",
     "PUT /auth/pin", "POST /auth/sessions/sign-out-others",
     "GET /onboarding", "POST /onboarding/identity",

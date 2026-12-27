@@ -32,6 +32,7 @@ async def run_operator(settings, args):
     from app.core.clock import utc_now
     from app.core.database import SessionLocal, engine
     from app.models import MessageLog
+    from app.services.money_reports import queue_monthly_reports
     from app.services.owner_alerts import (
         FALLBACK_AGE,
         can_claim,
@@ -62,11 +63,14 @@ async def run_operator(settings, args):
                 reminders = await create_payment_reminders(db, now)
             async with SessionLocal() as db, db.begin():
                 morning = await create_morning_alerts(db, now)
+            async with SessionLocal() as db, db.begin():
+                reports = await queue_monthly_reports(db, now)
         async with SessionLocal() as db, db.begin():
             if not args.deliver_due:
                 await db.execute(text("SET TRANSACTION READ ONLY"))
                 reminders = await create_payment_reminders(db, now, dry_run=True)
                 morning = await create_morning_alerts(db, now, dry_run=True)
+                reports = await queue_monthly_reports(db, now, dry_run=True)
             due = select(MessageLog.id).where(*can_claim(now)).order_by(
                 MessageLog.created_at, MessageLog.id
             ).limit(100)
@@ -82,6 +86,7 @@ async def run_operator(settings, args):
             return 0, {
                 "mode": "dry_run", "due": len(ids), "email_due": len(fallback),
                 "reminders_created": reminders, "morning_candidates": morning,
+                "report_candidates": reports,
             }
         counts = dict.fromkeys((
             "sent", "queued", "emailed", "resolved", "email_unconfirmed", "skipped",
@@ -89,6 +94,7 @@ async def run_operator(settings, args):
         ), 0)
         counts["reminders_created"] = reminders
         counts["morning_created"] = morning
+        counts["reports_created"] = reports
         for identifier in ids:
             counts[await deliver_owner_alert(identifier)] += 1
         for identifier in fallback:

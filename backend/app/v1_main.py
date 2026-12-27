@@ -23,6 +23,7 @@ from app.api.v1 import (
     media,
     merchants,
     meta_webhooks,
+    money_reports,
     onboarding,
     operations,
     plans,
@@ -70,6 +71,7 @@ for router in (
     classes.router,
     today.router,
     operations.router,
+    money_reports.router,
     plans.router,
     public_plans.router,
     quick_add.router,
@@ -94,6 +96,7 @@ for router in (
         agenda.router, classes.router, today.router, operations.router, quick_add.router,
         schedule_exceptions.router, plans.router, follow_up.router, share.router,
         services.router, staff.router, schedules.router, contact_checks.router,
+        money_reports.router,
     ):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])
     else:
