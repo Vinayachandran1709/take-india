@@ -113,8 +113,9 @@ export function TodayPage() {
             className={daily.date === date ? 'primary' : 'secondary'}
             onClick={() => {setDay(date); setOffset(0)}}>{label} · {count}</button>)}
       </div>
-      {daily.attention.length > 0 && <section aria-labelledby="today-attention" className="panel border-[#f2a92f]">
+      {(daily.attention.length > 0 || expanded) && <section aria-labelledby="today-attention" className="panel border-[#f2a92f]">
         <h2 id="today-attention">Needs you</h2>
+        {!daily.attention.length && <p>Nothing to check on this page.</p>}
         <ul className="mt-3 divide-y divide-[#dce4df]">{daily.attention.map(item => {
           const isBooking = item.kind === 'payment' || item.kind === 'refund'
           const label = item.kind === 'payment' || item.kind === 'plan_payment'
@@ -139,7 +140,7 @@ export function TodayPage() {
         {!expanded && daily.attention_count > 3 && <Link className="secondary mt-2" to="/dashboard?attention=1">See all</Link>}
         {expanded && <div className="mt-3 flex flex-wrap gap-2">
           <Link className="secondary" onClick={()=>setAttentionOffset(0)} to="/dashboard">Show fewer</Link>
-          {daily.attention_count > 25 && <>
+          {(daily.attention_count > 25 || attentionOffset > 0) && <>
             <button className="secondary" disabled={!attentionOffset}
               onClick={()=>setAttentionOffset(value=>value-25)}>Previous payments and requests</button>
             <button className="secondary" disabled={attentionOffset+25>=daily.attention_count}

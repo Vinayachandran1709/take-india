@@ -1,4 +1,5 @@
 import { mkdir } from 'node:fs/promises';
+import { chromium } from '@playwright/test';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -108,7 +109,17 @@ test('Stage 2 staff without an unlock can book and cannot change UPI, open Money
   const quick = page.getByRole('dialog',{name:'Quick add'});
   await expect(quick.getByRole('button',{name:'Synthetic service',exact:true})).toBeVisible();
   await expect(page.getByRole('dialog',{name:'Owner PIN'})).toHaveCount(0);
+  await quick.getByLabel('Phone or name').fill('9000000009');
+  await quick.getByLabel('Name',{exact:true}).fill('Synthetic Staff Booking');
+  await quick.getByRole('button',{name:'Synthetic service',exact:true}).click();
+  await quick.getByRole('button',{name:'Pick a day',exact:true}).click();
+  await quick.getByLabel('Date',{exact:true}).fill(DAY);
+  await quick.getByRole('button',{name:'10:00 AM',exact:true}).click();
+  await quick.getByRole('button',{name:'Add booking',exact:true}).click();
+  await expect(quick.getByRole('status')).toContainText('Booked.');
   await quick.getByRole('button',{name:'Close',exact:true}).click();
+  const downloads = [];
+  page.on('download', file => downloads.push(file.suggestedFilename()));
   for (const route of ['/dashboard/settings','/dashboard/money','/dashboard/clients']) {
     await page.goto(DASH+route);
     if (route.endsWith('/clients')) await page.getByRole('button',{name:'Export CSV',exact:true}).click();
@@ -122,6 +133,13 @@ test('Stage 2 staff without an unlock can book and cannot change UPI, open Money
       await shot(page,'owner-settings');
       await page.getByRole('button',{name:'Lock now',exact:true}).click();
       await expect(page).toHaveURL(DASH+'/dashboard');
+    } else if (route.endsWith('/clients')) {
+      expect(downloads).toHaveLength(0);
+      const download = page.waitForEvent('download');
+      await lock.getByLabel('Owner PIN',{exact:true}).fill('7092');
+      await lock.getByRole('button',{name:'Unlock',exact:true}).click();
+      expect((await download).suggestedFilename()).toMatch(/\.csv$/);
+      expect(downloads).toHaveLength(1);
     } else await lock.getByRole('button',{name:'Close',exact:true}).click();
   }
 });
@@ -237,7 +255,7 @@ test('Stage 2 closed hours preserve a booked visit and remove store times', asyn
   await fillTime(page,'Exception starts','14:00');
   await fillTime(page,'Exception ends','16:00');
   await page.getByRole('button',{name:'Preview exception',exact:true}).click();
-  await expect(page.getByText('These 1 visits are still booked.',{exact:true})).toBeVisible();
+  await expect(page.getByText('This visit is still booked.',{exact:true})).toBeVisible();
   await shot(page,'closed-hours-review');
   await page.getByRole('checkbox',{name:/approve this exact schedule change/}).check();
   await page.getByRole('button',{name:'Confirm reviewed change',exact:true}).click();
@@ -275,7 +293,9 @@ test('Stage 2 keeps the day offline and one booking survives a slow double submi
   await quick.getByLabel('Phone or name').fill('9000000003');
   await quick.getByLabel('Name',{exact:true}).fill('Synthetic Slow Request');
   await quick.getByRole('button',{name:'Synthetic service',exact:true}).click();
-  await quick.getByRole('button',{name:/^Tomorrow.*AM/}).first().click();
+  await quick.getByRole('button',{name:'Pick a day',exact:true}).click();
+  await quick.getByLabel('Date',{exact:true}).fill(DAY);
+  await quick.getByRole('button',{name:'11:00 AM',exact:true}).click();
   let release;
   const hold=new Promise(resolve=>{release=resolve;});
   await page.route(API+'/bookings/manual',async route=>{await hold; await route.continue();});
@@ -291,8 +311,13 @@ test('Stage 2 keeps the day offline and one booking survives a slow double submi
   expect(rows.items.filter(row=>row.customer_name==='Synthetic Slow Request')).toHaveLength(1);
 });
 
-test('Stage 2 install files serve a generic offline page and cache no private data', async ({browser}) => {
-  const context=await browser.newContext({serviceWorkers:'allow'});
+test('Stage 2 install files serve a generic offline page and cache no private data', async () => {
+  // Chrome deliberately prohibits installation in the default incognito test context.
+  const context=await chromium.launchPersistentContext('', {
+    channel:'chrome', serviceWorkers:'allow',
+    proxy:{server:'http://127.0.0.1:1',bypass:'127.0.0.1'},
+    args:['--disable-background-networking'],
+  });
   try {
     const page=await context.newPage();
     await providerRoutes(page);
@@ -309,6 +334,12 @@ test('Stage 2 install files serve a generic offline page and cache no private da
       (await caches.keys()).map(async key=>(await (await caches.open(key)).keys()).map(url=>new URL(url.url).pathname)),
     )));
     expect(cached).toEqual(['/offline.html']);
+    const browserStorage=await page.evaluate(async()=>({
+      local:Object.keys(localStorage),
+      session:Object.keys(sessionStorage),
+      databases:(await indexedDB.databases()).map(item=>item.name),
+    }));
+    expect(browserStorage).toEqual({local:[],session:[],databases:[]});
     const cdp=await context.newCDPSession(page);
     const status=await cdp.send('Page.getInstallabilityErrors');
     expect(status.installabilityErrors).toEqual([]);

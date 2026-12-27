@@ -48,6 +48,11 @@ api.interceptors.response.use(response => {
 }, async error => {
     const config = error.config as RetryConfig | undefined
     if (config && config.sessionIdentity !== queryIdentity()) return Promise.reject(new Error('Session changed'))
+    const body = error.response?.data
+    if (body instanceof Blob && body.type.startsWith('application/json') && body.size <= 16384) {
+      try { error.response.data = JSON.parse(await body.text()) } catch { /* Keep the original error. */ }
+    }
+    if (config && config.sessionIdentity !== queryIdentity()) return Promise.reject(new Error('Session changed'))
     const code = error.response?.data?.error?.code
     if (config && code === 'PIN_REQUIRED' && !config.pinRetried && !config.signal?.aborted &&
         !['/auth/pin/unlock', '/auth/pin/recover', '/auth/pin/lock'].includes(config.url ?? '')) {

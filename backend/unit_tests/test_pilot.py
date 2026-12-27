@@ -139,7 +139,8 @@ async def test_reschedule_preserves_explicit_and_legacy_staff(monkeypatch, prefe
     monkeypatch.setattr(moves, "operating_hour_for", AsyncMock(return_value=hours))
     choose = AsyncMock(return_value=requested or 8)
     monkeypatch.setattr(moves, "appointment_resource", choose)
-    booking = Row(id=8, duration_minutes=60, staff_requested=preference, staff_member_id=7)
+    booking = Row(id=8, duration_minutes=60, staff_requested=preference, staff_member_id=7,
+                  batch_schedule_id=None, client_plan_id=None)
     await moves.move_booking(
         None,
         booking,
