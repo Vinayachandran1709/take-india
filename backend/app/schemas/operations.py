@@ -11,7 +11,39 @@ from app.models.enums import BookingStatus, PaymentStatus
 from app.schemas.manage import ManageRescheduleRequest
 
 
+class CalendarDay(BaseModel):
+    date: date
+    visits: int
+    closed: bool
+
+
+class BookingCalendar(BaseModel):
+    today: date
+    days: list[CalendarDay]
+
+
+class BookingMoney(BaseModel):
+    id: UUID
+    amount: Decimal
+    received_on: date
+    method: str
+    kind: str
+
+
+class SeriesVisit(BaseModel):
+    id: UUID
+    date: date
+    start: time
+    status: BookingStatus
+
+
 class OwnerBooking(BaseModel):
+    client_name: str | None = None
+    person_name: str | None = None
+    plan_name: str | None = None
+    next_visit_on: date | None = None
+    money: list[BookingMoney] = Field(default_factory=list)
+    series_visits: list[SeriesVisit] = Field(default_factory=list)
     appointment_items: list[dict] | None = None
     is_demo: bool = False
     client_plan_id: UUID | None = None

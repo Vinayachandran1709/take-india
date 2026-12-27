@@ -239,6 +239,17 @@ http.createServer(async (request, response) => {
   }
   if (path === `/api/v1/manage/${token}/payment-claim`) { status = 'PAYMENT_UNDER_REVIEW'; return reply({ booking_status: status, advance_status: 'CLAIMED' }); }
   if (path === '/api/v1/merchants/me/bookings') return reply({ items: [ownerBooking], total: 1, offset: 0, limit: 25, timezone: merchant.timezone, merchant_slug: merchant.slug });
+  if (path === "/api/v1/merchants/me/calendar") {
+    const input = new URL(request.url, 'http://127.0.0.1:3999').searchParams;
+    const today = ownerBooking.booking_date;
+    const start = new Date((input.get('from') || today) + 'T00:00:00Z');
+    const last = input.get('to') ? new Date(input.get('to') + 'T00:00:00Z') : new Date(+start+6*86400000);
+    const length = Math.min(42, Math.max(1, Math.round((+last - +start) / 86400000) + 1));
+    return reply({today,days:Array.from({length},(_,i)=>{
+      const date = new Date(+start + i*86400000).toISOString().slice(0,10);
+      return {date,visits:date===today ? 1:0,closed:false};
+    })});
+  }
   if (path === "/api/v1/merchants/me/today") {
     const today = ownerBooking.booking_date;
     const tomorrow = '2030-01-08';

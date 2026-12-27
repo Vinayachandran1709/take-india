@@ -57,3 +57,22 @@ test('Stage 2 phone shell has five controls, returns sheet focus and retains the
   expect(cacheData.stored.filter(x => x !== 'typein.install-card-dismissed')).toEqual([]);
   expect(cacheData.urls.every(url => url === '/offline.html')).toBe(true);
 });
+
+test('Stage 2 calendar and detail keep auxiliary actions in More', async ({ page, request }) => {
+  await request.post('http://127.0.0.1:3999/__reset');
+  await page.goto(DASH + '/dashboard/bookings');
+  await page.getByLabel('Email address').fill('owner@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('region', {name:'Booking calendar'})).toBeVisible();
+  await page.getByRole('button', {name:'Open month',exact:true}).click();
+  await expect(page.getByRole('region', {name:'Booking calendar'}).getByRole('listitem')).toHaveCount(42);
+  await page.getByRole('link', {name:'Open booking',exact:true}).click();
+  await expect(page.getByRole('heading', {name:'Money',exact:true})).toBeVisible();
+  await expect(page.getByRole('button', {name:'Copy private link',exact:true})).toHaveCount(0);
+  await page.getByRole('main').getByRole('button', {name:'More',exact:true}).click();
+  await expect(page.getByRole('dialog', {name:'More booking actions'})).toBeVisible();
+  await expect(page.getByRole('button', {name:'Copy private link',exact:true})).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', {name:'Close',exact:true}).click();
+  await expect(page.getByRole('main').getByRole('button', {name:'More',exact:true})).toBeFocused();
+});

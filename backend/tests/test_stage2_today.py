@@ -46,3 +46,25 @@ async def test_finished_visits_stay_in_today_and_are_tenant_scoped(v1_client, db
     owner.trial_ends_at = NOW - timedelta(days=1)
     await db.commit()
     assert (await v1_client.get(url)).status_code == 403
+
+async def test_calendar_counts_and_closed_hours_stay_inside_the_owner(v1_client, db, monkeypatch):
+    owner, booking = await fixture(db)
+    other = await merchant(db, slug="calendar-other", email="calendar-other@example.invalid")
+    await db.commit()
+    active = owner
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: NOW)
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: active)
+    url = "/api/v1/merchants/me/calendar"
+    result = await v1_client.get(url, params={"from": "2030-01-06", "to": "2030-01-08"})
+    assert result.status_code == 200 and result.headers["Cache-Control"] == "no-store"
+    assert [day["visits"] for day in result.json()["days"]] == [0, 1, 0]
+    assert (await v1_client.get(url, params={"from": "2030-01-01", "to": "2030-03-01"})).status_code == 422
+    active = other
+    other_result = await v1_client.get(url, params={"from": "2030-01-06", "to": "2030-01-08"})
+    assert [day["visits"] for day in other_result.json()["days"]] == [0, 0, 0]
+    detail = f"/api/v1/merchants/me/bookings/{booking.id}"
+    assert (await v1_client.get(detail)).status_code == 404
+    active = owner
+    found = await v1_client.get(detail)
+    assert found.status_code == 200 and found.headers["Cache-Control"] == "no-store"
+    assert found.json()["money"] == []

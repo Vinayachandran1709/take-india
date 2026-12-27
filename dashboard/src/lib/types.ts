@@ -136,6 +136,12 @@ export type MessageKind = 'CONFIRMED' | 'MOVED' | 'CANCELLED_BY_BUSINESS' | 'CAN
   'PAYMENT_NOT_RECEIVED' | 'REMINDER' | 'PAYMENT_LINK'
 
 export type OwnerBooking = {
+  client_name?: string | null
+  person_name?: string | null
+  plan_name?: string | null
+  next_visit_on?: string | null
+  money?: { id: string; amount: string; received_on: string; method: string; kind: string }[]
+  series_visits?: { id: string; date: string; start: string; status: string }[]
   client_plan_id?: string | null
   source?: 'STORE' | 'OWNER' | 'PLAN'
   seats?: number

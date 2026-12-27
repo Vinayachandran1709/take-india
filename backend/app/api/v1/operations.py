@@ -2,7 +2,7 @@
 
 import csv
 import io
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -21,9 +21,14 @@ from app.core.management_token import new_management_token
 from app.models import (
     Booking,
     BookingManagementLink,
+    ClientPlan,
     Customer,
     CustomerMessageTask,
     Merchant,
+    MoneyEntry,
+    NextVisit,
+    Person,
+    ScheduleException,
     Service,
     StaffMember,
 )
@@ -31,7 +36,10 @@ from app.models.enums import BookingStatus, PaymentStatus
 from app.schemas.api import AvailabilityResponse
 from app.schemas.operations import (
     AttendanceRequest,
+    BookingCalendar,
+    BookingMoney,
     BookingPage,
+    CalendarDay,
     CustomerItem,
     CustomerPage,
     OwnerBooking,
@@ -39,6 +47,7 @@ from app.schemas.operations import (
     OwnerRescheduleRequest,
     ReceiptRequest,
     RefundResolutionRequest,
+    SeriesVisit,
 )
 from app.services.availability_service import booking_move_availability, local_datetime
 from app.services.booking_changes import move_booking
@@ -207,6 +216,73 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
     )
 
 
+
+@router.get("/calendar", response_model=BookingCalendar)
+async def owner_calendar(
+    merchant: CurrentMerchant, db: DatabaseSession, response: Response, clock: CurrentClock,
+    first: Annotated[date | None, Query(alias="from")] = None,
+    last: Annotated[date | None, Query(alias="to")] = None,
+) -> BookingCalendar:
+    response.headers["Cache-Control"] = "no-store"
+    today = require_aware_utc(clock()).astimezone(ZoneInfo(merchant.timezone)).date()
+    first = first or today
+    last = last or first + timedelta(days=6)
+    span = (last - first).days + 1
+    if not 1 <= span <= 42:
+        raise AppError("INVALID_DATE_RANGE", "Choose up to 42 days", 422)
+    rows = await db.execute(select(Booking.booking_date, func.count(Booking.id)).where(
+        Booking.merchant_id == merchant.id, Booking.booking_date.between(first, last),
+        Booking.booking_status.in_((BookingStatus.CONFIRMED, BookingStatus.PAYMENT_UNDER_REVIEW,
+                                    BookingStatus.COMPLETED, BookingStatus.NO_SHOW)),
+    ).group_by(Booking.booking_date))
+    counts = dict(rows.all())
+    closures = await db.scalars(select(ScheduleException.booking_date).where(
+        ScheduleException.merchant_id == merchant.id,
+        ScheduleException.booking_date.between(first, last),
+        ScheduleException.kind.in_(("BLOCK_DAY", "BLOCK_HOURS")),
+        ScheduleException.is_active.is_(True),
+    ).distinct())
+    closed = set(closures)
+    days = [first + timedelta(days=offset) for offset in range(span)]
+    return BookingCalendar(today=today, days=[
+        CalendarDay(date=day, visits=counts.get(day, 0), closed=day in closed) for day in days
+    ])
+
+
+async def owner_booking_detail(row, merchant, db, now):
+    booking, _, customer_name, *_ = row
+    item = owner_booking(row, now, merchant)
+    info = (await db.execute(select(
+        Person.name, ClientPlan.name, NextVisit.due_on,
+    ).select_from(Booking).outerjoin(Person, and_(
+        Person.id == Booking.person_id, Person.merchant_id == Booking.merchant_id,
+    )).outerjoin(ClientPlan, and_(
+        ClientPlan.id == Booking.client_plan_id, ClientPlan.merchant_id == Booking.merchant_id,
+    )).outerjoin(NextVisit, and_(
+        NextVisit.person_id == Booking.person_id, NextVisit.service_id == Booking.service_id,
+        NextVisit.merchant_id == Booking.merchant_id, NextVisit.status == "WAITING",
+    )).where(Booking.id == booking.id, Booking.merchant_id == merchant.id))).one()
+    entries = list(await db.scalars(select(MoneyEntry).where(
+        MoneyEntry.booking_id == booking.id, MoneyEntry.merchant_id == merchant.id,
+        MoneyEntry.voided_at.is_(None),
+    ).order_by(MoneyEntry.received_on, MoneyEntry.id).limit(50)))
+    peers = []
+    if booking.series_id is not None:
+        peers = list(await db.scalars(select(Booking).where(
+            Booking.merchant_id == merchant.id, Booking.series_id == booking.series_id,
+            Booking.id != booking.id,
+        ).order_by(Booking.booking_date, Booking.start_time, Booking.id).limit(23)))
+    item.client_name = customer_name
+    item.person_name, item.plan_name, item.next_visit_on = info
+    item.money = [
+        BookingMoney(id=entry.id, amount=entry.amount, received_on=entry.received_on,
+                     method=entry.method, kind=entry.kind) for entry in entries
+    ]
+    item.series_visits = [
+        SeriesVisit(id=peer.id, date=peer.booking_date, start=peer.start_time,
+                    status=peer.booking_status) for peer in peers
+    ]
+    return item
 @router.get("/bookings/{booking_id}", response_model=OwnerBooking)
 async def get_owner_booking(
     booking_id: UUID, merchant: CurrentMerchant, db: DatabaseSession,
@@ -218,7 +294,7 @@ async def get_owner_booking(
     )).one_or_none()
     if row is None:
         raise AppError("NOT_FOUND", "Booking not found", 404)
-    return owner_booking(row, clock(), merchant)
+    return await owner_booking_detail(row, merchant, db, clock())
 
 
 @router.get("/bookings/{booking_id}/available-slots", response_model=AvailabilityResponse)
@@ -262,6 +338,7 @@ async def list_owner_bookings(
     refund_due: bool = False,
     class_schedule_id: UUID | None = None,
     class_date: date | None = None,
+    booking_date: Annotated[date | None, Query(alias="date")] = None,
     offset: int = Query(default=0, ge=0, le=1_000_000),
     limit: int = Query(default=25, ge=1, le=100),
 ) -> BookingPage:
@@ -272,6 +349,8 @@ async def list_owner_bookings(
         query = query.where(Booking.batch_schedule_id == class_schedule_id)
     if class_date is not None:
         query = query.where(Booking.booking_date == class_date)
+    if booking_date is not None:
+        query = query.where(Booking.booking_date == booking_date)
     if period == "today":
         query = query.where(Booking.booking_date == today)
     elif period == "upcoming":

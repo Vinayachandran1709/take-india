@@ -76,3 +76,6 @@ label > select:focus, label > textarea:focus, input.refund-cutoff:focus { border
   .owner-sheet { margin: auto; inset: 0; width: calc(100% - 2rem); max-width: 38rem; max-height: calc(100dvh - 3rem); border-radius: 1.4rem; }
   .owner-save-status { left: auto; bottom: 1rem; }
 }
+
+.booking-round { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; min-height: 44px; border: 1px solid #dce4df; border-radius: 1rem; color: #176848; padding: .25rem; }
+.booking-round:disabled { opacity: .45; }
