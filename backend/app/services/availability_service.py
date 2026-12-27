@@ -267,7 +267,9 @@ async def class_seat_counts(
         PlanBatch.merchant_id == merchant_id, PlanBatch.batch_schedule_id.in_(schedules),
         PlanBatch.from_date <= day, or_(PlanBatch.to_date.is_(None), PlanBatch.to_date >= day),
         ClientPlan.kind == "MONTHLY",
-        or_(ClientPlan.status == "ACTIVE", and_(ClientPlan.status == "REQUESTED", hold)),
+        or_(ClientPlan.status == "ACTIVE",
+            and_(ClientPlan.status == "ENDED", ClientPlan.ends_on >= day),
+            and_(ClientPlan.status == "REQUESTED", hold)),
     )
     enrollment = (await db.execute(students.group_by(PlanBatch.batch_schedule_id))).all()
     counts = {schedule: (0, 0) for schedule in schedules}

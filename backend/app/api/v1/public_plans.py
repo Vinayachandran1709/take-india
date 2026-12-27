@@ -23,6 +23,7 @@ from app.models import (
     ClientPlan,
     Customer,
     Merchant,
+    PlanBatch,
     PlanDue,
     PlanLink,
     PlanOffer,
@@ -355,6 +356,7 @@ async def show_private_plan(
     data["slug"] = merchant.slug
     customer = await db.get(Customer, plan.customer_id)
     data["customer_name"], data["customer_phone"] = customer.full_name, customer.phone_number
+    sessions = await private_class_dates(db, merchant, plan, clock())
     for key, count, future in (("upcoming", 5, True), ("history", 10, False)):
         query = select(Booking).where(
             Booking.merchant_id == merchant.id,
@@ -380,7 +382,65 @@ async def show_private_plan(
             }
             for visit in found
         ]
+    data["upcoming"] = sorted(
+        data["upcoming"] + sessions,
+        key=lambda row: (row["date"], row["start_time"]),
+    )[:5]
     return data
+
+
+async def private_class_dates(db, merchant, plan, now):
+    today = business_date(merchant, now)
+    rows = (
+        await db.execute(
+            select(PlanBatch, BatchSchedule, Service.title)
+            .join(
+                BatchSchedule,
+                (BatchSchedule.id == PlanBatch.batch_schedule_id)
+                & (BatchSchedule.merchant_id == PlanBatch.merchant_id),
+            )
+            .join(
+                Service,
+                (Service.id == BatchSchedule.service_id)
+                & (Service.merchant_id == BatchSchedule.merchant_id),
+            )
+            .where(
+                PlanBatch.merchant_id == merchant.id,
+                PlanBatch.client_plan_id == plan.id,
+                BatchSchedule.is_active.is_(True),
+                PlanBatch.from_date <= today + timedelta(days=35),
+                (PlanBatch.to_date.is_(None) | (PlanBatch.to_date >= today)),
+            )
+        )
+    ).all()
+    if not rows or plan.status not in {"ACTIVE", "ENDED"}:
+        return []
+    found = []
+    for offset in range(35):
+        day = today + timedelta(days=offset)
+        matched = [
+            (schedule, title)
+            for batch, schedule, title in rows
+            if batch.from_date <= day
+            and (batch.to_date is None or day <= batch.to_date)
+            and schedule.day_of_week == (day.weekday() + 1) % 7
+        ]
+        if matched:
+            exceptions = await exceptions_for(db, merchant.id, day)
+            for schedule, title in matched:
+                session = resolve_session(schedule, day, exceptions)
+                if session:
+                    found.append(
+                        {
+                            "date": day,
+                            "start_time": session.start_time,
+                            "status": "CONFIRMED",
+                            "service": title,
+                        }
+                    )
+        if len(found) >= 5:
+            break
+    return found
 
 
 @router.post("/plans/{token}/renew", dependencies=[Depends(limit_public_booking)])

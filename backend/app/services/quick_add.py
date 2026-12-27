@@ -10,6 +10,7 @@ from app.models import Booking, Customer, Merchant, Service
 from app.schemas.api import BookingInitiateResponse
 from app.schemas.quick_add import OwnerBookingRequest, OwnerPayment, SeriesRequest
 from app.services.appointments import resolve_appointment
+from app.services.availability_service import local_datetime
 from app.services.booking_service import (
     appointment_values,
     batch_values,
@@ -17,6 +18,7 @@ from app.services.booking_service import (
     custom_order_values,
 )
 from app.services.customer_messages import add_message_task
+from app.services.finish_visit import adjust_booking_session, update_last_visit
 from app.services.schedule_exceptions import require_open_day
 from app.services.upi import payment_instructions
 
@@ -50,7 +52,24 @@ async def save_owner_booking(db, payload, clock, *, series_id=None):
     _, booking.management_token_hash = new_management_token()
     booking.series_id = series_id
     if booking.booking_status == "CONFIRMED":
-        await add_message_task(db, booking, "CONFIRMED", clock())
+        merchant = await db.get(Merchant, booking.merchant_id)
+        now = clock()
+        starts = local_datetime(booking.booking_date, booking.start_time, merchant.timezone)
+        if (booking.batch_schedule_id and booking.booking_date == business_date(merchant, now)
+                and starts <= now):
+            booking.booking_status = "COMPLETED"
+            booking.attendance_marked_at = now
+            from sqlalchemy import update
+
+            from app.models import BookingGuest
+
+            await db.execute(update(BookingGuest).where(
+                BookingGuest.merchant_id == merchant.id, BookingGuest.booking_id == booking.id,
+            ).values(attendance="PRESENT"))
+            await adjust_booking_session(db, booking, booking.booking_status)
+            await update_last_visit(db, booking)
+        else:
+            await add_message_task(db, booking, "CONFIRMED", now)
     return booking
 
 

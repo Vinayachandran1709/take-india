@@ -14,6 +14,7 @@ from app.api.v1 import (
     auth_sessions,
     billing,
     billing_webhooks,
+    classes,
     confirmed_bookings,
     contact_checks,
     faqs,
@@ -60,6 +61,7 @@ for router in (
     auth_sessions.router,
     onboarding.router,
     agenda.router,
+    classes.router,
     today.router,
     operations.router,
     plans.router,
@@ -83,7 +85,7 @@ for router in (
     whatsapp_webhooks.router,
 ):
     if router in (
-        agenda.router, today.router, operations.router, quick_add.router,
+        agenda.router, classes.router, today.router, operations.router, quick_add.router,
         schedule_exceptions.router, plans.router,
         services.router, staff.router, schedules.router, contact_checks.router,
     ):

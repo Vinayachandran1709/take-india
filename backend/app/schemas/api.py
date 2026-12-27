@@ -587,6 +587,7 @@ class BatchScheduleCreate(ApiModel):
 
 
 class BatchScheduleUpdate(ApiModel):
+    confirmed_student_move: bool = False
     staff_member_id: uuid.UUID | None = None
     day_of_week: int | None = Field(default=None, ge=0, le=6)
     start_time: time | None = None
@@ -596,6 +597,7 @@ class BatchScheduleUpdate(ApiModel):
 
 
 class BatchScheduleOut(BatchScheduleCreate):
+    students: int = 0
     one_off_date: date | None = None
     id: uuid.UUID
     service_id: uuid.UUID

@@ -8,6 +8,7 @@ from sqlalchemy import or_, select
 from app.api.dependencies import CurrentClock, DatabaseSession
 from app.core.exceptions import AppError
 from app.models import (
+    BatchSchedule,
     Merchant,
     MerchantFaq,
     MerchantSlugAlias,
@@ -33,6 +34,7 @@ from app.services.booking_rules import booking_rules, booking_window_end
 from app.services.custom_fields import generic_note
 from app.services.media import service_photos
 from app.services.payment_policy import effective_advance_rule, effective_payment_mode
+from app.services.quick_add import business_date
 
 router = APIRouter(prefix="/storefront", tags=["storefront"])
 
@@ -87,10 +89,21 @@ async def public_service(merchant: Merchant, service_id: uuid.UUID, db: Database
 @router.get("/{slug}", response_model=StorefrontResponse)
 async def get_storefront(slug: str, db: DatabaseSession, clock: CurrentClock) -> StorefrontResponse:
     merchant = await public_merchant(slug, db)
+    past_class = select(BatchSchedule.id).where(
+        BatchSchedule.merchant_id == merchant.id, BatchSchedule.service_id == Service.id,
+        BatchSchedule.one_off_date.is_not(None),
+    ).correlate(Service).exists()
+    next_class = select(BatchSchedule.id).where(
+        BatchSchedule.merchant_id == merchant.id, BatchSchedule.service_id == Service.id,
+        BatchSchedule.is_active.is_(True),
+        or_(BatchSchedule.one_off_date.is_(None),
+            BatchSchedule.one_off_date >= business_date(merchant, clock())),
+    ).correlate(Service).exists()
     services = list(
         await db.scalars(
             select(Service)
-            .where(Service.merchant_id == merchant.id, Service.is_active.is_(True))
+            .where(Service.merchant_id == merchant.id, Service.is_active.is_(True),
+                   or_(~past_class, next_class))
             .order_by(Service.category, Service.title, Service.id)
         )
     )

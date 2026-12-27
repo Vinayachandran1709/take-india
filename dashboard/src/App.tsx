@@ -11,6 +11,7 @@ const OverviewPage = lazy(() => import('./pages/OverviewPage').then(module => ({
 const BillingPage = lazy(() => import('./pages/BillingPage').then(module => ({ default: module.BillingPage })))
 const BookingPage = lazy(() => import('./pages/BookingPage').then(module => ({ default: module.BookingPage })))
 const BookingsPage = lazy(() => import('./pages/BookingsPage').then(module => ({ default: module.BookingsPage })))
+const ClassPage = lazy(() => import('./pages/ClassPage').then(module => ({ default: module.ClassPage })))
 const CustomersPage = lazy(() => import('./pages/CustomersPage').then(module => ({ default: module.CustomersPage })))
 const DemoPage = lazy(() => import('./pages/DemoPage').then(module => ({ default: module.DemoPage })))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage').then(module => ({ default: module.OnboardingPage })))
@@ -51,6 +52,7 @@ export default function App() {
       <Route path="agenda" element={<OverviewPage/>}/>
       <Route path="bookings" element={<BookingsPage/>}/>
       <Route path="bookings/:bookingId" element={<BookingPage/>}/>
+      <Route path="classes/:scheduleId/:date" element={<ClassPage/>}/>
       <Route path="customers" element={<CustomerRedirect/>}/>
       <Route path="clients" element={<CustomersPage/>}/>
       <Route path="more" element={<MorePage/>}/>

@@ -10,6 +10,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
+from app.api.v1.schedules import scheduled_students
 from app.core.clock import require_aware_utc
 from app.core.exceptions import AppError
 from app.models import BatchSchedule, Booking, Merchant, ScheduleException, Service, StaffMember
@@ -18,6 +19,7 @@ from app.schemas.exceptions import ExceptionConfirmation, ExceptionDraft, Except
 from app.services.availability_service import class_seat_counts, local_datetime, occupying_booking
 from app.services.change_policy import cancel_booking
 from app.services.customer_messages import add_message_task
+from app.services.next_visits import next_visit_cancelled
 from app.services.schedule_exceptions import (
     conflicts,
     daily_sessions,
@@ -368,7 +370,11 @@ async def preview_exception(
     now = require_aware_utc(clock())
     plan, old, batch = await plan_operation(db, merchant, operation, now)
     affected = await affected_bookings(db, merchant, plan, old, operation, now)
+    students = (await scheduled_students(
+        db, merchant.id, [batch.id], plan.booking_date,
+    )).get(batch.id, 0) if batch is not None else 0
     return {
+        "students": students,
         "keep_bookings": await keep_session(db, merchant, plan, operation, batch, affected, now),
         "operation": operation.model_dump(mode="json"),
         "change": ExceptionDraft.model_validate(vars(plan)).model_dump(mode="json"),
@@ -471,6 +477,7 @@ async def confirm_exception(
             )
         else:
             cancel_booking(booking, now=now)
+            await next_visit_cancelled(db, booking, merchant, now)
             await add_message_task(db, booking, "CANCELLED_BY_BUSINESS", now)
     await persist(db)
     await persist(db, commit=True)

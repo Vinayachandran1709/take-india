@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Response, status
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.api.v1.services import (
@@ -11,7 +11,15 @@ from app.api.v1.services import (
     validate_staff_ids,
 )
 from app.core.exceptions import AppError
-from app.models import BatchSchedule, Booking, OperatingHour, ScheduleException, ServiceCustomField
+from app.models import (
+    BatchSchedule,
+    Booking,
+    ClientPlan,
+    OperatingHour,
+    PlanBatch,
+    ScheduleException,
+    ServiceCustomField,
+)
 from app.models.enums import BookingMode
 from app.schemas.api import (
     BatchScheduleCreate,
@@ -23,6 +31,7 @@ from app.schemas.api import (
     OperatingHourOut,
     OperatingHoursPut,
 )
+from app.services.quick_add import business_date
 
 router = APIRouter(tags=["configuration"])
 
@@ -201,19 +210,17 @@ async def scoped_batch_schedule(
     "/services/{service_id}/batch-schedules", response_model=list[BatchScheduleOut]
 )
 async def list_batch_schedules(
-    service_id: uuid.UUID, merchant: CurrentMerchant, db: DatabaseSession
-) -> list[BatchSchedule]:
+    service_id: uuid.UUID, merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
+) -> list[BatchScheduleOut]:
     await scoped_service(service_id, merchant.id, db)
-    return list(
-        await db.scalars(
-            select(BatchSchedule)
-            .where(
-                BatchSchedule.service_id == service_id,
-                BatchSchedule.merchant_id == merchant.id,
-            )
-            .order_by(BatchSchedule.day_of_week, BatchSchedule.start_time)
-        )
-    )
+    rows = list(await db.scalars(select(BatchSchedule).where(
+        BatchSchedule.service_id == service_id, BatchSchedule.merchant_id == merchant.id,
+    ).order_by(BatchSchedule.day_of_week, BatchSchedule.start_time)))
+    counts = await scheduled_students(db, merchant.id, [row.id for row in rows],
+                                      business_date(merchant, clock()))
+    return [BatchScheduleOut.model_validate(row).model_copy(update={
+        "students": counts.get(row.id, 0),
+    }) for row in rows]
 
 
 @router.post(
@@ -274,6 +281,17 @@ async def update_batch_schedule(
         ),
         is_active=payload.is_active if payload.is_active is not None else schedule.is_active,
     )
+    count = (await scheduled_students(db, merchant.id, [schedule.id],
+                                      business_date(merchant, clock()))).get(schedule.id, 0)
+    if count and (not merged.is_active or merged.max_capacity < count):
+        raise AppError("STUDENTS_ENROLLED",
+                       f"{count} students are in this batch. Move them to another batch first.",
+                       409)
+    moved = any(getattr(merged, field) != getattr(schedule, field)
+                for field in ("day_of_week", "start_time", "end_time", "staff_member_id"))
+    if count and moved and not payload.confirmed_student_move:
+        raise AppError("CONFIRM_MOVE",
+                       f"{count} students are in this batch. They will move with it.", 409)
     for key, value in merged.model_dump().items():
         setattr(schedule, key, value)
     await commit_or_conflict(db, "An identical batch schedule already exists")
@@ -295,6 +313,12 @@ async def delete_batch_schedule(
     await lock_merchant_policy(merchant, db)
     schedule = await scoped_batch_schedule(service_id, schedule_id, merchant.id, db)
     await require_editable_template(db, schedule, merchant, clock())
+    count = (await scheduled_students(db, merchant.id, [schedule.id],
+                                      business_date(merchant, clock()))).get(schedule.id, 0)
+    if count:
+        raise AppError("STUDENTS_ENROLLED",
+                       f"{count} students are in this batch. Move them to another batch first.",
+                       409)
     schedule.is_active = False
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -325,3 +349,18 @@ async def require_editable_template(db, schedule, merchant, now):
             "Upcoming bookings exist. Use a one-off change and review cancellations.",
             409,
         )
+
+
+async def scheduled_students(db, merchant_id, schedule_ids, today):
+    if not schedule_ids:
+        return {}
+    rows = await db.execute(select(
+        PlanBatch.batch_schedule_id, func.count(func.distinct(PlanBatch.client_plan_id)),
+    ).join(ClientPlan, and_(
+        ClientPlan.id == PlanBatch.client_plan_id, ClientPlan.merchant_id == PlanBatch.merchant_id,
+    )).where(
+        PlanBatch.merchant_id == merchant_id, PlanBatch.batch_schedule_id.in_(schedule_ids),
+        or_(PlanBatch.to_date.is_(None), PlanBatch.to_date >= today),
+        ClientPlan.status.in_(("ACTIVE", "ENDED")),
+    ).group_by(PlanBatch.batch_schedule_id))
+    return dict(rows.all())

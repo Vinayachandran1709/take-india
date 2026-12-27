@@ -235,6 +235,7 @@ export type OperatingHour = {
 }
 
 export type BatchSchedule = {
+  students?: number
   staff_member_id: string | null
   one_off_date: string | null
   id: string

@@ -38,7 +38,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   const services = useDashboardQuery<Service[]>('/services').data?.filter(service => service.is_active) ?? []
   const [q, setQ] = useState('')
   const [typeName, setTypeName] = useState(false)
-  const [client, setClient] = useState<Client | undefined>(() => seed ? {
+  const [client, setClient] = useState<Client | undefined>(() => seed?.client ? {
     id: seed.client.id, name: seed.client.name, last_four: seed.client.lastFour,
     last_visit: null, last_service: null, last_service_id: seed.serviceId,
     people: seed.person ? [seed.person] : [], plans: [], messages_ok: seed.client.messagesOkay,
@@ -49,7 +49,8 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   const [all, setAll] = useState(false)
   const [day, setDay] = useState(seed?.day ?? '')
   const [timeMode, setTimeMode] = useState<'SUGGEST' | 'DAY' | 'OTHER'>(seed?.day ? 'DAY' : 'SUGGEST')
-  const [slot, setSlot] = useState<Slot>()
+  const [pickedSlot, setSlot] = useState<Slot>()
+  const [seedActive, setSeedActive] = useState(Boolean(seed?.batchId))
   const [staff, setStaff] = useState('')
   const [availability, setAvailability] = useState<{ key: string; data: Options }>()
   const [variant, setVariant] = useState('')
@@ -83,6 +84,8 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   const availabilityKey = JSON.stringify([serviceId, day, variant, extras, addons])
   const options = availability?.key === availabilityKey ? availability.data : emptyOptions
   const loading = !!serviceId && availability?.key !== availabilityKey
+  const slot = pickedSlot ?? (seedActive && seed?.batchId
+    ? options.slots.find(item => item.batch_schedule_id === seed.batchId) : undefined)
   const displayedSlots = !batch && !day ? options.slots.slice(0, 5) : options.slots
 
   useEffect(() => {
@@ -118,12 +121,12 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   }, [serviceId, day, variant, extras, addons, availabilityKey])
 
   function chooseService(id: string) {
-    setService(id); setSlot(undefined); setStaff(''); setSeatCount(1); setTrial(false); setMode(''); setPlanChoice(undefined)
+    setSeedActive(false); setService(id); setSlot(undefined); setStaff(''); setSeatCount(1); setTrial(false); setMode(''); setPlanChoice(undefined)
     setVariant(''); setExtras([]); setAddons([]); setAnswers({}); setFields([]); setAvailability(undefined); setPreview(undefined)
     setTimeMode('SUGGEST'); setError('')
   }
   function chooseSlot(item: Slot) {
-    setSlot(item); setStaff(item.available_staff?.some(member => member.id === seed?.staffId) ? seed?.staffId ?? '' : ''); setConfirmOverride(false); setPreview(undefined); setError('')
+    setSeedActive(false); setSlot(item); setStaff(item.available_staff?.some(member => member.id === seed?.staffId) ? seed?.staffId ?? '' : ''); setConfirmOverride(false); setPreview(undefined); setError('')
   }
   function chooseClient(item: Client) {
     setClient(item); setPerson(item.people[0]?.id ?? ''); setPreview(undefined)
@@ -230,7 +233,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
         setTimeMode('OTHER'); setDay(day || local.date); setSlot(undefined); setConfirmOverride(false)
       }}>Other time</button>}</div>
       {timeMode !== 'SUGGEST' && <label>Date<input type="date" min={local.date} value={day} required
-        onChange={event => { setDay(event.target.value); setSlot(undefined); setPreview(undefined); setConfirmOverride(false) }}/></label>}
+        onChange={event => { setSeedActive(false); setDay(event.target.value); setSlot(undefined); setPreview(undefined); setConfirmOverride(false) }}/></label>}
       {(timeMode === 'OTHER' || (custom && slot)) && <label>From<TimeInput name="start" required/></label>}
       {custom && slot && <label>Until<TimeInput name="end" required/></label>}
       {loading && <p role="status">Loading available times…</p>}</fieldset>}

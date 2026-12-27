@@ -208,6 +208,24 @@ async def require_plan_covers(db, plan, merchant, booking, now):
     if plan.status != "ACTIVE" or not covered or booking.booking_date < plan.starts_on:
         raise AppError("PLAN_UNAVAILABLE", "This plan cannot be used for this service", 409)
     if plan.kind == "MONTHLY":
+        if booking.batch_schedule_id:
+            enrolled = await db.scalar(
+                select(PlanBatch.id)
+                .where(
+                    PlanBatch.merchant_id == merchant.id,
+                    PlanBatch.client_plan_id == plan.id,
+                    PlanBatch.batch_schedule_id == booking.batch_schedule_id,
+                    PlanBatch.from_date <= booking.booking_date,
+                    or_(
+                        PlanBatch.to_date.is_(None), PlanBatch.to_date >= booking.booking_date
+                    ),
+                )
+                .limit(1)
+            )
+            if enrolled is not None:
+                raise AppError(
+                    "ALREADY_ENROLLED", "You already have a place in this class", 409
+                )
         if plan.paid_till is None or booking.booking_date > plan.paid_till:
             raise AppError("FEE_DUE", "Please pay your fee first.", 409)
     else:
