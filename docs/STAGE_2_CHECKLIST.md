@@ -2,46 +2,46 @@
 
 Use this checklist with [the approved runbook](STAGE_2_PROMPT.md). Complete a line only when its file and test evidence are recorded. Section H requires the founder’s GO LIVE message.
 
-- [ ] D.requirement.1 · One migration, `10ac00000008`, after `10ac00000007`. **Add only.** Do not drop columns. Look up the real names of existing constraints in a migrated disposable database before replacing one. Every check and index must exist both in SQLAlchemy and in the migration. · Open
-- [ ] D1.table.1 · `business_vertical` check · add `EDUCATION`, `GYM_FITNESS`, `PET_GROOMING`, `REPAIRS`, `PROFESSIONAL` · E13 · Open
-- [ ] D1.table.2 · `settings_pin_hash` · varchar(255), null · E14 · Open
-- [ ] D1.table.3 · `settings_pin_failures` · integer, default 0 · E14 · Open
-- [ ] D1.table.4 · `settings_pin_locked_until` · timestamptz, null · E14 · Open
-- [ ] D1.table.5 · `station_limit` · integer, null, 1 to 50 · E11 · Open
-- [ ] D1.table.6 · `public_booking_limit` · integer, default 5, one of 3, 5, 10 · E5 · Open
-- [ ] D1.table.7 · `morning_message_hour` · integer, null, default 8, 6 to 11 · E15. Null means off · Open
-- [ ] D1.table.8 · `monthly_report_email` · boolean, default true · E16 · Open
-- [ ] D1.table.9 · `review_url` · varchar(2048), null · E7 · Open
-- [ ] D1.table.10 · `setup_marks` · jsonb, default `{}` · E18 · Open
-- [ ] D1.table.11 · `setup_hidden_at` · timestamptz, null · E18 · Open
-- [ ] D1.table.12 · `person_id` · uuid, null · Who comes · Open
-- [ ] D1.table.13 · `seats` · integer, default 1, 1 to 6 · Class seats · Open
-- [ ] D1.table.14 · `source` · varchar(8), default `STORE` · `STORE`, `OWNER`, `PLAN` · Open
-- [ ] D1.table.15 · `request_id` · uuid, null, unique with `merchant_id` · No double saving · Open
-- [ ] D1.table.16 · `series_id` · uuid, null, indexed · Repeat visits · Open
-- [ ] D1.table.17 · `client_plan_id` · uuid, null · Paid with a plan · Open
-- [ ] D1.table.18 · `original_total` · numeric(12,2), null · Price before the owner changed the final amount · Open
-- [ ] D2.table.1 · `people` · `customer_id`, `name` varchar(160), `notes` varchar(500) null, `is_active` default true. Unique `customer_id` + lower(`name`) where active · Open
-- [ ] D2.table.2 · `booking_guests` · `booking_id`, `person_id` null, `name` varchar(160), `sort_order`, `attendance` null or `PRESENT` / `ABSENT` · Open
-- [ ] D2.table.3 · `money_entries` · `booking_id` null, `client_plan_id` null (exactly one is set), `amount` numeric(12,2) not zero, `method` `UPI` / `CASH` / `CARD` / `OTHER`, `kind` `ADVANCE` / `VISIT` / `PLAN` / `REFUND`, `received_on` date, `note` varchar(200) null, `before` jsonb null, `voided_at` null · Open
-- [ ] D2.table.4 · `plan_offers` · `name` varchar(120), `kind` `MONTHLY` / `SESSIONS`, `price` above 0, `months` null (1, 3, 6, 12), `sessions` null (1 to 200), `valid_days` null (1 to 730), `no_show_counts` default false, `show_on_store` default true, `is_active` default true, `sort_order`. Checks: MONTHLY needs `months`; SESSIONS needs `sessions` and `valid_days` · Open
-- [ ] D2.table.5 · `plan_offer_services` · `plan_offer_id`, `service_id` · Open
-- [ ] D2.table.6 · `client_plans` · `customer_id`, `person_id`, `plan_offer_id` null, copies of `name`, `kind`, `price`, `months`, `sessions`, `valid_days`, `no_show_counts`; `sessions_total` default 0, `status` `REQUESTED` / `ACTIVE` / `ENDED` / `DECLINED`, `starts_on`, `paid_till` null, `ends_on` null, `source` `STORE` / `OWNER` / `IMPORT`, `ended_at` null, `request_id` null · Open
-- [ ] D2.table.7 · `client_plan_services` · `client_plan_id`, `service_id` · Open
-- [ ] D2.table.8 · `plan_batches` · `client_plan_id`, `batch_schedule_id`, `from_date`, `to_date` null · Open
-- [ ] D2.table.9 · `plan_dues` · `client_plan_id`, `amount`, `status` `AWAITING` / `CLAIMED` / `RECEIVED` / `NOT_RECEIVED` / `EXPIRED`, `reference` varchar(32) unique, `expires_at`, `claimed_at`, `closed_at`, `txn_ref` varchar(120) null, `upi_id`, `payee_name` · Open
-- [ ] D2.table.10 · `class_marks` · `client_plan_id`, `batch_schedule_id`, `class_date`, `status` `PRESENT` / `ABSENT`, `marked_at`. Unique on the first three · Open
-- [ ] D2.table.11 · `plan_uses` · `client_plan_id`, `booking_id` null unique, `class_mark_id` null unique, `sessions` not zero (plus = used, minus = given back), `used_on`, `note` varchar(120) null · Open
-- [ ] D2.table.12 · `plan_links` · `token_hash` as key, `client_plan_id` · Open
-- [ ] D2.table.13 · `next_visits` · `customer_id`, `person_id`, `service_id`, `staff_member_id` null, `due_on`, `status` `WAITING` / `BOOKED` / `CLOSED`, `from_booking_id` null, `booked_booking_id` null, `closed_at` null. Unique `person_id` + `service_id` where `WAITING` · Open
-- [ ] D2.table.14 · `client_messages` · `customer_id`, `kind`, `ref_id` uuid, `opened_at`. A log of drafts the owner opened, without the text · Open
-- [ ] D2.table.15 · `import_runs` · `request_id` unique with `merchant_id`, `kind`, `rows_created`, `rows_updated` · Open
-- [ ] D3.1 · Create one person for each customer, with the customer's name. For bookings with a different `customer_display_name`, create that person too. Compare names without case and outer spaces. Fill `bookings.person_id`. · Open
-- [ ] D3.2 · `source`: `STORE` when `captcha_token_hash` is present, otherwise `OWNER`. · Open
-- [ ] D3.3 · `messages_ok_at`: the newest `whatsapp_consent_at` of that customer's bookings. Version `stage-1-a`. · Open
-- [ ] D3.4 · `money_entries`: one entry for each booking with `amount_paid` above 0. Kind `ADVANCE` when `amount_to_pay` is above 0, otherwise `VISIT`. Method `UPI` for an advance, `OTHER` for the rest. Date from `payment_received_at`, or the booking date. · Open
-- [ ] D4.requirement.1 · Update `EXPECTED_SCHEMA_REVISION`, `e2e/local-target.cjs`, `e2e/standing-local.cjs` (revision and `FULL_SCHEMA_HASH` only), their tests, and the release gate. Add `e2e/stage-2-schema-rehearsal.cjs` in the pattern of the Stage 1 file: wrong head refused, upgrade with old rows, D3 results checked, old-style insert still works, downgrade refused when Stage 2 data exists, downgrade and upgrade again on clean data. · Open
-- [ ] D4.requirement.2 · Extend `jobs/data_deletion.py` to every new table, for one customer and for a full business. For one customer: people's names and notes are replaced, plans and amounts stay without a name, links, messages and next visits are deleted. · Open
+- [x] D.requirement.1 · One migration, `10ac00000008`, after `10ac00000007`. **Add only.** Do not drop columns. Look up the real names of existing constraints in a migrated disposable database before replacing one. Every check and index must exist both in SQLAlchemy and in the migration. · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.1 · `business_vertical` check · add `EDUCATION`, `GYM_FITNESS`, `PET_GROOMING`, `REPAIRS`, `PROFESSIONAL` · E13 · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.2 · `settings_pin_hash` · varchar(255), null · E14 · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.3 · `settings_pin_failures` · integer, default 0 · E14 · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.4 · `settings_pin_locked_until` · timestamptz, null · E14 · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.5 · `station_limit` · integer, null, 1 to 50 · E11 · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.6 · `public_booking_limit` · integer, default 5, one of 3, 5, 10 · E5 · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.7 · `morning_message_hour` · integer, null, default 8, 6 to 11 · E15. Null means off · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.8 · `monthly_report_email` · boolean, default true · E16 · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.9 · `review_url` · varchar(2048), null · E7 · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.10 · `setup_marks` · jsonb, default `{}` · E18 · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.11 · `setup_hidden_at` · timestamptz, null · E18 · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.12 · `person_id` · uuid, null · Who comes · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.13 · `seats` · integer, default 1, 1 to 6 · Class seats · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.14 · `source` · varchar(8), default `STORE` · `STORE`, `OWNER`, `PLAN` · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.15 · `request_id` · uuid, null, unique with `merchant_id` · No double saving · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.16 · `series_id` · uuid, null, indexed · Repeat visits · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.17 · `client_plan_id` · uuid, null · Paid with a plan · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D1.table.18 · `original_total` · numeric(12,2), null · Price before the owner changed the final amount · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.1 · `people` · `customer_id`, `name` varchar(160), `notes` varchar(500) null, `is_active` default true. Unique `customer_id` + lower(`name`) where active · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.2 · `booking_guests` · `booking_id`, `person_id` null, `name` varchar(160), `sort_order`, `attendance` null or `PRESENT` / `ABSENT` · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.3 · `money_entries` · `booking_id` null, `client_plan_id` null (exactly one is set), `amount` numeric(12,2) not zero, `method` `UPI` / `CASH` / `CARD` / `OTHER`, `kind` `ADVANCE` / `VISIT` / `PLAN` / `REFUND`, `received_on` date, `note` varchar(200) null, `before` jsonb null, `voided_at` null · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.4 · `plan_offers` · `name` varchar(120), `kind` `MONTHLY` / `SESSIONS`, `price` above 0, `months` null (1, 3, 6, 12), `sessions` null (1 to 200), `valid_days` null (1 to 730), `no_show_counts` default false, `show_on_store` default true, `is_active` default true, `sort_order`. Checks: MONTHLY needs `months`; SESSIONS needs `sessions` and `valid_days` · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.5 · `plan_offer_services` · `plan_offer_id`, `service_id` · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.6 · `client_plans` · `customer_id`, `person_id`, `plan_offer_id` null, copies of `name`, `kind`, `price`, `months`, `sessions`, `valid_days`, `no_show_counts`; `sessions_total` default 0, `status` `REQUESTED` / `ACTIVE` / `ENDED` / `DECLINED`, `starts_on`, `paid_till` null, `ends_on` null, `source` `STORE` / `OWNER` / `IMPORT`, `ended_at` null, `request_id` null · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.7 · `client_plan_services` · `client_plan_id`, `service_id` · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.8 · `plan_batches` · `client_plan_id`, `batch_schedule_id`, `from_date`, `to_date` null · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.9 · `plan_dues` · `client_plan_id`, `amount`, `status` `AWAITING` / `CLAIMED` / `RECEIVED` / `NOT_RECEIVED` / `EXPIRED`, `reference` varchar(32) unique, `expires_at`, `claimed_at`, `closed_at`, `txn_ref` varchar(120) null, `upi_id`, `payee_name` · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.10 · `class_marks` · `client_plan_id`, `batch_schedule_id`, `class_date`, `status` `PRESENT` / `ABSENT`, `marked_at`. Unique on the first three · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.11 · `plan_uses` · `client_plan_id`, `booking_id` null unique, `class_mark_id` null unique, `sessions` not zero (plus = used, minus = given back), `used_on`, `note` varchar(120) null · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.12 · `plan_links` · `token_hash` as key, `client_plan_id` · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.13 · `next_visits` · `customer_id`, `person_id`, `service_id`, `staff_member_id` null, `due_on`, `status` `WAITING` / `BOOKED` / `CLOSED`, `from_booking_id` null, `booked_booking_id` null, `closed_at` null. Unique `person_id` + `service_id` where `WAITING` · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.14 · `client_messages` · `customer_id`, `kind`, `ref_id` uuid, `opened_at`. A log of drafts the owner opened, without the text · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D2.table.15 · `import_runs` · `request_id` unique with `merchant_id`, `kind`, `rows_created`, `rows_updated` · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D3.1 · Create one person for each customer, with the customer's name. For bookings with a different `customer_display_name`, create that person too. Compare names without case and outer spaces. Fill `bookings.person_id`. · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D3.2 · `source`: `STORE` when `captcha_token_hash` is present, otherwise `OWNER`. · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D3.3 · `messages_ok_at`: the newest `whatsapp_consent_at` of that customer's bookings. Version `stage-1-a`. · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D3.4 · `money_entries`: one entry for each booking with `amount_paid` above 0. Kind `ADVANCE` when `amount_to_pay` is above 0, otherwise `VISIT`. Method `UPI` for an advance, `OTHER` for the rest. Date from `payment_received_at`, or the booking date. · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [x] D4.requirement.1 · Update `EXPECTED_SCHEMA_REVISION`, `e2e/local-target.cjs`, `e2e/standing-local.cjs` (revision and `FULL_SCHEMA_HASH` only), their tests, and the release gate. Add `e2e/stage-2-schema-rehearsal.cjs` in the pattern of the Stage 1 file: wrong head refused, upgrade with old rows, D3 results checked, old-style insert still works, downgrade refused when Stage 2 data exists, downgrade and upgrade again on clean data. · 5be0072, models and migration; guarded rehearsal and offline release checks passed
+- [ ] D4.requirement.2 · Extend `jobs/data_deletion.py` to every new table, for one customer and for a full business. For one customer: people's names and notes are replaced, plans and amounts stay without a name, links, messages and next visits are deleted. · Implemented in 5be0072; disposable privacy regression pending
 - [ ] E1.1 · **Bottom menu on phones and tablets below 1024 px.** Fixed at the bottom, white, top border, safe-area space. Five places: · Open
 - [ ] E1.table.1 · Today · `CalendarCheck` · `/dashboard` · Open
 - [ ] E1.table.2 · Bookings (word from E13) · `CalendarDays` · `/dashboard/bookings` · Open
