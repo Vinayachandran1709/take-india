@@ -137,3 +137,7 @@ The owner’s phone booking produced one v1 WhatsApp owner alert accepted on its
 ## 27 December 2026, Asia/Calcutta — Stage 2 local schema foundation
 
 Guarded Docker Stage 1 metadata run d84b93329710ba41663424e7b08f8a97 verified ck_merchants_merchant_business_vertical, ck_schedule_exceptions_exception_kind and uq_booking_demo_customer. Stage 2 migration rehearsal 74f69389b6226b1c1c45a3e78e03d0da and Stage 1 compatibility rehearsal 2d3308424ad982a0307dfaffdaa70dc9 passed at 5be0072. No staging or production revision changed. See the [Stage 2 checklist](STAGE_2_CHECKLIST.md).
+
+## 2026-12-27 IST | Stage 2 source checkpoint
+
+The local Stage 2 branch remains separate from the Stage 1 release. Stage 2 source through E19 adds the owner PIN, morning and monthly owner alerts, money and client views, and a batched public opening-times route. The guarded migration target is `10ac00000008`. These are source facts. No Stage 2 production or staging rollout is inferred from them. See [MVP progress](MVP_PROGRESS.md) and [Stage 2 checklist](STAGE_2_CHECKLIST.md) for actual verification and open items.

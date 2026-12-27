@@ -64,3 +64,9 @@ Use a clean CMD in the pilot worktree with Docker Desktop running and the approv
 set "TYPEIN_E2E_PYTHON=C:\Github_folder\take-india\backend\.venv\Scripts\python.exe"
 node e2e\verified-local.cjs seed
 ```
+
+## Stage 2 setup and handoff
+
+After the four sign-up screens, open **Today → Finish setting up**. Check the business type, details, services, hours, payment choice, three common questions, and how existing clients will be brought in. Then make a test booking, copy the public link, confirm the business's WhatsApp alerts and install typein on the owner's phone. Read the displayed reference before cancelling a test booking.
+
+For a service business, begin with one service and realistic time slots. For a class business, add one recurring class and a plan, then try a small import. For a clinic, keep sensitive notes out of typein. Use the [founder guide](stage-2-founder-guide.md) to practise a working day with the owner.

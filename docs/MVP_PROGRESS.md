@@ -239,3 +239,9 @@ Verified means local code review and applicable automated tests only. See [test 
 - E16 code at 6624b2c built both frontend surfaces. Its initial guarded run had 97 passes and one synthetic second-merchant collision. The fixture used the same merchant identity. The follow-up test uses a separate merchant and asserts isolation in both reports and exported rows.
 - E17 at 42a4cb5 passed 100 guarded tests on disposable PostgreSQL (45b55f636080ca4b491c333533efb8c1), including the corrected E16 case, import validation and duplicate submission, permission removal and cross-merchant refusal. Dashboard and storefront lint, types and builds passed. The upload is read into bounded memory. An Excel formula without a cached value is refused, and formulas are never evaluated here.
 - E18 and later verification remain open in typein-stage-1 on codex/stage-2. No shared database, template submission, push or deployment.
+
+## 2026-12-27 21:33 IST | Stage 2 E18–E20 local work
+
+- E18 reached 101 passing guarded PostgreSQL tests at 86bc8e5 (c16cc807f6b60e53370392fee1be7f1a). The earlier guarded run at bbb6cff passed 100 and found a stale merchant in the setup test override. The corrected test reads the merchant again on each request. Both frontend lint, types and builds passed for the E18 screens.
+- E19 source at 3b73f05 adds a shared availability read used by the storefront, the seven-day strip and private booking details. Section E20 owner guides and endpoint documentation have been updated.
+- Worktree typein-stage-1, branch codex/stage-2. E19 frontend checks passed. Its disposable suite passed 101 cases and flagged a test closure fixture that omitted required schedule fields. Section F and Section G remain open. Meta connector confirmation and its status remain separate gates. No Stage 2 staging or production change.

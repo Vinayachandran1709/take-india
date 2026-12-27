@@ -124,3 +124,21 @@ There is no Phase 1 route that confirms a payment.
 | `LEAD_TIME_REQUIRED` | 409 | Custom start is before the exact lead-time boundary. |
 | `INVALID_CUSTOM_FIELDS` | 422 | Missing, unknown, or incorrectly typed intake response. |
 | `REFERENCE_GENERATION_FAILED` | 503 | Five collision-safe reference attempts failed. |
+
+## Stage 2 additions
+
+All paths below follow `/api/v1`. Owner routes use the existing session and merchant scope. Changes made from the browser require CSRF. With an owner PIN configured, protected requests return `PIN_REQUIRED` until that phone is unlocked. A successful protected request extends its unlock for 15 minutes.
+
+| Area | Endpoints |
+| --- | --- |
+| Daily work | `GET /merchants/me/today`, `GET /merchants/me/calendar`, `GET /merchants/me/next-free` |
+| Create and finish a visit | `POST /bookings/manual`, `POST /bookings/series/preview`, `POST /bookings/series`, `POST /merchants/me/bookings/{id}/finish`, `POST /merchants/me/bookings/{id}/attendance/undo`, `POST /merchants/me/bookings/{id}/money/{entry_id}/void` |
+| Class and follow up | `GET /merchants/me/classes/{schedule_id}/{day}`, `POST .../marks`, `POST /merchants/me/classes/workshops`, `GET /merchants/me/follow-up`, `PATCH /merchants/me/next-visits/{id}` |
+| Offers and plans | `GET, POST /merchants/me/plan-offers`, `PUT /merchants/me/plan-offers/{id}`, `GET, POST /merchants/me/plans`, `GET /merchants/me/plans/{id}`, `POST .../decision`, `POST .../link`, `POST .../end` |
+| Settings lock | `PUT /auth/pin`, `POST /auth/pin/unlock`, `POST /auth/pin/recover`, `POST /auth/pin/lock` |
+| Clients | `GET /merchants/me/clients`, `GET, PATCH, DELETE /merchants/me/clients/{id}`, `PUT .../people/{person_id}`, `POST .../stop`, `GET /merchants/me/clients/export.csv` |
+| Imports | `POST /merchants/me/clients/import/preview` and `POST /merchants/me/clients/import` take a bounded CSV or XLSX body, with the format and column selection in query parameters. Saving requires a request ID. `GET /merchants/me/clients/example.csv` supplies the header row. |
+| Reports and setup | `GET /merchants/me/money/day`, `GET /merchants/me/money/month`, `GET /merchants/me/money/month.csv`, `GET /merchants/me/setup`, `PUT /merchants/me/setup/mark`, `POST /merchants/me/setup/services` |
+| Public | `GET /storefront/{slug}/opening-times` finds upcoming openings, or returns classes for the supplied `date`. `GET /storefront/{slug}/plans` shows offers. `POST /storefront/{slug}/plans/{offer_id}` starts a verified request. The private plan address supports `GET /plans/{token}`, `POST .../renew`, and `POST .../payment-claim`. |
+
+The owner-alert job offers a configuration check, a read-only dry run and a delivery mode. It queues local-time morning summaries and eligible monthly reports, and keeps email fallback data for up to 24 hours. Stage 2 leaves the default owner templates on `v1` and the morning WhatsApp setting off.
