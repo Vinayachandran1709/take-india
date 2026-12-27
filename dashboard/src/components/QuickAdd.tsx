@@ -9,6 +9,7 @@ import { useSession } from '../lib/session'
 import { displayTime, whenText } from '../lib/time'
 import type { CustomField, Service } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
+import { GivePlanSheet } from './GivePlanSheet'
 import { MessageSheet } from './MessageSheet'
 import { TimeInput } from './TimeInput'
 
@@ -70,6 +71,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   const [savedName, setSavedName] = useState('')
   const [mayMessage, setMayMessage] = useState(false)
   const [draft, setDraft] = useState(false)
+  const [givePlan, setGivePlan] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const local = localParts(merchant?.timezone)
@@ -268,6 +270,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
         }}>{[1, 2, 3, 4, 5, 6].map(count => <option key={count}>{count}</option>)}</select></label>}
         {batch && seatCount > 1 && Array.from({ length: seatCount }, (_, index) => <label key={index}>Guest {index + 1}
           <input name={'guest' + index} required maxLength={160} defaultValue={index === 0 ? client?.people.find(item => item.id === person)?.name ?? client?.name : ''}/></label>)}
+        {!!person && person !== 'other' && <button type="button" className="secondary" onClick={() => setGivePlan(true)}>Give a plan</button>}
         {covers.length > 0 && <label>Use plan<select value={chosenPlan} onChange={event => setPlanChoice(event.target.value)}>
           {covers.map(plan => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
           <option value="">Do not use a plan</option></select></label>}
@@ -290,6 +293,8 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
     {confirmOverride && <p role="alert" className="rounded-lg bg-amber-50 p-3">
       {batch ? 'This class is full (' + ((slot?.max_capacity ?? 0) - (slot?.remaining_capacity ?? 0)) + ' of ' + slot?.max_capacity + '). Add anyway?'
         : 'You are closed on this day. Add anyway?'}</p>}
+    {givePlan && <GivePlanSheet person={person} onClose={() => setGivePlan(false)}
+      onSaved={() => { setGivePlan(false); setMatches([]); setClient(undefined); setQ('') }}/>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
     <button className="primary sticky bottom-0 w-full" disabled={!canSave || !online || busy || loading}>
       {busy ? 'Saving…' : confirmOverride ? 'Add anyway' : repeat ? preview ? 'Save visits' : 'Preview dates' : 'Add booking'}</button>

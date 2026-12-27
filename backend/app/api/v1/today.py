@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
+from app.api.v1.follow_up import follow_counts
 from app.api.v1.operations import owner_booking, owner_booking_query
 from app.core.clock import require_aware_utc
 from app.core.exceptions import AppError
@@ -17,11 +18,8 @@ from app.models import (
     Booking,
     ClientPlan,
     Customer,
-    CustomerMessageTask,
-    NextVisit,
     Person,
     PlanDue,
-    PlanUse,
     Service,
     StaffMember,
 )
@@ -158,40 +156,6 @@ async def attention_for_owner(db, merchant):
     return [card for _, card in cards[:3]], total
 
 
-async def follow_up_totals(db, merchant_id, today, tomorrow):
-    plan_uses = select(func.coalesce(func.sum(PlanUse.sessions), 0)).where(
-        PlanUse.merchant_id == merchant_id, PlanUse.client_plan_id == ClientPlan.id,
-    ).correlate(ClientPlan).scalar_subquery()
-    filters = {
-        "messages": select(func.count(CustomerMessageTask.id)).where(
-            CustomerMessageTask.merchant_id == merchant_id, CustomerMessageTask.status == "PENDING",
-        ),
-        "reminders": select(func.count(func.distinct(Booking.customer_id))).where(
-            Booking.merchant_id == merchant_id, Booking.booking_date == tomorrow,
-            Booking.booking_status == BookingStatus.CONFIRMED,
-            Booking.whatsapp_consent_at.is_not(None),
-        ),
-        "next_visits": select(func.count(func.distinct(NextVisit.person_id))).where(
-            NextVisit.merchant_id == merchant_id, NextVisit.status == "WAITING",
-            NextVisit.due_on <= today + timedelta(days=3),
-        ),
-        "fees": select(func.count(func.distinct(ClientPlan.person_id))).where(
-            ClientPlan.merchant_id == merchant_id, ClientPlan.status == "ACTIVE", or_(
-                and_(ClientPlan.kind == "MONTHLY",
-                     or_(ClientPlan.paid_till.is_(None),
-                         ClientPlan.paid_till <= today + timedelta(days=3))),
-                and_(ClientPlan.kind == "SESSIONS", or_(
-                    ClientPlan.sessions_total - plan_uses <= 2,
-                    ClientPlan.ends_on <= today + timedelta(days=7),
-                )),
-            ),
-        ),
-    }
-    return dict((await db.execute(select(
-        *(v.scalar_subquery().label(k) for k, v in filters.items()),
-    ))).mappings().one())
-
-
 @router.get("/today", response_model=TodayResponse)
 async def owner_today(
     merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock, response: Response,
@@ -249,5 +213,5 @@ async def owner_today(
         closed=[ClosedTime(id=str(x.id), start_time=x.start_time, end_time=x.end_time)
                 for x in exceptions if x.kind in {"BLOCK_DAY", "BLOCK_HOURS"}],
         show_staff=sum(active for _, _, active in staff_rows) > 1,
-        follow_up=await follow_up_totals(db, merchant.id, today, tomorrow),
+        follow_up=await follow_counts(db, merchant, now),
     )

@@ -137,7 +137,7 @@ export type AgendaResponse = {
 }
 
 export type MessageKind = 'CONFIRMED' | 'MOVED' | 'CANCELLED_BY_BUSINESS' | 'CANCELLED_AS_ASKED' |
-  'PAYMENT_NOT_RECEIVED' | 'REMINDER' | 'PAYMENT_LINK' | 'NEXT_VISIT' | 'REVIEW' | 'TRIAL_FOLLOW_UP'
+  'PAYMENT_NOT_RECEIVED' | 'REMINDER' | 'PAYMENT_LINK' | 'NEXT_VISIT' | 'REVIEW' | 'TRIAL_FOLLOW_UP' | 'FEE_DUE' | 'SESSIONS_LEFT' | 'PLAN_READY'
 
 export type OwnerBooking = {
   client_name?: string | null

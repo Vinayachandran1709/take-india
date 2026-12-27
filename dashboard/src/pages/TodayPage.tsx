@@ -24,8 +24,8 @@ type Daily = { date: string; today: string; tomorrow: string; today_count: numbe
 
 const followUp = [
   ['messages', 'Messages to send', 'messages'], ['reminders', 'Reminders for tomorrow', 'reminders'],
-  ['next_visits', 'Next visits due', 'next-visits'], ['fees', 'Fees due', 'fees'],
-  ['trials', 'Trials to follow up', 'trials'], ['not_seen', 'Not seen for 7 days', 'not-seen'],
+  ['next-visits', 'Next visits due', 'next-visits'], ['fees', 'Fees due', 'fees'],
+  ['trials', 'Trials to follow up', 'trials'], ['not-seen', 'Not seen for 7 days', 'not-seen'],
 ]
 
 function tag(visit: OwnerBooking) {

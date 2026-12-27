@@ -18,6 +18,7 @@ from app.api.v1 import (
     confirmed_bookings,
     contact_checks,
     faqs,
+    follow_up,
     manage,
     media,
     merchants,
@@ -61,6 +62,7 @@ for router in (
     auth_sessions.router,
     onboarding.router,
     agenda.router,
+    follow_up.router,
     classes.router,
     today.router,
     operations.router,
@@ -86,7 +88,7 @@ for router in (
 ):
     if router in (
         agenda.router, classes.router, today.router, operations.router, quick_add.router,
-        schedule_exceptions.router, plans.router,
+        schedule_exceptions.router, plans.router, follow_up.router,
         services.router, staff.router, schedules.router, contact_checks.router,
     ):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])

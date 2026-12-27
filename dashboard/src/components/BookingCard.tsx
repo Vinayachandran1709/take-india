@@ -180,7 +180,7 @@ export function BookingCard({ booking, actions, compact = false }: {
         {open && <button className="secondary" disabled={disabled} onClick={() => {setMore(false); setCancelLater(false); setChoosingCancel(booking.id)}}>Cancel booking</button>}
       </div>
     </Sheet>}
-    {messageKind && <MessageSheet id={booking.id} kind={messageKind} name={booking.customer_name}
+    {messageKind && <MessageSheet phone={booking.customer_phone} id={booking.id} kind={messageKind} name={booking.customer_name}
       onClose={() => setMessageKind(undefined)} onTaskChanged={reload}/>}
     {editing === booking.id && move && <Sheet title="Move booking" onClose={() => setEditing('')}>
       <OwnerReschedule booking={booking} onClose={() => setEditing('')} onDone={() => {setEditing(''); reload()}}/>

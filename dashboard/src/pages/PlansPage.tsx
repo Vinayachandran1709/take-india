@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { api, errorMessage } from '../lib/api'
 import { useConfirm } from '../lib/confirm'
 import { rupees } from '../lib/money'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { Service } from '../lib/types'
+import { GivePlanSheet } from '../components/GivePlanSheet'
+import { MessageSheet } from '../components/MessageSheet'
 import { Sheet } from '../components/Sheet'
 
 type Offer = { id: string; name: string; kind: 'MONTHLY' | 'SESSIONS'; price: string; months?: number;
@@ -18,6 +20,9 @@ type OwnedPlan = Summary & { kind: Offer['kind']; ends_on?: string; sessions_lef
   bookings: { id: string; date: string; at: string; service: string }[] }
 
 export function PlansPage() {
+  const [query, setQuery] = useSearchParams()
+  const give = query.get('give')
+  const navigate = useNavigate()
   const offers = useDashboardQuery<Offer[]>('/merchants/me/plan-offers')
   const plans = useDashboardQuery<Summary[]>('/merchants/me/plans')
   const [editing, setEditing] = useState<Offer | true>()
@@ -32,6 +37,8 @@ export function PlansPage() {
         <button className="secondary" onClick={() => setEditing(offer)}>Edit</button></div>)}</section>
     <section className="panel"><h2>Client plans</h2>{plans.error && <p role="alert">{plans.error}</p>}
       {plans.data?.map(plan => <Link className="owner-more-row" key={plan.id} to={'/dashboard/plans/' + plan.id}>{plan.person} · {plan.name} · {plan.status.toLowerCase()}</Link>)}</section>
+    {give && <GivePlanSheet person={give} onClose={() => setQuery({})}
+      onSaved={id => navigate('/dashboard/plans/' + id)}/>}
     {editing && <OfferSheet offer={editing === true ? undefined : editing}
       onClose={() => setEditing(undefined)} onSaved={() => { offers.reload(); setEditing(undefined) }}/>}</div>
 }
@@ -77,8 +84,10 @@ function OfferSheet({ offer, onClose, onSaved }: { offer?: Offer; onClose: () =>
 
 export function PlanPage() {
   const { planId } = useParams()
+  const [query] = useSearchParams()
+  const [send, setSend] = useState(false)
   const plan = useDashboardQuery<OwnedPlan>('/merchants/me/plans/' + planId, undefined, Boolean(planId))
-  const [mode, setMode] = useState<'PAY' | 'SESSIONS' | 'END'>()
+  const [mode, setMode] = useState<'PAY' | 'SESSIONS' | 'END' | undefined>(() => query.get('payment') === '1' ? 'PAY' : undefined)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [link, setLink] = useState('')
@@ -132,6 +141,9 @@ export function PlanPage() {
     <section className="panel"><h2>Payment history</h2>{data.entries.map(entry => <div className="my-2 flex flex-wrap items-center gap-3" key={entry.id}>
       <p>{entry.received_on} · {rupees(entry.amount)} · {entry.method}</p>{entry.can_void && <button className="secondary" disabled={busy}
         onClick={async () => { if ((await confirm('Mark this payment as entered by mistake?')).confirmed) await post('/money/' + entry.id + '/void', {}) }}>Entered by mistake</button>}</div>)}</section>
+    {data.status === 'ACTIVE' && <button className="secondary" onClick={() => setSend(true)}>Send plan details</button>}
+    {send && <MessageSheet plan name={data.person} id={data.id} kind="PLAN_READY"
+      onClose={() => setSend(false)} onTaskChanged={() => undefined}/>}
     {error && !mode && <p role="alert">{error}</p>}
     {mode && <Sheet title={mode === 'PAY' ? 'Payment received' : mode === 'END' ? 'End plan' : 'Adjust sessions'} onClose={() => setMode(undefined)}>
       <form className="grid gap-3 py-3" onSubmit={submit}>

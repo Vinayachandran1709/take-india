@@ -17,6 +17,7 @@ const DemoPage = lazy(() => import('./pages/DemoPage').then(module => ({ default
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage').then(module => ({ default: module.OnboardingPage })))
 const PasswordRecoveryPage = lazy(() => import('./pages/PasswordRecoveryPage').then(module => ({ default: module.PasswordRecoveryPage })))
 const SchedulesPage = lazy(() => import('./pages/SchedulesPage').then(module => ({ default: module.SchedulesPage })))
+const FollowUpPage = lazy(() => import('./pages/FollowUpPage').then(module => ({ default: module.FollowUpPage })))
 const PlansPage = lazy(() => import('./pages/PlansPage').then(module => ({ default: module.PlansPage })))
 const PlanPage = lazy(() => import('./pages/PlansPage').then(module => ({ default: module.PlanPage })))
 const QuestionsPage = lazy(() => import('./pages/QuestionsPage').then(module => ({ default: module.QuestionsPage })))
@@ -57,6 +58,7 @@ export default function App() {
       <Route path="clients" element={<CustomersPage/>}/>
       <Route path="more" element={<MorePage/>}/>
       <Route path="services" element={<ServicesPage/>}/>
+      <Route path="follow-up" element={<FollowUpPage/>}/>
       <Route path="plans" element={<PlansPage/>}/>
       <Route path="plans/:planId" element={<PlanPage/>}/>
       <Route path="questions" element={<QuestionsPage/>}/>

@@ -6,10 +6,13 @@ import { Sheet } from './Sheet'
 
 type Draft = { kind: MessageKind; text: string; whatsapp_url: string; task_id: string | null }
 
-export function MessageSheet({ id, kind, name, onClose, onTaskChanged }: {
+export function MessageSheet({ id, kind, name, phone, plan = false, onClose, onTaskChanged, onAdvance }: {
   id: string
   kind: MessageKind
   name: string
+  phone?: string
+  plan?: boolean
+  onAdvance?: () => void
   onClose: () => void
   onTaskChanged: () => void
 }) {
@@ -19,24 +22,24 @@ export function MessageSheet({ id, kind, name, onClose, onTaskChanged }: {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    void api.post<Draft>('/merchants/me/bookings/' + id + '/message-preview', { kind }, {
+    void api.post<Draft>('/merchants/me/' + (plan ? 'plans/' : 'bookings/') + id + '/message-preview', { kind }, {
       signal: controller.signal,
     }).then(({ data }) => setDraft(data)).catch(error => {
       if (!controller.signal.aborted) setError(errorMessage(error))
     })
     return () => controller.abort()
-  }, [id, kind])
+  }, [id, kind, plan])
 
   async function setTask(status: 'OPENED' | 'DISMISSED', close = true) {
     if (!draft?.task_id) {
-      if (close) onClose()
+      if (close) { if (onAdvance) onAdvance(); else onClose() }
       return
     }
     setBusy(true)
     try {
       await api.post('/merchants/me/message-tasks/' + draft.task_id + '/status', { status })
       onTaskChanged()
-      if (close) onClose()
+      if (close) { if (onAdvance) onAdvance(); else onClose() }
     } catch (error) {
       setError(errorMessage(error))
     } finally {
@@ -63,6 +66,8 @@ export function MessageSheet({ id, kind, name, onClose, onTaskChanged }: {
     </>}
     {copied && <p role="status" className="mt-3">Message copied.</p>}
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
+    {error && phone && <div className="mt-4 flex gap-2"><a className="primary" href={'https://wa.me/' + phone.replace(/\D/g, '')} target="_blank" rel="noreferrer">Chat</a>
+      <a className="secondary" href={'tel:' + phone}>Call</a></div>}
     <div className="mt-4 flex flex-wrap gap-2">
       {draft && <>
         <a className="primary min-h-11" href={draft.whatsapp_url} target="_blank" rel="noopener noreferrer"
