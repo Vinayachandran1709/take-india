@@ -97,6 +97,7 @@ class TokenResponse(ApiModel):
 
 
 class MerchantOut(ApiModel):
+    morning_message_hour: int | None = 8
     settings_pin_set: bool = False
     email_verified: bool = False
     alert_phone: str = ""
@@ -171,6 +172,7 @@ class ResetPasswordRequest(ApiModel):
 
 
 class MerchantUpdate(ApiModel):
+    morning_message_hour: int | None = Field(default=8, ge=6, le=11)
     customer_cancellations_allowed: bool = True
     show_staff_to_customers: bool = True
     area: str | None = Field(default=None, max_length=120)

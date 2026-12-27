@@ -16,11 +16,14 @@ NOW = datetime(2030, 1, 7, 0, 0, tzinfo=UTC)
 
 
 @pytest.mark.parametrize("kind,length", [
-    (owner_alerts.NEW, 4), (owner_alerts.CHECK, 4), (owner_alerts.CANCEL, 3),
-    (owner_alerts.MOVE, 3), (owner_alerts.REMINDER, 3),
+    (owner_alerts.NEW, 4), (owner_alerts.CHECK, 4), (owner_alerts.CANCEL, 4),
+    (owner_alerts.MOVE, 4), (owner_alerts.REMINDER, 3),
 ])
 def test_owner_template_shape(kind, length):
-    booking = SimpleNamespace(id=uuid4(), total_amount=1500, amount_to_pay=500)
+    booking = SimpleNamespace(
+        id=uuid4(), booking_reference="TI-20270109-ABCDE12345",
+        total_amount=1500, amount_to_pay=500,
+    )
     values = {"customer": "Name\nExample", "service": "Service", "when": "Sat, 9 Jan, 4:00 PM"}
     settings = Settings(_env_file=None)
     assert settings.owner_alert_template_set == "v1"
@@ -32,6 +35,9 @@ def test_owner_template_shape(kind, length):
         settings.model_copy(update={"owner_alert_template_set": "v2"}), booking, kind, values,
     )
     assert button["button"] == str(booking.id) and len(button["parameters"]) == length
+    if kind in {owner_alerts.CANCEL, owner_alerts.MOVE}:
+        assert button["parameters"][0] == booking.booking_reference
+        assert button["parameters"][1:3] == ["Name Example", "Service"]
 
 
 @pytest.mark.parametrize("attempt,minutes", [(1, 1), (2, 5), (3, 30), (4, 120), (5, None)])

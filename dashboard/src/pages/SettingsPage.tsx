@@ -49,6 +49,8 @@ export function SettingsPage() {
       values.slug = form.get('slug')
     }
     if (form.get('business_vertical')) values.business_vertical = form.get('business_vertical')
+    const morning = form.get('morning_message_hour')
+    values.morning_message_hour = morning === 'off' ? null : Number(morning)
     setBusy(true); setMessage(''); setError('')
     try { const { data } = await api.patch<Merchant>('/merchant/me', values); setMerchant(data); setMessage('Profile saved.') }
     catch (failure) { setError(errorMessage(failure)) }
@@ -97,6 +99,9 @@ export function SettingsPage() {
         <p>In Google Maps choose Share and Copy link. If blank, saved place details still apply.</p>
         <label>Review link (optional)<input type="url" name="review_url" maxLength={2048}
           defaultValue={merchant.review_url ?? ''}/></label>
+        <label>Morning message<select name="morning_message_hour" defaultValue={merchant.morning_message_hour === null ? 'off' : merchant.morning_message_hour ?? 8}>
+          <option value="off">Off</option>{[6, 7, 8, 9, 10, 11].map(hour => <option key={hour} value={hour}>{hour} AM</option>)}
+        </select></label>
         <label>Timezone<input required name="timezone" defaultValue={merchant.timezone} /></label>
         <button className="primary" disabled={busy}><Save size={17} /> Save profile</button>
       </fieldset></form></section>

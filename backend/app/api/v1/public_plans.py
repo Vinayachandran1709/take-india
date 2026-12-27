@@ -41,7 +41,11 @@ from app.services.booking_service import (
     resolve_person,
     upsert_customer,
 )
-from app.services.owner_alerts import deliver_owner_alert, queue_plan_payment_alert
+from app.services.owner_alerts import (
+    deliver_owner_alert,
+    queue_plan_payment_alert,
+    queue_plan_request_alert,
+)
 from app.services.plans import add_batches, create_plan_link, open_due, snapshot_plan
 from app.services.quick_add import business_date
 from app.services.schedule_exceptions import exceptions_for, resolve_session
@@ -229,6 +233,7 @@ async def join_plan(
     clock: CurrentClock,
     response: Response,
     verify: Annotated[Callable, Depends(get_turnstile_verifier)],
+    background_tasks: BackgroundTasks,
 ):
     private_headers(response)
     now = clock()
@@ -292,7 +297,10 @@ async def join_plan(
     )
     due = await open_plan_due(db, plan, merchant, now) if merchant.upi_id else None
     token = create_plan_link(db, plan)
+    alert = await queue_plan_request_alert(db, merchant, plan.id, now)
     await db.commit()
+    if alert:
+        background_tasks.add_task(deliver_owner_alert, alert)
     return {
         "token": token,
         "status": plan.status,

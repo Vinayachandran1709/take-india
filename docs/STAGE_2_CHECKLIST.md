@@ -207,13 +207,13 @@ Use this checklist with [the approved runbook](STAGE_2_PROMPT.md). Complete a li
 - [ ] E13.rule.3 · PET_GROOMING: Which pets do you groom? · Is the price different by size? · What if my pet is nervous? · Do you need vaccination details? · Open
 - [ ] E13.rule.4 · REPAIRS: How long does a repair take? · Do you give a warranty? · Is there a checking fee? · Do you come home? · Open
 - [ ] E13.rule.5 · PROFESSIONAL: Is the meeting online or in person? · What should I prepare? · Is the first call free? · Open
-- [ ] E14.1 · Optional. Settings has "Owner PIN": set, change or remove a 4-digit PIN. Setting or changing it needs the account password. Refuse `0000`, `1111` and so on, `1234` and `4321`. · Open
-- [ ] E14.2 · Store it with the existing password hashing. Never log it. Compare on the server only. · Open
-- [ ] E14.3 · `POST /auth/pin/unlock` opens the protected part for this session for 15 minutes; each protected call extends it. "Lock now" ends it. · Open
-- [ ] E14.4 · After 5 wrong tries, locked for 15 minutes for the whole business. "Forgot PIN" uses the account password. A password reset removes the PIN lock but not the PIN. · Open
-- [ ] E14.5 · **Protected on the server**, with code `PIN_REQUIRED` (403): business profile, UPI, rules, contact checks, PIN, sign out other phones, services, prices, staff, opening hours, weekly timetable, plan offers, questions, photos, billing changes, import, export, client delete, Money and reports. · Open
-- [ ] E14.6 · **Not protected:** Today, bookings, Quick add, classes and attendance, clients, follow up, receipts, plans for a person, block time, share. · Open
-- [ ] E14.7 · A session without a session record cannot unlock and gets `PIN_REQUIRED` when a PIN exists. · Open
+- [x] E14.1 · Optional. Settings has "Owner PIN": set, change or remove a 4-digit PIN. Setting or changing it needs the account password. Refuse `0000`, `1111` and so on, `1234` and `4321`. · API evidence 9f9ef66 and test_stage2_settings_pin.py; browser workflow in F2.
+- [x] E14.2 · Store it with the existing password hashing. Never log it. Compare on the server only. · API evidence 9f9ef66 and test_stage2_settings_pin.py; browser workflow in F2.
+- [x] E14.3 · `POST /auth/pin/unlock` opens the protected part for this session for 15 minutes; each protected call extends it. "Lock now" ends it. · API evidence 9f9ef66 and test_stage2_settings_pin.py; browser workflow in F2.
+- [x] E14.4 · After 5 wrong tries, locked for 15 minutes for the whole business. "Forgot PIN" uses the account password. A password reset removes the PIN lock but not the PIN. · API evidence 9f9ef66 and test_stage2_settings_pin.py; browser workflow in F2.
+- [x] E14.5 · **Protected on the server**, with code `PIN_REQUIRED` (403): business profile, UPI, rules, contact checks, PIN, sign out other phones, services, prices, staff, opening hours, weekly timetable, plan offers, questions, photos, billing changes, import, export, client delete, Money and reports. · API evidence 9f9ef66 and test_stage2_settings_pin.py; browser workflow in F2.
+- [x] E14.6 · **Not protected:** Today, bookings, Quick add, classes and attendance, clients, follow up, receipts, plans for a person, block time, share. · API evidence 9f9ef66 and test_stage2_settings_pin.py; browser workflow in F2.
+- [x] E14.7 · A session without a session record cannot unlock and gets `PIN_REQUIRED` when a PIN exists. · API evidence 9f9ef66 and test_stage2_settings_pin.py; browser workflow in F2.
 - [ ] E14.8 · The dashboard shows the PIN sheet when it receives `PIN_REQUIRED`, then repeats the call once. · Open
 - [ ] E15.1 · The existing alert job creates one `OWNER_DAY` alert for each business when: the local time is between `morning_message_hour` and 2 hours later, the account is not locked, setup is complete, there is something to say (a visit, a class, or a payment to check), and it does not exist yet. Key: `day:{merchant_id}:{date}`. · Open
 - [ ] E15.2 · Settings: "Morning message" with Off, 6, 7, 8, 9, 10 or 11 AM. · Open

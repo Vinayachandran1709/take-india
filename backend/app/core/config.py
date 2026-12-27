@@ -46,8 +46,10 @@ class Settings(BaseSettings):
     whatsapp_owner_booking_changed_template: str = "owner_booking_changed_v1"
     owner_alert_template_set: Literal["v1", "v2"] = "v1"
     owner_alert_delivery_enabled: bool = False
+    owner_day_whatsapp_enabled: bool = False
     whatsapp_owner_new_booking_button_template: str = "owner_new_booking_v2"
-    whatsapp_owner_booking_changed_button_template: str = "owner_booking_changed_v2"
+    whatsapp_owner_booking_changed_button_template: str = "owner_booking_changed_v3"
+    whatsapp_owner_day_template: str = "owner_day_summary_v1"
     whatsapp_owner_payment_check_template: str = "owner_payment_check_v1"
     whatsapp_owner_payment_reminder_template: str = "owner_payment_reminder_v1"
     whatsapp_public_number: str | None = None

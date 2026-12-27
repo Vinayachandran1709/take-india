@@ -4,7 +4,6 @@ import argparse
 import asyncio
 import json
 import os
-from datetime import timedelta
 
 
 def arguments(argv):
@@ -34,7 +33,9 @@ async def run_operator(settings, args):
     from app.core.database import SessionLocal, engine
     from app.models import MessageLog
     from app.services.owner_alerts import (
+        FALLBACK_AGE,
         can_claim,
+        create_morning_alerts,
         create_payment_reminders,
         deliver_owner_alert,
         fallback_eligible,
@@ -51,23 +52,26 @@ async def run_operator(settings, args):
                 await db.execute(update(MessageLog).where(
                     MessageLog.kind.is_not(None), MessageLog.status == "queued",
                     MessageLog.attempts == 5, MessageLog.locked_until < now,
-                ).values(status="failed", error_code="attempts_exhausted", payload=None,
+                ).values(status="failed", error_code="attempts_exhausted",
                          locked_until=None, next_attempt_at=None))
                 await db.execute(update(MessageLog).where(
                     MessageLog.kind.is_not(None), MessageLog.payload.is_not(None),
-                    MessageLog.created_at < now - timedelta(days=7),
+                    MessageLog.created_at <= now - FALLBACK_AGE,
                 ).values(payload=None))
             async with SessionLocal() as db, db.begin():
                 reminders = await create_payment_reminders(db, now)
+            async with SessionLocal() as db, db.begin():
+                morning = await create_morning_alerts(db, now)
         async with SessionLocal() as db, db.begin():
             if not args.deliver_due:
                 await db.execute(text("SET TRANSACTION READ ONLY"))
                 reminders = await create_payment_reminders(db, now, dry_run=True)
+                morning = await create_morning_alerts(db, now, dry_run=True)
             due = select(MessageLog.id).where(*can_claim(now)).order_by(
                 MessageLog.created_at, MessageLog.id
             ).limit(100)
             failures = select(MessageLog.id).where(
-                *fallback_eligible(now), MessageLog.created_at > now - timedelta(hours=24),
+                *fallback_eligible(now),
             ).order_by(MessageLog.created_at).limit(100)
             if args.deliver_due:
                 due = due.with_for_update(skip_locked=True)
@@ -77,13 +81,14 @@ async def run_operator(settings, args):
         if not args.deliver_due:
             return 0, {
                 "mode": "dry_run", "due": len(ids), "email_due": len(fallback),
-                "reminders_created": reminders,
+                "reminders_created": reminders, "morning_candidates": morning,
             }
         counts = dict.fromkeys((
             "sent", "queued", "emailed", "resolved", "email_unconfirmed", "skipped",
             "reminders_created",
         ), 0)
         counts["reminders_created"] = reminders
+        counts["morning_created"] = morning
         for identifier in ids:
             counts[await deliver_owner_alert(identifier)] += 1
         for identifier in fallback:

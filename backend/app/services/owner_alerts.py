@@ -7,17 +7,19 @@ from html import escape
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.clock import utc_now
 from app.core.config import get_settings
 from app.core.database import SessionLocal
-from app.models import Booking, Customer, Merchant, MessageLog, Service
+from app.models import Booking, Customer, Merchant, MessageLog, PlanDue, Service
 from app.services.availability_service import local_datetime
+from app.services.billing_service import billing_summary
 from app.services.contact_checks import alert_phone, phone_verified
-from app.services.display import one_line, rupee_text, service_words, when_text
+from app.services.display import MONTHS, WEEKDAYS, one_line, rupee_text, service_words, when_text
 from app.services.email_service import send_email
+from app.services.schedule_exceptions import daily_sessions
 from app.services.whatsapp_service import SendResult, _send_template
 
 logger = logging.getLogger(__name__)
@@ -26,11 +28,16 @@ CHECK = "OWNER_PAYMENT_CHECK"
 CANCEL = "OWNER_CANCELLED"
 MOVE = "OWNER_MOVED"
 REMINDER = "OWNER_PAYMENT_REMINDER"
-PLAN_CHECK = "OWNER_PLAN_PAYMENT_CHECK"
+PLAN_CHECK = "PLAN_CHECK"
+PLAN_REQUEST = "PLAN_REQUEST"
+OWNER_DAY = "OWNER_DAY"
+LEGACY_PLAN_CHECK = "OWNER_PLAN_PAYMENT_CHECK"
+FALLBACK_AGE = timedelta(hours=24)
 LABELS = {
     NEW: "New booking", CHECK: "Payment to check", CANCEL: "Booking cancelled by customer",
     MOVE: "Booking moved by customer", REMINDER: "Payment still waiting for you",
-    PLAN_CHECK: "Plan payment to check",
+    PLAN_CHECK: "Plan payment to check", LEGACY_PLAN_CHECK: "Plan payment to check",
+    PLAN_REQUEST: "New plan request", OWNER_DAY: "Morning message",
 }
 RETRY_MINUTES = (1, 5, 30, 120)
 
@@ -64,7 +71,7 @@ def template_values(settings, booking, kind, values):
             params = (customer, amount, service)
         else:
             template = settings.whatsapp_owner_booking_changed_button_template
-            params = (customer, service, change[kind])
+            params = (booking.booking_reference, customer, service, change[kind])
         button = str(booking.id)
     else:
         url = booking_url(settings, booking.id)
@@ -81,13 +88,9 @@ def template_values(settings, booking, kind, values):
 
 async def add_owner_alert(db, merchant, booking, kind, dedupe_key, values, now) -> UUID | None:
     template, payload = template_values(get_settings(), booking, kind, values)
-    return await db.scalar(
-        insert(MessageLog).values(
-            merchant_id=merchant.id, booking_id=booking.id, kind=kind, dedupe_key=dedupe_key,
-            recipient=alert_phone(merchant), template_name=template, payload=payload,
-            status="queued", attempts=0, next_attempt_at=now, created_at=now,
-        ).on_conflict_do_nothing(index_elements=[MessageLog.dedupe_key]).returning(MessageLog.id)
-    )
+    return await queue_owner_alert(db, merchant, kind, dedupe_key, now,
+                                   f"/dashboard/bookings/{booking.id}", "booking",
+                                   booking_id=booking.id, template=template, payload=payload)
 
 
 async def queue_booking_alert(db, booking, kind, dedupe_key, now) -> UUID | None:
@@ -111,13 +114,102 @@ async def queue_booking_alert(db, booking, kind, dedupe_key, now) -> UUID | None
     }, now)
 
 
-async def queue_plan_payment_alert(db, merchant, plan_id, due_id, now):
-    # The existing booking templates have booking-only buttons. Plan alerts use email.
+async def queue_owner_alert(db, merchant, kind, key, now, path, subject, *, booking_id=None,
+                            template=None, payload=None, email_prefix=None):
+    email = {"path": path, "subject": subject, "label": LABELS[kind], "prefix": email_prefix}
     return await db.scalar(insert(MessageLog).values(
-        merchant_id=merchant.id, kind=PLAN_CHECK, dedupe_key=f"plan-check:{due_id}:{plan_id}",
-        recipient=alert_phone(merchant), template_name="plan-payment-email",
-        status="queued", next_attempt_at=now, created_at=now,
+        merchant_id=merchant.id, booking_id=booking_id, kind=kind, dedupe_key=key,
+        recipient=alert_phone(merchant), template_name=template or "email-only",
+        payload={**(payload or {}), "email": email},
+        status="queued", attempts=0, next_attempt_at=now, created_at=now,
     ).on_conflict_do_nothing(index_elements=[MessageLog.dedupe_key]).returning(MessageLog.id))
+
+
+async def queue_plan_payment_alert(db, merchant, plan_id, due_id, now):
+    return await queue_owner_alert(
+        db, merchant, PLAN_CHECK, f"plan-check:{due_id}:{plan_id}", now,
+        f"/dashboard/plans/{plan_id}", "plan",
+    )
+
+
+async def queue_plan_request_alert(db, merchant, plan_id, now):
+    return await queue_owner_alert(
+        db, merchant, PLAN_REQUEST, f"plan-request:{plan_id}", now,
+        f"/dashboard/plans/{plan_id}", "plan",
+    )
+
+
+def count_phrase(number, word):
+    return f"{number} {word}" + ("" if number == 1 else "s")
+
+
+def first_start_text(value):
+    return f"{value.hour % 12 or 12}:{value.minute:02d} {'AM' if value.hour < 12 else 'PM'}"
+
+
+async def create_morning_alerts(db, now, *, dry_run=False):
+    settings = get_settings()
+    candidates = await db.scalars(select(Merchant).where(
+        Merchant.is_active.is_(True), Merchant.onboarding_status == "complete",
+        Merchant.morning_message_hour.is_not(None),
+    ).order_by(Merchant.id))
+    count = 0
+    for merchant in candidates:
+        local = now.astimezone(ZoneInfo(merchant.timezone))
+        start = merchant.morning_message_hour
+        if not start <= local.hour < start + 2 or billing_summary(merchant, now)["locked"]:
+            continue
+        day = local.date()
+        key = f"day:{merchant.id}:{day}"
+        if await db.scalar(select(MessageLog.id).where(
+            MessageLog.merchant_id == merchant.id, MessageLog.dedupe_key == key,
+        )):
+            continue
+        visits, first = (await db.execute(select(
+            func.count(Booking.id), func.min(Booking.start_time),
+        ).where(Booking.merchant_id == merchant.id, Booking.booking_date == day,
+                Booking.batch_schedule_id.is_(None),
+                Booking.booking_status.in_(("CONFIRMED", "COMPLETED", "PAYMENT_UNDER_REVIEW")),
+        ))).one()
+        classes = await daily_sessions(db, merchant.id, day)
+        waiting, plan_waiting = (await db.execute(select(
+            select(func.count(Booking.id)).where(
+                Booking.merchant_id == merchant.id,
+                Booking.booking_status == "PAYMENT_UNDER_REVIEW",
+                Booking.advance_status == "CLAIMED",
+            ).scalar_subquery(),
+            select(func.count(PlanDue.id)).where(
+                PlanDue.merchant_id == merchant.id, PlanDue.status == "CLAIMED",
+            ).scalar_subquery(),
+        ))).one()
+        waiting += plan_waiting
+        if not (visits or classes or waiting):
+            continue
+        if dry_run:
+            count += 1
+            continue
+        booked = ", ".join(
+            value for value in (count_phrase(visits, "visit") if visits else "",
+                                f"{len(classes)} {'class' if len(classes) == 1 else 'classes'}"
+                                if classes else "") if value
+        )
+        parts = [booked] if booked else []
+        if waiting:
+            parts.append(f"{count_phrase(waiting, 'payment')} to check")
+        times = ([first] if first is not None else []) + [item.start_time for item in classes]
+        first_label = first_start_text(min(times)) if times else None
+        summary = f"Good morning. Today at {one_line(merchant.business_name)}: {', '.join(parts)}."
+        if first_label:
+            summary += f" First: {first_label}."
+        label = f"{WEEKDAYS[day.weekday()]}, {day.day} {MONTHS[day.month - 1]}"
+        sent = await queue_owner_alert(
+            db, merchant, OWNER_DAY, key, now, "/dashboard", "Today",
+            template=settings.whatsapp_owner_day_template,
+            payload={"parameters": [label, booked or "None", str(waiting), first_label or "None"]},
+            email_prefix=summary,
+        )
+        count += int(sent is not None)
+    return count
 
 
 def reminder_delivery_time(now, timezone):
@@ -277,7 +369,8 @@ async def deliver_owner_alert(alert_id):
             merchant is None or not reminder_unanswered(booking, merchant.timezone, now)
         ):
             result = SendResult(False, error_code="resolved")
-        elif alert.kind == PLAN_CHECK:
+        elif (alert.template_name == "email-only" or alert.kind == LEGACY_PLAN_CHECK
+              or (alert.kind == OWNER_DAY and not get_settings().owner_day_whatsapp_enabled)):
             result = SendResult(False, error_code="email_only")
         elif now - alert.created_at > timedelta(hours=12) or alert.payload is None:
             result = SendResult(False, error_code="expired")
@@ -290,6 +383,10 @@ async def deliver_owner_alert(alert_id):
                 button_value=alert.payload.get("button"),
             )
         values = result_values(result, alert.attempts, utc_now())
+        email = (alert.payload or {}).get("email")
+        if values["status"] != "queued" and result.error_code != "resolved" and email:
+            if not result.accepted or alert.booking_id is None:
+                values["payload"] = {"email": email}
         if alert.kind == REMINDER and merchant and values["next_attempt_at"] is not None:
             values["next_attempt_at"] = reminder_delivery_time(
                 values["next_attempt_at"], merchant.timezone
@@ -315,6 +412,7 @@ def fallback_eligible(now):
     return (
         MessageLog.kind.is_not(None), MessageLog.status == "failed",
         MessageLog.email_sent_at.is_(None), MessageLog.error_code.is_distinct_from("resolved"),
+        MessageLog.created_at > now - FALLBACK_AGE,
         or_(MessageLog.locked_until.is_(None), MessageLog.locked_until <= now),
     )
 
@@ -351,18 +449,22 @@ async def send_fallback(alert_id) -> bool | None:
                     return None
             recipient = merchant.email if merchant is not None else None
             brand = one_line(merchant.business_name) if merchant is not None else ""
-            label = LABELS[alert.kind]
-            if alert.kind == PLAN_CHECK:
+            email = (alert.payload or {}).get("email") or {}
+            label = email.get("label") or LABELS[alert.kind]
+            base = get_settings().public_dashboard_url.rstrip("/")
+            if email.get("path"):
+                url, subject = base + email["path"], email["subject"]
+            elif alert.kind in {PLAN_CHECK, LEGACY_PLAN_CHECK}:
                 plan_id = UUID(alert.dedupe_key.rsplit(":", 1)[1])
-                url = f"{get_settings().public_dashboard_url.rstrip('/')}/dashboard/plans/{plan_id}"
-                subject = "plan"
+                url, subject = f"{base}/dashboard/plans/{plan_id}", "plan"
             else:
-                url = booking_url(get_settings(), alert.booking_id)
-                subject = "booking"
+                url, subject = booking_url(get_settings(), alert.booking_id), "booking"
+            prefix = email.get("prefix") or f"{label} at {brand}."
         accepted = False
         try:
             if recipient:
-                text = f"{label} at {brand}. Open the {subject}: {url}"
+                action = "Open Today" if subject == "Today" else f"Open the {subject}"
+                text = f"{prefix} {action}: {url}"
                 accepted = await send_email(
                     recipient, f"typein: {label}", f"<p>{escape(text)}</p>", text,
                     idempotency_key=f"owner-alert/{alert_id}", max_attempts=3,
@@ -372,7 +474,10 @@ async def send_fallback(alert_id) -> bool | None:
                 await db.execute(update(MessageLog).where(
                     MessageLog.id == alert_id, MessageLog.locked_until == lease,
                     MessageLog.email_sent_at.is_(None),
-                ).values(locked_until=None, email_sent_at=utc_now() if accepted else None))
+                ).values(
+                    locked_until=None, email_sent_at=utc_now() if accepted else None,
+                    **({"payload": None} if accepted else {}),
+                ))
         return accepted
     except Exception:
         logger.warning("Owner alert email could not complete")
