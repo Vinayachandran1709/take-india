@@ -13,7 +13,9 @@ from tests.test_vertical_workflows import v1_client as v1_client
 
 async def test_money_only_counts_valid_entries_and_exports_safe_cells(v1_client, db, monkeypatch):
     owner, booking = await fixture(db)
-    _, private_booking = await fixture(db, reference="TI-TEST-ALERT-SECOND")
+    _, private_booking = await fixture(
+        db, reference="TI-TEST-ALERT-SECOND", slug="other-money", email="money-other@example.com"
+    )
     customer = await db.get(Customer, booking.customer_id)
     customer.full_name = "=Synthetic client"
     booking.booking_status = "COMPLETED"

@@ -15,8 +15,8 @@ from tests.helpers import merchant, service
 NOW = datetime(2030, 1, 7, 0, 0, tzinfo=UTC)
 
 
-async def fixture(db, *, reference="TI-TEST-ALERT"):
-    owner = await merchant(db)
+async def fixture(db, *, reference="TI-TEST-ALERT", **owner_data):
+    owner = await merchant(db, **owner_data)
     item = await service(db, owner.id, advance="0")
     customer = Customer(
         merchant_id=owner.id, full_name="Sample customer", phone_number="+919000000002"

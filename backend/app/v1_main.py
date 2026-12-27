@@ -15,6 +15,7 @@ from app.api.v1 import (
     billing,
     billing_webhooks,
     classes,
+    clients,
     confirmed_bookings,
     contact_checks,
     faqs,
@@ -75,6 +76,8 @@ for router in (
     plans.router,
     public_plans.router,
     quick_add.router,
+    clients.router,
+    clients.consent_router,
     schedule_exceptions.router,
     merchants.router,
     services.router,
@@ -96,7 +99,7 @@ for router in (
         agenda.router, classes.router, today.router, operations.router, quick_add.router,
         schedule_exceptions.router, plans.router, follow_up.router, share.router,
         services.router, staff.router, schedules.router, contact_checks.router,
-        money_reports.router,
+        money_reports.router, clients.router,
     ):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])
     else:
