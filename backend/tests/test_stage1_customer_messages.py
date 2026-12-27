@@ -36,6 +36,9 @@ async def test_only_one_pending_task_and_preview_never_crosses_tenants(v1_client
     assert await db.scalar(select(CustomerMessageTask.id)) is None
 
     booking.whatsapp_consent_at = NOW
+    customer = await db.get(Customer, booking.customer_id)
+    customer.messages_ok_at = NOW
+    customer.messages_ok_version = "stage-1-a"
     await add_message_task(db, booking, "CONFIRMED", NOW)
     await add_message_task(db, booking, "MOVED", NOW)
     await db.commit()

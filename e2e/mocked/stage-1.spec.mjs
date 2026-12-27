@@ -386,7 +386,7 @@ test('payment cards show the agreed wording for each payment and refund state', 
     await expect(page.getByText(/receipt unverified|offline refund review|Payment needs owner verification/)).toHaveCount(0);
     if (sample.name === 'duplicate-reference') {
       await page.getByRole('button', { name: 'Customer does not want messages', exact: true }).click();
-      await expect(page.getByRole('dialog')).toHaveAccessibleName('Stop preparing WhatsApp messages for this booking?');
+      await expect(page.getByRole('dialog')).toHaveAccessibleName('Stop preparing WhatsApp messages for this client?');
       await page.getByRole('dialog').getByRole('button', { name: 'Go back', exact: true }).click();
     }
     await capture390(page, 'booking-card-' + sample.name);
