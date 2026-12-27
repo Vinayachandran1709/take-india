@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.api.dependencies import get_clock, get_current_merchant
 from app.core.auth_limits import AuthRateLimiter
+from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.models import Merchant
 from app.services.settings_pin import OPEN_ROUTES, PROTECTED_ROUTES
@@ -87,10 +88,13 @@ async def test_settings_pin_routes_and_permissions(v1_client, db, monkeypatch):
         ROOT + "/auth/pin/unlock", headers=old_client, json={"pin": "7862"},
     )
     assert legacy.json()["error"]["code"] == "PIN_REQUIRED"
-    first_cookie = {"Origin": "http://test", "X-CSRF-Token": login.json()["csrf_token"]}
-    assert (await v1_client.post(ROOT + "/auth/pin/recover", headers=first_cookie, json={
+    first_cookie = {
+        "Origin": get_settings().cors_origins[0], "X-CSRF-Token": login.json()["csrf_token"],
+    }
+    recovered = await v1_client.post(ROOT + "/auth/pin/recover", headers=first_cookie, json={
         "password": "Test-account-password-14",
-    })).status_code == 200
+    })
+    assert recovered.status_code == 200, recovered.json().get("error", {}).get("code")
     clock = FIXED_NOW + timedelta(minutes=14)
     monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: clock)
     assert (await v1_client.get(ROOT + "/merchant/me")).status_code == 200
