@@ -58,6 +58,7 @@ class OwnerBooking(BaseModel):
     client_plan_id: UUID | None = None
     source: Literal["STORE", "OWNER", "PLAN"] = "STORE"
     seats: int = 1
+    batch_schedule_id: UUID | None = None
     series_id: UUID | None = None
     id: UUID
     booking_reference: str

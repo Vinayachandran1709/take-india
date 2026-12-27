@@ -410,12 +410,17 @@ async def plan_draft(
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     plan = await owned_plan(db, merchant, plan_id)
-    customer = await db.get(Customer, plan.customer_id)
+    customer = await db.scalar(select(Customer).where(
+        Customer.id == plan.customer_id, Customer.merchant_id == merchant.id,
+    ))
     if not customer or not message_consent(customer):
         raise AppError("NO_CONSENT", "No permission for this message yet", 409)
     if plan.status != "ACTIVE":
         raise AppError("INVALID_STATE", "This plan is no longer active", 409)
-    person = await db.get(Person, plan.person_id)
+    person = await db.scalar(select(Person).where(
+        Person.id == plan.person_id, Person.merchant_id == merchant.id,
+        Person.customer_id == plan.customer_id,
+    ))
     plan_name = plan.name
     if customer.full_name.casefold() != person.name.casefold():
         plan_name += f" for {person.name}"

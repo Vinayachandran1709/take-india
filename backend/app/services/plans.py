@@ -2,6 +2,7 @@
 
 from calendar import monthrange
 from datetime import date, timedelta
+from uuid import uuid5
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, func, or_, select
@@ -133,10 +134,13 @@ def activate_without_payment(plan):
 
 
 async def receive_plan_money(db, plan, merchant, payment, now):
-    if payment.request_id is not None:
-        prior = await db.get(MoneyEntry, payment.request_id)
+    entry_id = uuid5(merchant.id, str(payment.request_id)) if payment.request_id else None
+    if entry_id is not None:
+        prior = await db.scalar(select(MoneyEntry).where(
+            MoneyEntry.id == entry_id, MoneyEntry.merchant_id == merchant.id,
+        ))
         if prior is not None:
-            if prior.merchant_id == merchant.id and prior.client_plan_id == plan.id:
+            if prior.client_plan_id == plan.id:
                 return
             raise AppError("INVALID_PAYMENT", "This payment could not be recorded", 409)
     today = now.astimezone(ZoneInfo(merchant.timezone)).date()
@@ -162,7 +166,7 @@ async def receive_plan_money(db, plan, merchant, payment, now):
     plan.status = "ACTIVE"
     db.add(
         MoneyEntry(
-            **({"id": payment.request_id} if payment.request_id else {}),
+            **({"id": entry_id} if entry_id else {}),
             merchant_id=merchant.id,
             client_plan_id=plan.id,
             amount=payment.amount,
@@ -175,7 +179,7 @@ async def receive_plan_money(db, plan, merchant, payment, now):
     )
 
 
-async def plan_capacity(db, plan, merchant, now):
+async def plan_capacity(db, plan, merchant, now, *, exclude_booking_id=None):
     if plan.kind != "SESSIONS":
         return None, None
     used = await db.scalar(
@@ -184,20 +188,20 @@ async def plan_capacity(db, plan, merchant, now):
             PlanUse.client_plan_id == plan.id,
         )
     )
-    reserved = await db.scalar(
-        select(func.count(Booking.id)).where(
-            Booking.merchant_id == merchant.id,
-            Booking.client_plan_id == plan.id,
-            Booking.booking_status == "CONFIRMED",
-            func.timezone(merchant.timezone, Booking.booking_date + Booking.start_time)
-            >= now,
-        )
+    reservations = select(func.count(Booking.id)).where(
+        Booking.merchant_id == merchant.id,
+        Booking.client_plan_id == plan.id,
+        Booking.booking_status == "CONFIRMED",
+        func.timezone(merchant.timezone, Booking.booking_date + Booking.start_time) >= now,
     )
+    if exclude_booking_id is not None:
+        reservations = reservations.where(Booking.id != exclude_booking_id)
+    reserved = await db.scalar(reservations)
     left = plan.sessions_total - int(used or 0)
     return left, left - int(reserved or 0)
 
 
-async def require_plan_covers(db, plan, merchant, booking, now):
+async def require_plan_covers(db, plan, merchant, booking, now, *, exclude_booking_id=None):
     covered = await db.scalar(
         select(ClientPlanService.id).where(
             ClientPlanService.merchant_id == merchant.id,
@@ -229,7 +233,9 @@ async def require_plan_covers(db, plan, merchant, booking, now):
         if plan.paid_till is None or booking.booking_date > plan.paid_till:
             raise AppError("FEE_DUE", "Please pay your fee first.", 409)
     else:
-        _, free = await plan_capacity(db, plan, merchant, now)
+        _, free = await plan_capacity(
+            db, plan, merchant, now, exclude_booking_id=exclude_booking_id,
+        )
         if not free or free < 1 or not plan.ends_on or booking.booking_date > plan.ends_on:
             raise AppError(
                 "NO_SESSIONS", "This plan has no sessions available for that date", 409

@@ -83,7 +83,7 @@ function FinishForm({ booking, attended, onClose, onDone }: {
             aria-pressed={choice === value} onClick={() => setChoice(value)}>{label}</button>)}</div>}
       {choice === 'some' && left > 0 && <label>Amount received<input type="number" name="received" required min="0.01"
         max={left.toFixed(2)} step="0.01"/></label>}
-      {choice !== 'none' && left > 0 && <label>Method<select value={method} onChange={event => setMethod(event.target.value)}>
+      {choice !== 'none' && left > 0 && <label>Method<select aria-label="Method" value={method} onChange={event => setMethod(event.target.value)}>
         {methods.map(value => <option key={value}>{value}</option>)}</select></label>}
       <label><input type="checkbox" checked={change} onChange={event => { setChange(event.target.checked); setTotal(booking.total_amount) }}/> Change final amount</label>
       {change && <label>Final amount<input type="number" required step="0.01" value={total}

@@ -1,12 +1,14 @@
 """Shared transactional reschedule validation for customer and owner actions."""
 
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.models import BatchSchedule, StaffMember
+from app.core.exceptions import AppError
+from app.models import BatchSchedule, ClientPlan, StaffMember
 from app.models.enums import BookingMode
 from app.services.appointments import saved_appointment_staff
 from app.services.availability_service import (
@@ -21,6 +23,7 @@ from app.services.booking_rules import (
     require_booking_window,
 )
 from app.services.booking_service import appointment_resource
+from app.services.plans import require_plan_covers
 from app.services.schedule_exceptions import (
     class_schedules,
     exceptions_for,
@@ -43,6 +46,7 @@ async def move_booking(db, booking, service, merchant, payload, now_utc, *, cust
             require_appointment_notice(merchant, new_start, now_utc)
     await require_open_day(db, merchant.id, payload.new_booking_date)
 
+    batch_id, staff_id = booking.batch_schedule_id, booking.staff_member_id
     if service.booking_mode == BookingMode.BATCH:
         exceptions = await exceptions_for(db, merchant.id, payload.new_booking_date)
         options = [
@@ -109,9 +113,7 @@ async def move_booking(db, booking, service, merchant, payload, now_utc, *, cust
                 raise HTTPException(
                     status_code=409, detail="This class has no free trial seats left"
                 )
-        booking.batch_schedule_id = schedule.id
-        booking.end_time = chosen.end_time
-        booking.staff_member_id = chosen.staff_member_id
+        batch_id, end_time, staff_id = schedule.id, chosen.end_time, chosen.staff_member_id
     else:
         minutes = getattr(booking, "duration_minutes", None) or service.duration_minutes
         duration = (
@@ -136,7 +138,7 @@ async def move_booking(db, booking, service, merchant, payload, now_utc, *, cust
                 window[0], payload.new_start_time, booking_rules(merchant).slot_interval_minutes,
             ):
                 raise HTTPException(status_code=409, detail="Choose an available appointment time")
-            booking.staff_member_id = await appointment_resource(
+            staff_id = await appointment_resource(
                 db,
                 merchant=merchant,
                 service=service,
@@ -155,8 +157,25 @@ async def move_booking(db, booking, service, merchant, payload, now_utc, *, cust
             hours=service.prep_lead_time_hours or 0
         ):
             raise HTTPException(status_code=409, detail="This order needs more preparation time")
-        booking.end_time = new_end.time().replace(tzinfo=None)
+        end_time = new_end.time().replace(tzinfo=None)
 
+    if booking.client_plan_id:
+        plan = await db.scalar(select(ClientPlan).where(
+            ClientPlan.id == booking.client_plan_id, ClientPlan.merchant_id == merchant.id,
+            ClientPlan.customer_id == booking.customer_id,
+        ).with_for_update())
+        if plan is None:
+            raise AppError("PLAN_UNAVAILABLE", "This plan cannot be used for this service", 409)
+        proposed = SimpleNamespace(
+            service_id=service.id, batch_schedule_id=batch_id,
+            booking_date=payload.new_booking_date,
+        )
+        await require_plan_covers(
+            db, plan, merchant, proposed, now_utc, exclude_booking_id=booking.id,
+        )
+    booking.batch_schedule_id = batch_id
+    booking.end_time = end_time
+    booking.staff_member_id = staff_id
     booking.booking_date = payload.new_booking_date
     booking.start_time = payload.new_start_time
     return new_start

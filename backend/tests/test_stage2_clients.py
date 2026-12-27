@@ -1,9 +1,11 @@
 import io
 from uuid import uuid4
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from openpyxl import Workbook
 
 from app.api.dependencies import get_current_merchant
+from app.services import client_import
 from app.v1_main import app
 from tests.helpers import merchant
 from tests.test_vertical_workflows import v1_client as v1_client
@@ -71,3 +73,27 @@ async def test_client_import_rejects_oversize_and_uncached_formula(v1_client, db
     assert response.status_code == 200
     assert response.json()["ready_count"] == 0
     assert "formulas without a saved value" in response.json()["errors"][0]["message"]
+
+async def test_import_caps_rows_and_unpacked_size(v1_client, db, monkeypatch):
+    owner = await merchant(db)
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    path = "/api/v1/merchants/me/clients/import/preview"
+    rows = b"Name,Phone\n" + b"Sample,9876543210\n" * 2000
+    response = await v1_client.post(path, params={"format": "csv"}, content=rows)
+    assert response.status_code == 200
+    assert response.json()["ready_count"] + len(response.json()["errors"]) == 2000
+    over = await v1_client.post(
+        path, params={"format": "csv"}, content=rows + b"One more,9876543211",
+    )
+    assert over.status_code == 400 and over.json()["error"]["code"] == "IMPORT_FILE_INVALID"
+    wrong = await v1_client.post(path, params={"format": "pdf"}, content=b"Synthetic file")
+    assert wrong.status_code == 400
+    # Use a tiny fixture to exercise the size check without building a large archive.
+    packed = io.BytesIO()
+    with ZipFile(packed, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr("xl/worksheets/sheet1.xml", b" " * 65)
+    monkeypatch.setattr(client_import, "UNPACKED_MAX", 64)
+    inflated = await v1_client.post(path, params={"format": "xlsx"}, content=packed.getvalue())
+    assert inflated.status_code == 400
+    assert "too large when opened" in inflated.json()["error"]["message"]

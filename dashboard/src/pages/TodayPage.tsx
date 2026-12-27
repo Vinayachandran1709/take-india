@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { SetupNotice } from '../components/SetupNotice'
 import { FinishVisitSheet } from '../components/FinishVisitSheet'
@@ -45,6 +45,9 @@ export function TodayPage() {
   const { merchant } = useSession()
   const [day, setDay] = useState<string>()
   const [offset, setOffset] = useState(0)
+  const [query] = useSearchParams()
+  const expanded = query.has('attention')
+  const [attentionOffset, setAttentionOffset] = useState(0)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
@@ -52,7 +55,9 @@ export function TodayPage() {
   const confirm = useConfirm()
   const add = useQuickAdd()
   const online = useOnline()
-  const q = useDashboardQuery<Daily>('/merchants/me/today', { date: day, offset })
+  const q = useDashboardQuery<Daily>('/merchants/me/today', {
+    date: day, offset, attention_offset: expanded ? attentionOffset : undefined,
+  })
   const actions = useBookingCardActions(q.reload)
   const reload = q.reload
   useEffect(() => {
@@ -131,7 +136,16 @@ export function TodayPage() {
               : <Link className="primary mt-3" to={'/dashboard/' + (isBooking ? 'bookings/' : 'plans/') + item.id}>Open</Link>}
           </li>
         })}</ul>
-        {daily.attention_count > 3 && <Link className="secondary mt-2" to="/dashboard/bookings?review=1">See all</Link>}
+        {!expanded && daily.attention_count > 3 && <Link className="secondary mt-2" to="/dashboard?attention=1">See all</Link>}
+        {expanded && <div className="mt-3 flex flex-wrap gap-2">
+          <Link className="secondary" onClick={()=>setAttentionOffset(0)} to="/dashboard">Show fewer</Link>
+          {daily.attention_count > 25 && <>
+            <button className="secondary" disabled={!attentionOffset}
+              onClick={()=>setAttentionOffset(value=>value-25)}>Previous payments and requests</button>
+            <button className="secondary" disabled={attentionOffset+25>=daily.attention_count}
+              onClick={()=>setAttentionOffset(value=>value+25)}>Next payments and requests</button>
+          </>}
+        </div>}
       </section>}
       {!timeline.length && <section className="panel">
         <p>{daily.date === daily.today ? 'No visits today.' : 'No visits tomorrow.'}</p>

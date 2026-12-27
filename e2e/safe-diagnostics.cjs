@@ -1,7 +1,7 @@
 // Export only static identifiers and bounded numbers. Never serialize raw errors/requests.
 const path = require('node:path');
 const phases = new Set(['setup', 'test', 'cleanup']);
-const files = new Set(['journeys.spec.mjs', 'final-inputs.spec.mjs', 'diagnosis.spec.mjs', 'helpers.mjs', 'flows.spec.mjs', 'stage-1.spec.mjs', 'stage-1-journeys.spec.mjs',
+const files = new Set(['journeys.spec.mjs', 'final-inputs.spec.mjs', 'diagnosis.spec.mjs', 'helpers.mjs', 'flows.spec.mjs', 'stage-1.spec.mjs', 'stage-1-journeys.spec.mjs', 'stage-2-journeys.spec.mjs',
   'reporter-lifecycle.spec.mjs', 'reporter.test.cjs', 'fixtures.mjs', 'time-input.mjs', 'owner.spec.mjs', 'sender.spec.mjs', 'navigation.spec.mjs']);
 const routes = new Map([
   ['/api/v1/auth/signup', 'auth.signup'], ['/api/v1/auth/login', 'auth.login'],
@@ -77,7 +77,7 @@ module.exports.browserDiagnosis = value => ({
   route: ['agenda', 'bookings', 'customers', 'services', 'schedules', 'settings', 'billing', 'auth', 'public', 'other'].includes(value?.route) ? value.route : 'other',
 });
 module.exports.safeMetric = value => ({
-  name: ['warm_content_ms', 'cold_ready_ms', 'merchant_reads', 'booking_reads', 'send_attempts', 'schedule_conflicts_seen', 'schedule_known_constraints', 'schedule_conflict_routes', 'schedule_http409'].includes(value?.name) ? value.name : 'other',
+  name: ['warm_content_ms', 'cold_ready_ms', 'merchant_reads', 'booking_reads', 'send_attempts', 'quick_add_ms', 'quick_add_taps', 'schedule_conflicts_seen', 'schedule_known_constraints', 'schedule_conflict_routes', 'schedule_http409'].includes(value?.name) ? value.name : 'other',
   value: numeric(value?.value),
 });
 module.exports.serverDiagnosis = value => {

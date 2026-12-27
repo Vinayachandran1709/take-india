@@ -53,6 +53,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     if (mode === 'BATCH') {
       await openDashboardPage(page, 'Class timetable');
       await page.getByRole('combobox', { name: 'Class service', exact: true }).selectOption(service.id);
+      await page.getByRole('button',{name:'Add a weekly class',exact:true}).click();
       await page.getByRole('combobox', { name: 'Day', exact: true }).selectOption('1');
       await fillTime(page, 'start', '12:00');
       await fillTime(page, 'end', '13:00');
@@ -61,7 +62,7 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
       const schedule = page.waitForResponse(response => response.url().endsWith(`/services/${service.id}/batch-schedules`) && response.request().method() === 'POST');
       await page.getByRole('button', { name: 'Add schedule', exact: true }).click();
       expect((await schedule).status()).toBe(201);
-      await expect(page.getByText('Capacity 3 · Synthetic Browser Teacher', { exact: true })).toBeVisible();
+      await expect(page.getByText('Capacity 3 · 0 students · Synthetic Browser Teacher', { exact: true })).toBeVisible();
       // Existing edit control turns a paid class into a server-enforced free demo.
       await openDashboardPage(page, 'Services and staff');
       const demoCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: owner.service.title, exact: true }) });
@@ -170,8 +171,8 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await expect(page.getByText(`Last visit: ${DAY}`, { exact: true })).toBeVisible();
     const csv = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export CSV', exact: true }).click();
-    expect((await csv).suggestedFilename()).toBe('clients.csv');
-    await openDashboardPage(page, 'Settings');
+    expect((await csv).suggestedFilename()).toBe('customers.csv');
+    await openDashboardPage(page, 'Share');
     await expect(page.getByLabel('Public booking link', { exact: true })).toHaveValue(`${STORE}/${owner.merchant.slug}`);
     const qr = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download QR PNG', exact: true }).click();

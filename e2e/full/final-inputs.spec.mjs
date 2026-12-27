@@ -69,11 +69,15 @@ test('no customer cancellation keeps rescheduling and internally assigned staff 
   expect((await page.locator('body').innerText()).includes(member.name)).toBe(false);
   await result(await owner.call('POST', `/merchants/me/bookings/${await bookingId(owner, saved.booking_reference)}/cancel`, {}));
   expect((await snapshot(owner)).bookings[0].status).toBe('CANCELLED');
+  const second = await result(await owner.call('POST','/staff',{name:'Another Synthetic Professional'}),201);
+  await result(await owner.call('PATCH','/services/'+owner.service.id,{staff_member_ids:[member.id, second.id]}));
   await page.goto(`${DASH}/dashboard/bookings`);
-  const manual = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add booking', exact: true }) });
-  await manual.getByLabel('Service', { exact: true }).selectOption(owner.service.id);
-  await manual.getByLabel('Date', { exact: true }).fill(DAY);
-  await manual.getByLabel('Available time', { exact: true }).selectOption({ index: 1 });
+  await page.getByRole('button',{name:'Quick add',exact:true}).first().click();
+  const manual = page.getByRole('dialog',{name:'Quick add'});
+  await manual.getByRole('button',{name:owner.service.title,exact:true}).click();
+  await manual.getByRole('button',{name:'Pick a day',exact:true}).click();
+  await manual.getByLabel('Date',{exact:true}).fill(DAY);
+  await manual.getByRole('button',{name:/10:00 AM/}).first().click();
   await manual.getByRole('combobox', { name: /^Staff/ }).selectOption({ label: member.name });
   await expect(manual.getByRole('combobox', { name: /^Staff/ })).toHaveValue(member.id);
 });
@@ -195,7 +199,8 @@ test('owner edits persisted whole money and add-on minutes and resets accessible
   await test.step('canonical noon entry and native form reset', async () => {
     await result(await owner.call('POST', '/services', { title: 'Input test class', category: 'Classes', booking_mode: 'BATCH', price: '100', max_capacity: 3 }), 201);
     await page.goto(`${DASH}/dashboard/schedules`);
-    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add schedule', exact: true }) });
+    await page.getByRole('button',{name:'Add a weekly class',exact:true}).click();
+    const form = page.getByRole('dialog',{name:'Add a weekly class'});
     await fillTime(form, 'start', '12:00'); await fillTime(form, 'end', '13:00');
     await form.getByLabel('Capacity', { exact: true }).fill('3');
     expect(await form.locator('input[name="start"]').inputValue()).toBe('12:00');

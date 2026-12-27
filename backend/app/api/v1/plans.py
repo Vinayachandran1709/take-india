@@ -261,7 +261,10 @@ async def plan_view(db, merchant, plan, now):
             .order_by(Service.title)
         )
     ).all()
-    person = await db.get(Person, plan.person_id)
+    person = await db.scalar(select(Person).where(
+        Person.id == plan.person_id, Person.merchant_id == merchant.id,
+        Person.customer_id == plan.customer_id,
+    ))
     due = await db.scalar(
         select(PlanDue)
         .where(

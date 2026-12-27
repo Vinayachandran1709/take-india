@@ -5,10 +5,13 @@ from datetime import time
 
 from sqlalchemy import func, select
 
+from app.api.dependencies import get_clock
 from app.models import BatchSchedule, Booking, BookingGuest, Customer, Person
 from app.models.enums import BookingMode
+from app.v1_main import app
 from tests.helpers import merchant, monday_hours, service
 from tests.test_booking_engine import booking_payload
+from tests.test_stage1_owner_alerts import NOW
 from tests.test_vertical_workflows import v1_client as v1_client
 
 
@@ -63,3 +66,30 @@ async def test_family_keeps_saved_client_name_and_multiplies_class_amount(v1_cli
     assert await db.scalar(select(func.sum(Booking.seats)).where(
         Booking.merchant_id == owner.id, Booking.batch_schedule_id == schedule.id,
     )) == 3
+
+async def test_only_two_claimed_advances_can_wait_for_the_same_client(v1_client, db, monkeypatch):
+    owner = await merchant(db)
+    owner.upi_id = "synthetic@upi"
+    owner.upi_payee_name = "Synthetic Studio"
+    appointments = await service(db, owner.id, price="100", advance="25")
+    db.add(monday_hours(owner.id))
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: NOW)
+
+    for hour in ("10:00", "11:00"):
+        held = await v1_client.post("/api/v1/bookings/initiate", json=booking_payload(
+            str(appointments.id), start_time=hour,
+        ))
+        assert held.status_code == 201
+        token = held.json()["management_token"]
+        claimed = await v1_client.post(f"/api/v1/manage/{token}/payment-claim", json={})
+        assert claimed.status_code == 200
+        assert claimed.json()["booking_status"] == "PAYMENT_UNDER_REVIEW"
+
+    refused = await v1_client.post("/api/v1/bookings/initiate", json=booking_payload(
+        str(appointments.id), start_time="12:00",
+    ))
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "CLAIM_LIMIT"
+    assert await db.scalar(select(func.count(Booking.id)).where(
+        Booking.merchant_id == owner.id,
+    )) == 2

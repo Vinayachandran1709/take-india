@@ -161,6 +161,7 @@ export type OwnerBooking = {
   client_plan_id?: string | null
   source?: 'STORE' | 'OWNER' | 'PLAN'
   seats?: number
+  batch_schedule_id?: string | null
   series_id?: string | null
   last_message_kind?: MessageKind | null
   reference_used_before?: boolean

@@ -178,6 +178,7 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
         client_plan_id=getattr(booking, "client_plan_id", None),
         source=getattr(booking, "source", None) or "STORE",
         seats=getattr(booking, "seats", None) or 1,
+        batch_schedule_id=getattr(booking, "batch_schedule_id", None),
         series_id=getattr(booking, "series_id", None),
         id=booking.id,
         booking_reference=booking.booking_reference,
@@ -205,10 +206,11 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
         staff_requested=getattr(booking, "staff_requested", None),
         can_mark_attendance=(
             booking.booking_status == BookingStatus.CONFIRMED
+            and (getattr(booking, "seats", None) or 1) == 1
             and local_datetime(booking.booking_date, booking.start_time, merchant.timezone)
             <= require_aware_utc(now)
         ),
-        can_correct=can_correct(booking, now),
+        can_correct=(getattr(booking, "seats", None) or 1) == 1 and can_correct(booking, now),
         customer_phone=phone,
         booking_date=booking.booking_date,
         start_time=booking.start_time,
@@ -443,6 +445,11 @@ async def list_owner_bookings(
     )
 
 
+def require_single_guest_attendance(booking):
+    if (getattr(booking, "seats", None) or 1) > 1:
+        raise AppError("GROUP_ATTENDANCE", "Mark each person's attendance on the class page", 409)
+
+
 @router.post("/bookings/{booking_id}/attendance")
 async def mark_attendance(
     booking_id: UUID,
@@ -451,6 +458,7 @@ async def mark_attendance(
     db: DatabaseSession,
     clock: CurrentClock,
 ) -> dict[str, str]:
+    await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
     booking = await db.scalar(
         select(Booking)
         .where(
@@ -461,6 +469,7 @@ async def mark_attendance(
     )
     if booking is None:
         raise AppError("NOT_FOUND", "Booking not found", 404)
+    require_single_guest_attendance(booking)
     target = BookingStatus.COMPLETED if payload.attended else BookingStatus.NO_SHOW
     if booking.booking_status == target:
         return {"booking_status": target.value}
@@ -526,6 +535,7 @@ async def finish_owner_visit(
     db: DatabaseSession, clock: CurrentClock,
 ):
     booking, _ = await owned_booking(db, merchant, booking_id)
+    require_single_guest_attendance(booking)
     await finish_visit(db, merchant, booking, payload, require_aware_utc(clock()))
     await db.commit()
     return {"booking_status": booking.booking_status, "amount_paid": booking.amount_paid}
@@ -536,6 +546,7 @@ async def undo_owner_visit(
     booking_id: UUID, merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
 ):
     booking, _ = await owned_booking(db, merchant, booking_id)
+    require_single_guest_attendance(booking)
     await undo_visit(db, booking, require_aware_utc(clock()))
     await db.commit()
     return {"booking_status": booking.booking_status}

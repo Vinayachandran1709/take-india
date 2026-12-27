@@ -105,7 +105,7 @@ async def classes_for_day(db, merchant, day, now, exceptions, labels, staff):
     return items
 
 
-async def attention_for_owner(db, merchant):
+async def attention_for_owner(db, merchant, offset, size):
     booking_filter = or_(Booking.booking_status == BookingStatus.PAYMENT_UNDER_REVIEW,
                          Booking.refund_due.is_(True))
     booking_time = func.coalesce(
@@ -119,7 +119,7 @@ async def attention_for_owner(db, merchant):
     )).join(Service, and_(
         Service.id == Booking.service_id, Service.merchant_id == Booking.merchant_id,
     )).where(Booking.merchant_id == merchant.id, booking_filter)
-        .order_by(booking_time, Booking.id).limit(3))).all()
+        .order_by(booking_time, Booking.id).limit(offset + size))).all()
     latest = select(PlanDue.id).where(
         PlanDue.merchant_id == ClientPlan.merchant_id, PlanDue.client_plan_id == ClientPlan.id,
         PlanDue.status == "CLAIMED",
@@ -136,7 +136,7 @@ async def attention_for_owner(db, merchant):
         PlanDue.id == latest, PlanDue.merchant_id == ClientPlan.merchant_id,
     )).where(ClientPlan.merchant_id == merchant.id, or_(
         ClientPlan.status == "REQUESTED", PlanDue.id.is_not(None),
-    )).order_by(plan_time, ClientPlan.id).limit(3))).all()
+    )).order_by(plan_time, ClientPlan.id).limit(offset + size))).all()
     cards = []
     for item, name, title, when, _ in booking_rows:
         refund = item.refund_due and item.booking_status != BookingStatus.PAYMENT_UNDER_REVIEW
@@ -156,7 +156,7 @@ async def attention_for_owner(db, merchant):
         )))
     cards.sort(key=lambda item: (item[0], item[1].id))
     total = (booking_rows[0][-1] if booking_rows else 0) + (plan_rows[0][-1] if plan_rows else 0)
-    return [card for _, card in cards[:3]], total
+    return [card for _, card in cards[offset:offset + size]], total
 
 
 @router.get("/today", response_model=TodayResponse)
@@ -164,6 +164,7 @@ async def owner_today(
     merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock, response: Response,
     day: Annotated[date | None, Query(alias="date")] = None,
     offset: Annotated[int, Query(ge=0, le=5000)] = 0,
+    attention_offset: Annotated[int | None, Query(ge=0, le=5000)] = None,
 ):
     response.headers["Cache-Control"] = "no-store"
     now = require_aware_utc(clock())
@@ -205,7 +206,9 @@ async def owner_today(
         [(v.start_time, str(v.id), v) for v in visits] + [(c.start_time, c.id, c) for c in classes],
         key=lambda item: (item[0], item[1]),
     )[offset:offset + PAGE_SIZE]
-    attention, attention_count = await attention_for_owner(db, merchant)
+    attention, attention_count = await attention_for_owner(
+        db, merchant, attention_offset or 0, 3 if attention_offset is None else 25,
+    )
     return TodayResponse(
         date=day, today=today, tomorrow=tomorrow, today_count=booking_counts.get(today, 0),
         tomorrow_count=booking_counts.get(tomorrow, 0),

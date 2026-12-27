@@ -1,12 +1,27 @@
 """Deletion operators exercised only on isolated synthetic database records."""
 
+from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
 
 from app.jobs import data_deletion
-from app.models import BillingPayment, Booking, Customer, Merchant
+from app.models import (
+    BillingPayment,
+    Booking,
+    ClientMessage,
+    ClientPlan,
+    Customer,
+    Merchant,
+    MessageLog,
+    MoneyEntry,
+    NextVisit,
+    Person,
+    PlanDue,
+    PlanLink,
+)
 from tests.helpers import merchant, monday_hours
 from tests.test_booking_engine import booking_payload
 from tests.test_stage1_owner_alerts import NOW, fixture
@@ -99,7 +114,9 @@ async def test_merchant_deletion_keeps_only_required_billing_records(db, session
         ))
     await db.commit()
     slug, owner_id, booking_id, other_id = owner.slug, owner.id, booking.id, other.id
-    args = data_deletion.arguments(["--merchant", "--merchant-slug", slug, "--apply", "--confirm", slug])
+    args = data_deletion.arguments([
+        "--merchant", "--merchant-slug", slug, "--apply", "--confirm", slug,
+    ])
     code, report = await data_deletion.run_operator(args, SETTINGS, session_maker, NOW)
     assert code == 0 and report["billing_payments_kept"] == int(paid)
     async with session_maker() as read:
@@ -112,3 +129,52 @@ async def test_merchant_deletion_keeps_only_required_billing_records(db, session
             assert (await read.scalar(select(BillingPayment))).amount_paise == 199900
         else:
             assert archived is None
+
+async def test_erasure_removes_stage_two_identifiers_and_preserves_plan_money(db, session_maker):
+    owner, booking = await fixture(db)
+    customer = await db.get(Customer, booking.customer_id)
+    phone = customer.phone_number
+    person = Person(merchant_id=owner.id, customer_id=customer.id,
+                    name="Synthetic Person", notes="Synthetic private note")
+    db.add(person)
+    await db.flush()
+    date_of_visit = date(2030, 1, 7)
+    plan = ClientPlan(merchant_id=owner.id, customer_id=customer.id, person_id=person.id,
+                      name="Sample Plan", kind="MONTHLY", months=1, price=Decimal("125.25"),
+                      starts_on=date_of_visit, status="ACTIVE", source="OWNER")
+    db.add(plan)
+    await db.flush()
+    due = PlanDue(merchant_id=owner.id, client_plan_id=plan.id,
+                  amount=Decimal("125.25"), status="RECEIVED", reference="SYNTHETIC-DUE",
+                  txn_ref="SYNTHETIC-TRANSFER")
+    payment = MoneyEntry(merchant_id=owner.id, client_plan_id=plan.id, amount=Decimal("125.25"),
+                         method="UPI", kind="PLAN", received_on=date_of_visit, note="Private note")
+    db.add_all([due, payment, PlanLink(merchant_id=owner.id, client_plan_id=plan.id,
+                                     token_hash="e" * 64)])
+    db.add_all([
+        ClientMessage(merchant_id=owner.id, customer_id=customer.id, kind="PLAN_READY",
+                      ref_id=plan.id, opened_at=NOW),
+        NextVisit(merchant_id=owner.id, customer_id=customer.id, person_id=person.id,
+                  service_id=booking.service_id, due_on=date_of_visit, status="WAITING",
+                  from_booking_id=booking.id),
+    ])
+    await db.flush()
+    alert = MessageLog(merchant_id=owner.id, recipient=owner.phone_number,
+                       template_name="SYNTHETIC", kind="PLAN_CHECK",
+                       dedupe_key=f"plan-check:{due.id}:{plan.id}", payload={"name": person.name})
+    db.add(alert)
+    await db.commit()
+    args = data_deletion.arguments(["--customer","--merchant-slug",owner.slug,"--phone",phone,
+                                    "--apply","--confirm",owner.slug])
+    code, counts = await data_deletion.run_operator(args, SETTINGS, session_maker, NOW)
+    assert code == 0
+    for item in ("people", "plan_links", "client_messages", "next_visits", "messages"):
+        assert counts[item] == 1
+    for obj in (person, plan, payment, due):
+        await db.refresh(obj)
+    assert person.name == "Deleted person" and person.notes is None and not person.is_active
+    assert plan.name == "Sample Plan" and plan.status == "ACTIVE"
+    assert payment.amount == Decimal("125.25") and payment.note is None
+    assert due.status == "RECEIVED" and due.txn_ref is None
+    for model in (PlanLink, ClientMessage, NextVisit, MessageLog):
+        assert await db.scalar(select(model).where(model.merchant_id == owner.id)) is None

@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
+import pytest
 from sqlalchemy import func, select
 
 from app.api.dependencies import get_clock, get_current_merchant
@@ -14,6 +15,18 @@ from app.v1_main import app
 from tests.helpers import merchant, monday_hours, service
 from tests.test_stage1_owner_alerts import NOW
 from tests.test_vertical_workflows import v1_client as v1_client
+
+
+@pytest.mark.parametrize(("starts_on", "months", "paid_till"), [
+    (date(2030, 1, 28), 1, date(2030, 2, 27)),
+    (date(2032, 1, 29), 1, date(2032, 2, 28)),
+    (date(2031, 12, 31), 1, date(2032, 1, 30)),
+    (date(2031, 10, 31), 3, date(2032, 1, 30)),
+    (date(2030, 8, 31), 6, date(2031, 2, 27)),
+    (date(2032, 2, 29), 12, date(2033, 2, 27)),
+])
+def test_monthly_period_for_supported_billing_intervals(starts_on, months, paid_till):
+    assert month_end(starts_on, months) == paid_till
 
 
 def test_monthly_period_keeps_the_original_day_after_short_months():
@@ -92,6 +105,17 @@ async def test_plan_purchase_and_private_booking_do_not_consume_money_twice(
     assert await db.scalar(select(func.count(MoneyEntry.id))) == 1
     saved = await db.scalar(select(Booking).where(Booking.merchant_id == owner.id))
     assert saved.source == "PLAN" and saved.client_plan_id is not None
+    move = f"{api}/bookings/{saved.id}/reschedule"
+    accepted = await v1_client.post(move, json={
+        "new_booking_date": "2030-01-07", "new_start_time": "14:00", "customer_agreed": True,
+    })
+    assert accepted.status_code == 200
+    expired = await v1_client.post(move, json={
+        "new_booking_date": "2030-02-11", "new_start_time": "14:00", "customer_agreed": True,
+    })
+    assert expired.status_code == 409 and expired.json()["error"]["code"] == "NO_SESSIONS"
+    await db.refresh(saved)
+    assert saved.booking_date == date(2030, 1, 7) and saved.start_time.hour == 14
 
 async def test_today_reviews_the_specific_plan_claim(v1_client, db, monkeypatch):
     owner = await merchant(db)

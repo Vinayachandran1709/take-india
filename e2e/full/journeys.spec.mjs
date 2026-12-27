@@ -63,10 +63,11 @@ test('studio trial uses shared capacity and appears on the owner class roster', 
   }
   await clock(page.request, '2030-01-07T04:30:00Z');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(row.getByRole('button', { name: 'Attended', exact: true })).toBeVisible();
-  await expect(row.getByRole('button', { name: 'No-show', exact: true })).toBeVisible();
-  await row.getByRole('button', { name: 'Attended', exact: true }).click();
-  await expect(row.locator('p')).toHaveText('Attended');
+  const present = row.getByRole('button', { name: 'Present', exact: true });
+  await expect(present).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Absent', exact: true })).toBeVisible();
+  await present.click();
+  await expect(present).toHaveAttribute('aria-pressed','true');
   expect((await result(await owner.call('GET', rosterPath))).items[0].booking_status).toBe('COMPLETED');
 });
 
@@ -142,13 +143,14 @@ test('PostgreSQL last-seat and normalized-phone demo races have exactly one succ
   expect(responses.filter(r => r.status() === 400 || r.status() === 409).length).toBe(1);
   expect((await snapshot(owner)).bookings.filter(b => b.status === 'CONFIRMED').length).toBe(1);
   const demo = await createOwner(page.request, { mode: 'BATCH', capacity: 5, demo: true });
-  const trials = await Promise.all([publicBooking(demo), publicBooking(demo, { customer_name: 'Other synthetic name', customer_phone: '+91 90000 00002' })]);
+  const trials = await Promise.all([publicBooking(demo), publicBooking(demo, { customer_name: 'synthetic customer', customer_phone: '+91 90000 00002' })]);
   expect(trials.filter(r => r.status() === 201).length).toBe(1);
   expect((await snapshot(demo)).bookings.filter(b => b.demo && b.status === 'CONFIRMED').length).toBe(1);
   const winning = await trials.find(response => response.status() === 201).json();
   const identifier = await bookingId(demo, winning.booking_reference);
   await result(await demo.call('POST', `/merchants/me/bookings/${identifier}/cancel`));
-  expect((await publicBooking(demo, { customer_name: 'Rebooked Synthetic' })).status()).toBe(201);
+  expect((await publicBooking(demo, { customer_name: 'Synthetic Customer' })).status()).toBe(201);
+  expect((await publicBooking(demo, { customer_name: 'Synthetic Second Person' })).status()).toBe(201);
   await page.goto(`/${demo.merchant.slug}`);
   await expect(page.getByText('Free demo class · one per person')).toBeVisible();
 });
@@ -175,7 +177,7 @@ test('advance hold claim receipt not-received and late receipt preserve capacity
   expect(state.bookings[0].advance === 'CLAIMED' && state.bookings[0].paid === '0.00').toBe(true);
   expect(state.bookings[0].status).toBe('PAYMENT_UNDER_REVIEW');
   expect(state.logs.map(l=>l.template)).toEqual(['owner_new_booking_v1']);
-  expect((await publicBooking(owner,{start_time:'11:00'})).status()).toBe(409);
+  expect((await publicBooking(owner,{start_time:'10:00'})).status()).toBe(409);
   const id = state.bookings[0].id;
   const pendingDrafts = async () => (await result(await owner.call('GET', '/merchants/me/message-tasks'))).items;
   await result(await owner.call('POST', `/merchants/me/bookings/${id}/payment/received`, { received: true }));
@@ -287,6 +289,7 @@ test('all five exceptions stale-preview rejection overlapping resources and idem
 
 test('manual overrides attendance customer definitions safe CSV and tenant isolation use persisted rows', async ({ page, browser }) => {
   const owner = await createOwner(page.request);
+  await result(await owner.call('PATCH','/merchant/me',{public_booking_limit:3}));
   const entries = [];
   for (const start_time of ['10:00', '11:00', '12:00']) entries.push(await book(owner, { start_time, customer_name: '=HYPERLINK("synthetic")' }));
   const thirdId = await bookingId(owner, entries[2].booking_reference);
@@ -313,10 +316,11 @@ test('manual overrides attendance customer definitions safe CSV and tenant isola
   expect(csv.status()).toBe(200);
   expect((await csv.text()).includes("'=HYPERLINK")).toBe(true);
   await page.goto(`${DASH}/dashboard/bookings`);
-  await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('all');
+  await page.getByRole('button',{name:'Search',exact:true}).click();
+  await expect(page.getByRole('combobox',{name:'Dates',exact:true})).toHaveValue('all');
   await expect(page.getByText(entries[0].booking_reference, { exact: false })).toBeVisible();
   await page.goto(`${DASH}/dashboard/customers`);
-  await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Clients', exact: true })).toBeVisible();
 });
 
 test('owner-only notification triggers signed receipts dedupe order and fallback use actual logs', async ({ page }) => {

@@ -74,6 +74,8 @@ test('Stage 2 salon day checks a payment, adds a walk-in, and records cash and a
 test('Stage 2 a returning client books in four steps after opening Quick add', async ({page}, info) => {
   const owner = await createOwner(page.request);
   const first = await book(owner,{customer_name:'Synthetic Returning'});
+  await clock(page.request,'2030-01-06T00:00:00Z');
+  await owner.login();
   await page.clock.setFixedTime(new Date('2030-01-06T00:00:00Z'));
   await page.goto(DASH + '/dashboard/bookings/'+await bookingId(owner,first.booking_reference));
   await expect(page.getByRole('heading',{name:'Money',exact:true})).toBeVisible();
@@ -88,7 +90,10 @@ test('Stage 2 a returning client books in four steps after opening Quick add', a
   await quick.getByRole('button',{name:'Add booking',exact:true}).click();
   await expect(quick.getByRole('status')).toContainText('Booked.');
   const seconds = (Date.now() - started) / 1000;
-  info.annotations.push({type:'typein-metric',description:JSON.stringify({key:'quick-add', taps:4, seconds})});
+  info.annotations.push(
+    {type:'typein-metric',description:JSON.stringify({name:'quick_add_taps',value:4})},
+    {type:'typein-metric',description:JSON.stringify({name:'quick_add_ms',value:Math.round(seconds*1000)})},
+  );
   expect(seconds).toBeLessThanOrEqual(10);
   await shot(page,'returning-saved');
 });
@@ -249,6 +254,8 @@ test('Stage 2 closed hours preserve a booked visit and remove store times', asyn
 test('Stage 2 keeps the day offline and one booking survives a slow double submit', async ({page,context}) => {
   const owner=await createOwner(page.request);
   await book(owner,{customer_name:'Synthetic Already Booked'});
+  await clock(page.request,'2030-01-06T00:00:00Z');
+  await owner.login();
   await page.clock.setFixedTime(new Date('2030-01-06T00:00:00Z'));
   await page.goto(DASH+'/dashboard');
   await page.getByRole('button',{name:/^Tomorrow/}).click();
@@ -308,8 +315,51 @@ test('Stage 2 install files serve a generic offline page and cache no private da
     await context.setOffline(true);
     await page.goto(DASH+'/dashboard');
     await expect(page.getByText('You are offline. Check your internet and try again.',{exact:true})).toBeVisible();
-    await expect(page.getByRole('button',{name:'Try again',exact:true})).toBeVisible();
+    await expect(page.getByRole('link',{name:'Try again',exact:true})).toBeVisible();
   } finally {
     await context.close();
   }
+});
+
+test('Stage 2 a repeat preview omits one conflict and cancels this and later visits', async ({page}) => {
+  const owner=await createOwner(page.request);
+  await book(owner,{booking_date:'2030-01-11',customer_name:'Synthetic Conflict'});
+  await page.clock.setFixedTime(new Date('2030-01-01T00:00:00Z'));
+  await page.goto(DASH+'/dashboard');
+  await page.getByRole('button',{name:'Quick add',exact:true}).first().click();
+  const quick=page.getByRole('dialog',{name:'Quick add'});
+  await quick.getByLabel('Phone or name').fill('9000000007');
+  await quick.getByLabel('Name',{exact:true}).fill('Synthetic Repeat');
+  await quick.getByRole('button',{name:'Synthetic service',exact:true}).click();
+  await quick.getByRole('button',{name:'Pick a day',exact:true}).click();
+  await quick.getByLabel('Date',{exact:true}).fill('2030-01-08');
+  await quick.getByRole('button',{name:/10:00 AM/}).first().click();
+  await quick.getByText('More options',{exact:true}).click();
+  await quick.getByRole('checkbox',{name:'Repeat',exact:true}).check();
+  await quick.getByRole('checkbox',{name:'Tue',exact:true}).check();
+  await quick.getByRole('checkbox',{name:'Fri',exact:true}).check();
+  await quick.getByLabel('How many visits',{exact:true}).fill('10');
+  await quick.getByRole('checkbox',{name:/The customer agreed to WhatsApp messages/}).check();
+  await quick.getByRole('button',{name:'Preview dates',exact:true}).click();
+  const conflict=quick.getByRole('checkbox',{name:/2030-01-11/});
+  await expect(conflict).not.toBeChecked();
+  await expect(quick.getByRole('listitem')).toHaveCount(10);
+  await shot(page,'repeat-preview');
+  await quick.getByRole('button',{name:'Save visits',exact:true}).click();
+  await expect(quick.getByRole('status')).toContainText('9 visits added.');
+  await quick.getByRole('link',{name:'Open booking',exact:true}).click();
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Cancel booking',exact:true}).click();
+  const cancel=page.getByRole('dialog',{name:'Who is cancelling?'});
+  await cancel.getByRole('checkbox',{name:'This and all later visits',exact:true}).check();
+  await cancel.getByRole('button',{name:'We need to cancel',exact:true}).click();
+  await expect(page.getByText('Cancelled',{exact:true}).first()).toBeVisible();
+  const list=await result(await owner.call('GET','/merchants/me/bookings?period=all'));
+  expect(list.items.filter(item=>item.customer_name==='Synthetic Repeat').map(item=>item.booking_status))
+    .toEqual(Array(9).fill('CANCELLED'));
+  expect(list.items.find(item=>item.customer_name==='Synthetic Conflict').booking_status).toBe('CONFIRMED');
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Send message',exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'Message',exact:true})).toHaveValue(/Also cancelled:/);
+  await shot(page,'repeat-cancellation-draft');
 });

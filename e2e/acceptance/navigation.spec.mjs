@@ -124,7 +124,7 @@ test('late GETs cannot undo mutations or expose another merchant after logout an
   try {
     const b = await createOwner(context.request);
     const second = await book(b);
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('navigation',{name:'Dashboard'}).getByRole('link',{name:'More',exact:true}).click();
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
     expect(await page.getByText(first.booking_reference, { exact: false }).isVisible()).toBe(false);

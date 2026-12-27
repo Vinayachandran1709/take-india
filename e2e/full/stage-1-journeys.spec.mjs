@@ -115,7 +115,8 @@ test('Stage 1 journey 2: no payment and customer/owner messages open their own W
   expect(new URL(await message.getAttribute('href')).pathname).toBe('/919000000001');
   const list = await result(await owner.call('GET', '/merchants/me/bookings?period=all'));
   await card(page, list.items[0].id);
-  await page.getByRole('button', {name:'Send message',exact:true}).click();
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Send message',exact:true}).click();
   const openWhatsApp = page.getByRole('link', {name:'Open WhatsApp',exact:true});
   await expect(openWhatsApp).toHaveAttribute('href', /wa[.]me/);
   expect(new URL(await openWhatsApp.getAttribute('href')).pathname).toBe('/919000000002');
@@ -127,7 +128,8 @@ test('Stage 1 journey 2: no payment and customer/owner messages open their own W
   await openWhatsApp.evaluate(element => element.addEventListener('click', event => event.preventDefault()));
   await openWhatsApp.click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Send message again',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Send message again',exact:true})).toBeVisible();
 });
 
 test('Stage 1 journey 3: advance copy, claim, timed owner reminder and confirmation', async ({ page }) => {
@@ -173,7 +175,8 @@ test('Stage 1 journey 3: advance copy, claim, timed owner reminder and confirmat
   await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('₹25 received',{exact:true})).toBeVisible();
   await capture(page, 'booking-payment-received');
-  await page.getByRole('button', {name:'Send message',exact:true}).click();
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Send message',exact:true}).click();
   await expect(page.getByRole('dialog')).toContainText('We received ₹25.');
 });
 
@@ -190,7 +193,8 @@ test('Stage 1 journey 4: rejecting the claim reopens the booking time', async ({
   await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('Payment of ₹25 not received',{exact:true})).toBeVisible();
   await capture(page, 'booking-payment-not-received');
-  await page.getByRole('button',{name:'Send message',exact:true}).click();
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Send message',exact:true}).click();
   await expect(page.getByRole('dialog')).toContainText('we could not find your payment of ₹25');
   const reopened = await book(owner,{customer_phone:'9000000003'});
   expect(reopened.booking_status).toBe('PENDING_PAYMENT');
@@ -307,7 +311,7 @@ test('Stage 1 journey 11: reset invalidates old private links', async ({ page })
   await allowCopy(page);
   await page.getByRole('button',{name:'More',exact:true}).click();
   await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Make a new link',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('dialog',{name:'All old links for this booking will stop working. Continue?'}).getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('New link copied. Old links no longer work.',{exact:true})).toBeVisible();
   const fresh = await page.evaluate(()=>window.stage1Copy);
   for (const url of [customerPath(booking),earlier.url]) {

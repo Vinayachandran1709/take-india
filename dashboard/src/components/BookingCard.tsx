@@ -69,6 +69,7 @@ export function BookingCard({ booking, actions, compact = false }: {
     + (closed ? closedReceiptHelp : '')
   const showCheck = acceptPayment && (booking.advance_status !== 'PAY_AT_VENUE' || !booking.can_mark_attendance)
   const attendanceReady = move && booking.can_mark_attendance
+  const groupClass = booking.batch_schedule_id && (booking.seats ?? 1) > 1
   const base = '/dashboard/bookings/' + booking.id
 
   function draft(kind: MessageKind | undefined) {
@@ -119,7 +120,10 @@ export function BookingCard({ booking, actions, compact = false }: {
     </div> : attendanceReady ? <div className="my-3 grid gap-2 sm:grid-cols-2">
       <button className="primary" disabled={disabled} onClick={() => setFinish(true)}>Done</button>
       <button className="secondary" disabled={disabled} onClick={() => setFinish(false)}>Didn't come</button>
-    </div> : null}
+    </div> : groupClass && ['CONFIRMED','COMPLETED','NO_SHOW'].includes(booking.booking_status)
+      ? <Link className="primary my-3" to={'/dashboard/classes/' + booking.batch_schedule_id + '/' + booking.booking_date}>
+        Open class attendance
+      </Link> : null}
     <div className="mt-4">
       {!compact && <h3 className="font-bold">Money</h3>}
       <p className="text-sm">Total {total} · Received {received}{!compact && ' · Left to pay ' + rupees(Math.max(0,balance))}</p>

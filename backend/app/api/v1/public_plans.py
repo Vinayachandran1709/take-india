@@ -362,7 +362,9 @@ async def show_private_plan(
     data.pop("id")
     data["business_name"] = merchant.business_name
     data["slug"] = merchant.slug
-    customer = await db.get(Customer, plan.customer_id)
+    customer = await db.scalar(select(Customer).where(
+        Customer.id == plan.customer_id, Customer.merchant_id == merchant.id,
+    ))
     data["customer_name"], data["customer_phone"] = customer.full_name, customer.phone_number
     sessions = await private_class_dates(db, merchant, plan, clock())
     for key, count, future in (("upcoming", 5, True), ("history", 10, False)):
@@ -530,7 +532,9 @@ async def book_with_plan(
     plan_services = await plan_view(db, merchant, plan, clock())
     if not any(item["id"] == payload.service_id for item in plan_services["services"]):
         raise AppError("PLAN_UNAVAILABLE", "This plan cannot be used for this service", 409)
-    customer = await db.get(Customer, plan.customer_id)
+    customer = await db.scalar(select(Customer).where(
+        Customer.id == plan.customer_id, Customer.merchant_id == merchant.id,
+    ))
     booking = await confirm_booking_without_payment(
         db,
         OwnerBookingRequest(
