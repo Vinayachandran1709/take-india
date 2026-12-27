@@ -41,6 +41,22 @@ export function useBookingCardActions(reload: () => void) {
     finally { setBusy('') }
   }
 
+  async function undo(booking: OwnerBooking) {
+    if (!(await confirm('Return this visit to Not marked?')).confirmed) return
+    setBusy(booking.id); setError('')
+    try { await api.post('/merchants/me/bookings/' + booking.id + '/attendance/undo'); reload() }
+    catch (error) { setError(errorMessage(error)) }
+    finally { setBusy('') }
+  }
+
+  async function voidMoney(booking: OwnerBooking, id: string) {
+    if (!(await confirm('Mark this payment as entered by mistake?')).confirmed) return
+    setBusy(booking.id); setError('')
+    try { await api.post('/merchants/me/bookings/' + booking.id + '/money/' + id + '/void'); reload() }
+    catch (error) { setError(errorMessage(error)) }
+    finally { setBusy('') }
+  }
+
   async function paymentAction(booking: OwnerBooking, action: 'received' | 'not-received' | 'refunded' | 'not_received' | 'retained' | 'balance') {
     const messages = {
       balance: 'I received the remaining amount.',
@@ -64,5 +80,5 @@ export function useBookingCardActions(reload: () => void) {
   }
 
   return { editing, setEditing, choosingCancel, setChoosingCancel, error, busy,
-    stopUpdates, cancel, attendance, paymentAction, reload }
+    stopUpdates, cancel, attendance, undo, voidMoney, paymentAction, reload }
 }

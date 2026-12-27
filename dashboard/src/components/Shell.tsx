@@ -8,7 +8,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { errorMessage } from '../lib/api'
 import { useOnline } from '../lib/connection'
 import { useInstall } from '../lib/install'
-import { QuickAddContext } from '../lib/quick-add'
+import { QuickAddContext, type QuickAddSeed } from '../lib/quick-add'
 import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { Service } from '../lib/types'
@@ -78,12 +78,12 @@ function Frame({ children }: { children: ReactNode }) {
   const { merchant, reload } = useSession()
   const billing = merchant?.billing
   const location = useLocation()
-  const [add, setAdd] = useState(false)
+  const [add, setAdd] = useState<QuickAddSeed | true>()
   const [install, setInstall] = useState(false)
   const [hideInstall, setHideInstall] = useState(() => localStorage.getItem('typein.install-card-dismissed') === 'yes')
   const online = useOnline()
   const { installed } = useInstall()
-  const openAdd = useCallback(() => setAdd(true), [])
+  const openAdd = useCallback((seed?: QuickAddSeed) => setAdd(seed ?? true), [])
   const today = location.pathname === base || location.pathname === base + '/'
   const isBilling = location.pathname.startsWith(base + '/billing')
   const isMore = location.pathname === links.more.to
@@ -95,7 +95,7 @@ function Frame({ children }: { children: ReactNode }) {
     <div className="min-h-svh bg-[#f4f7f5] lg:grid lg:grid-cols-[250px_1fr]">
       <aside className="hidden min-h-svh bg-[#123c2d] p-6 text-white lg:block">
         <div className="flex items-center gap-3 font-bold"><img src="/favicon.svg" alt="" width="40" height="40"/>typein</div>
-        <button className="primary mt-6 w-full" disabled={!online || billing?.locked} onClick={openAdd}><Plus size={20}/>Quick add</button>
+        <button className="primary mt-6 w-full" disabled={!online || billing?.locked} onClick={() => openAdd()}><Plus size={20}/>Quick add</button>
         <nav className="owner-desktop-nav mt-6 space-y-2" aria-label="Dashboard">
           {[links.today, links.bookings, links.clients, { ...links.share, label: 'Store' }, links.settings, links.billing, links.more]
             .map(item => <NavigationLink key={item.to} item={item}/>)}
@@ -135,7 +135,9 @@ function Frame({ children }: { children: ReactNode }) {
         <NavigationLink item={links.clients}/>
         <NavigationLink item={links.more}/>
       </nav>
-      {add && billing && !billing.locked && <Sheet title="Quick add" onClose={() => setAdd(false)}><QuickAdd onClose={() => setAdd(false)}/></Sheet>}
+      {add && billing && !billing.locked && <Sheet title="Quick add" onClose={() => setAdd(undefined)}>
+        <QuickAdd seed={add === true ? undefined : add} onClose={() => setAdd(undefined)}/>
+      </Sheet>}
       {install && <InstallPanel onClose={() => setInstall(false)}/>}
     </div>
   </QuickAddContext.Provider>

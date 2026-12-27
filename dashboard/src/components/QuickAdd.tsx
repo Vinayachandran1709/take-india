@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../lib/api'
 import { useOnline } from '../lib/connection'
 import { invalidateDashboardQueries } from '../lib/dashboard-cache'
+import type { QuickAddSeed } from '../lib/quick-add'
 import { useSession } from '../lib/session'
 import { displayTime, whenText } from '../lib/time'
 import type { CustomField, Service } from '../lib/types'
@@ -31,19 +32,23 @@ function localParts(zone?: string) {
     time: parts.hour + ':' + String(Math.floor(Number(parts.minute) / 5) * 5).padStart(2, '0') }
 }
 
-export function QuickAdd({ onClose }: { onClose: () => void }) {
+export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () => void }) {
   const { merchant } = useSession()
   const online = useOnline()
   const services = useDashboardQuery<Service[]>('/services').data?.filter(service => service.is_active) ?? []
   const [q, setQ] = useState('')
   const [typeName, setTypeName] = useState(false)
-  const [client, setClient] = useState<Client>()
+  const [client, setClient] = useState<Client | undefined>(() => seed ? {
+    id: seed.client.id, name: seed.client.name, last_four: seed.client.lastFour,
+    last_visit: null, last_service: null, last_service_id: seed.serviceId,
+    people: seed.person ? [seed.person] : [], plans: [], messages_ok: seed.client.messagesOkay,
+  } : undefined)
   const [matches, setMatches] = useState<Client[]>([])
-  const [person, setPerson] = useState('')
-  const [serviceId, setService] = useState('')
+  const [person, setPerson] = useState(seed?.person?.id ?? '')
+  const [serviceId, setService] = useState(seed?.serviceId ?? '')
   const [all, setAll] = useState(false)
-  const [day, setDay] = useState('')
-  const [timeMode, setTimeMode] = useState<'SUGGEST' | 'DAY' | 'OTHER'>('SUGGEST')
+  const [day, setDay] = useState(seed?.day ?? '')
+  const [timeMode, setTimeMode] = useState<'SUGGEST' | 'DAY' | 'OTHER'>(seed?.day ? 'DAY' : 'SUGGEST')
   const [slot, setSlot] = useState<Slot>()
   const [staff, setStaff] = useState('')
   const [availability, setAvailability] = useState<{ key: string; data: Options }>()
@@ -114,7 +119,7 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
     setTimeMode('SUGGEST'); setError('')
   }
   function chooseSlot(item: Slot) {
-    setSlot(item); setStaff(''); setConfirmOverride(false); setPreview(undefined); setError('')
+    setSlot(item); setStaff(item.available_staff?.some(member => member.id === seed?.staffId) ? seed?.staffId ?? '' : ''); setConfirmOverride(false); setPreview(undefined); setError('')
   }
   function chooseClient(item: Client) {
     setClient(item); setPerson(item.people[0]?.id ?? ''); setPreview(undefined)

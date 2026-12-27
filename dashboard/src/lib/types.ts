@@ -141,7 +141,13 @@ export type OwnerBooking = {
   person_name?: string | null
   plan_name?: string | null
   next_visit_on?: string | null
-  money?: { id: string; amount: string; received_on: string; method: string; kind: string }[]
+  customer_id?: string | null
+  person_id?: string | null
+  repeat_after_days?: number | null
+  offers_consent?: boolean
+  plan_sessions_left?: number | null
+  plan_no_show_counts?: boolean
+  money?: { id: string; amount: string; received_on: string; method: string; kind: string; can_void?: boolean }[]
   series_visits?: { id: string; date: string; start: string; status: string }[]
   client_plan_id?: string | null
   source?: 'STORE' | 'OWNER' | 'PLAN'

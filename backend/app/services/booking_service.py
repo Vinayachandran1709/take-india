@@ -19,7 +19,6 @@ from app.models import (
     BookingGuest,
     Customer,
     Merchant,
-    MoneyEntry,
     Person,
     Service,
     ServiceCustomField,
@@ -42,6 +41,7 @@ from app.services.booking_rules import (
     require_booking_window,
 )
 from app.services.custom_fields import validate_custom_field_responses
+from app.services.money_entries import record_booking_money, visit_snapshot
 from app.services.payment_policy import amount_due_now, effective_advance_rule
 from app.services.schedule_exceptions import (
     blocked,
@@ -697,15 +697,12 @@ async def initiate_booking(
             person_id=person.id if person is not None and index == 0 else None,
         ) for index, name in enumerate(guest_names))
     if payment and payment.mode == "RECEIVED":
-        booking.amount_paid = payment.amount
+        await record_booking_money(
+            db, booking, merchant, now_utc, amount=payment.amount, method=payment.method,
+            kind="VISIT", before=visit_snapshot(booking),
+        )
         booking.advance_status = "RECEIVED"
         booking.payment_received_at = now_utc
-        booking.payment_status = (
-            PaymentStatus.FULLY_PAID if payment.amount == price else PaymentStatus.ADVANCE_PAID
-        )
-        db.add(MoneyEntry(merchant_id=merchant.id, booking_id=booking.id, amount=payment.amount,
-                          method=payment.method, kind="VISIT",
-                          received_on=now_utc.astimezone(ZoneInfo(merchant.timezone)).date()))
     return booking
 
 

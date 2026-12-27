@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { FinishVisitSheet } from '../components/FinishVisitSheet'
 import { api, errorMessage } from '../lib/api'
 import { useConfirm } from '../lib/confirm'
 import { useOnline } from '../lib/connection'
@@ -46,6 +47,7 @@ export function TodayPage() {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
+  const [finish, setFinish] = useState<{ booking: OwnerBooking; attended: boolean }>()
   const confirm = useConfirm()
   const add = useQuickAdd()
   const online = useOnline()
@@ -130,7 +132,7 @@ export function TodayPage() {
       {!timeline.length && <section className="panel">
         <p>{daily.date === daily.today ? 'No visits today.' : 'No visits tomorrow.'}</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <button className="primary" disabled={!online} onClick={add ?? undefined}>Quick add</button>
+          <button className="primary" disabled={!online} onClick={() => add?.()}>Quick add</button>
           <Link className="secondary" to="/dashboard/share#free-times">Share free times</Link>
         </div>
       </section>}
@@ -162,8 +164,8 @@ export function TodayPage() {
           <p className="break-words">{item.service_title}{daily.show_staff && item.staff_name ? ' · ' + item.staff_name : ''}</p>
           {!ended && item.booking_status === 'CONFIRMED' && <div className="mt-3 grid grid-cols-2 gap-2">
             {item.can_mark_attendance ? <>
-              <button className="primary" disabled={!online || !!actions.busy} onClick={() => void actions.attendance(item,true)}>Done</button>
-              <button className="secondary" disabled={!online || !!actions.busy} onClick={() => void actions.attendance(item,false)}>Didn't come</button>
+              <button className="primary" disabled={!online || !!actions.busy} onClick={() => setFinish({ booking: item, attended: true })}>Done</button>
+              <button className="secondary" disabled={!online || !!actions.busy} onClick={() => setFinish({ booking: item, attended: false })}>Didn't come</button>
             </> : <>
               <a className="primary" href={'tel:+' + number}>Call</a>
               <a className="secondary" href={'https://wa.me/' + number} target="_blank" rel="noopener noreferrer">Chat</a>
@@ -186,6 +188,7 @@ export function TodayPage() {
           </Link>)}
       </section>}
     </>}
+    {finish && <FinishVisitSheet {...finish} onDone={q.reload} onClose={() => setFinish(undefined)}/>}
     {saved && <p role="status" className="owner-save-status">{saved}</p>}
   </div>
 }

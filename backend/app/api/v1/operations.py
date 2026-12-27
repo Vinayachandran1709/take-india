@@ -28,11 +28,12 @@ from app.models import (
     MoneyEntry,
     NextVisit,
     Person,
+    PlanUse,
     ScheduleException,
     Service,
     StaffMember,
 )
-from app.models.enums import BookingStatus, PaymentStatus
+from app.models.enums import BookingStatus
 from app.schemas.api import AvailabilityResponse
 from app.schemas.operations import (
     AttendanceRequest,
@@ -42,6 +43,7 @@ from app.schemas.operations import (
     CalendarDay,
     CustomerItem,
     CustomerPage,
+    FinishVisitRequest,
     OwnerBooking,
     OwnerCancelRequest,
     OwnerRescheduleRequest,
@@ -61,6 +63,8 @@ from app.services.customer_messages import (
     task_query,
 )
 from app.services.display import when_text
+from app.services.finish_visit import adjust_booking_session, finish_visit, undo_visit
+from app.services.money_entries import record_booking_money, visit_snapshot, void_visit_money
 from app.services.payment_policy import can_retain
 from app.services.qr import qr_data_uri
 from app.services.upi import effective_booking_status
@@ -272,11 +276,30 @@ async def owner_booking_detail(row, merchant, db, now):
             Booking.merchant_id == merchant.id, Booking.series_id == booking.series_id,
             Booking.id != booking.id,
         ).order_by(Booking.booking_date, Booking.start_time, Booking.id).limit(23)))
+    client = await db.get(Customer, booking.customer_id)
     item.client_name = customer_name
+    item.customer_id = booking.customer_id
+    item.person_id = booking.person_id
+    item.repeat_after_days = await db.scalar(select(Service.repeat_after_days).where(
+        Service.id == booking.service_id, Service.merchant_id == merchant.id,
+    ))
+    item.offers_consent = bool(client and client.offers_opt_in_at and not client.offers_opt_out_at)
+    if booking.client_plan_id:
+        plan = await db.scalar(select(ClientPlan).where(
+            ClientPlan.id == booking.client_plan_id, ClientPlan.merchant_id == merchant.id,
+        ))
+        if plan and plan.kind == "SESSIONS":
+            used = await db.scalar(select(func.sum(PlanUse.sessions)).where(
+                PlanUse.client_plan_id == plan.id, PlanUse.merchant_id == merchant.id,
+            ))
+            item.plan_sessions_left = plan.sessions_total - int(used or 0)
+            item.plan_no_show_counts = plan.no_show_counts
     item.person_name, item.plan_name, item.next_visit_on = info
     item.money = [
         BookingMoney(id=entry.id, amount=entry.amount, received_on=entry.received_on,
-                     method=entry.method, kind=entry.kind) for entry in entries
+                     method=entry.method, kind=entry.kind,
+                     can_void=entry.kind == "VISIT" and bool(entry.before)
+                     and now - entry.created_at <= timedelta(hours=24)) for entry in entries
     ]
     item.series_visits = [
         SeriesVisit(id=peer.id, date=peer.booking_date, start=peer.start_time,
@@ -446,6 +469,7 @@ async def mark_attendance(
     if not correction:
         booking.attendance_marked_at = now
     booking.booking_status = target
+    await adjust_booking_session(db, booking, target)
     await supersede_message_tasks(db, booking, now)
     await db.flush()
     if customer is not None and (payload.attended or correction):
@@ -479,6 +503,47 @@ async def owned_booking(db, merchant, booking_id):
     if row is None:
         raise AppError("NOT_FOUND", "Booking not found", 404)
     return row[0], row[1]
+
+
+@router.post("/bookings/{booking_id}/finish")
+async def finish_owner_visit(
+    booking_id: UUID, payload: FinishVisitRequest, merchant: CurrentMerchant,
+    db: DatabaseSession, clock: CurrentClock,
+):
+    booking, _ = await owned_booking(db, merchant, booking_id)
+    await finish_visit(db, merchant, booking, payload, require_aware_utc(clock()))
+    await db.commit()
+    return {"booking_status": booking.booking_status, "amount_paid": booking.amount_paid}
+
+
+@router.post("/bookings/{booking_id}/attendance/undo")
+async def undo_owner_visit(
+    booking_id: UUID, merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,
+):
+    booking, _ = await owned_booking(db, merchant, booking_id)
+    await undo_visit(db, booking, require_aware_utc(clock()))
+    await db.commit()
+    return {"booking_status": booking.booking_status}
+
+
+@router.post("/bookings/{booking_id}/money/{entry_id}/void")
+async def void_owner_money(
+    booking_id: UUID, entry_id: UUID, merchant: CurrentMerchant,
+    db: DatabaseSession, clock: CurrentClock,
+):
+    booking, _ = await owned_booking(db, merchant, booking_id)
+    entry = await db.scalar(select(MoneyEntry).where(
+        MoneyEntry.merchant_id == merchant.id, MoneyEntry.booking_id == booking.id,
+        MoneyEntry.id == entry_id,
+    ).with_for_update())
+    if entry is None:
+        raise AppError("NOT_FOUND", "Payment entry not found", 404)
+    now = require_aware_utc(clock())
+    if not entry.voided_at and now - entry.created_at > timedelta(hours=24):
+        raise AppError("INVALID_STATE", "Payment can only be corrected within 24 hours", 409)
+    await void_visit_money(db, booking, entry, now)
+    await db.commit()
+    return {"amount_paid": booking.amount_paid}
 
 
 @router.post("/bookings/{booking_id}/cancel")
@@ -613,14 +678,14 @@ async def record_received(
     )
     if paid <= 0:
         raise AppError("INVALID_STATE", "No payment is due for this booking", 409)
-    booking.advance_status = "RECEIVED"
-    booking.amount_paid = paid
-    booking.payment_received_at = now
-    booking.payment_status = (
-        PaymentStatus.FULLY_PAID
-        if booking.amount_paid >= booking.total_amount
-        else PaymentStatus.ADVANCE_PAID
+    kind = "VISIT" if booking.advance_status == "PAY_AT_VENUE" else "ADVANCE"
+    before = visit_snapshot(booking) if kind == "VISIT" else None
+    await record_booking_money(
+        db, booking, merchant, now, amount=paid, kind=kind,
+        method=payload.method or ("UPI" if kind == "ADVANCE" else "OTHER"), before=before,
     )
+    booking.advance_status = "RECEIVED"
+    booking.payment_received_at = now
     booking.payment_review_required = False
     if is_active_hold:
         await add_message_task(db, booking, "CONFIRMED", now)
@@ -664,6 +729,7 @@ async def resolve_refund_review(
     payload: RefundResolutionRequest,
     merchant: CurrentMerchant,
     db: DatabaseSession,
+    clock: CurrentClock,
 ):
     booking, _ = await owned_booking(db, merchant, booking_id)
     if not booking.refund_due or booking.booking_status not in {
@@ -679,6 +745,11 @@ async def resolve_refund_review(
         raise AppError("INVALID_STATE", "A recorded receipt requires an offline refund", 409)
     if payload.outcome == "not_received":
         booking.advance_status = "NOT_RECEIVED"
+    if payload.outcome == "refunded" and booking.amount_paid > 0:
+        await record_booking_money(
+            db, booking, merchant, clock(), amount=-booking.amount_paid, kind="REFUND",
+            method=payload.method or ("UPI" if booking.amount_to_pay > 0 else "OTHER"),
+        )
     booking.refund_due = False
     booking.payment_review_required = False
     booking.refund_resolution = payload.outcome
@@ -857,9 +928,12 @@ async def record_balance(
         or not 0 < booking.amount_paid < booking.total_amount
     ):
         raise AppError("INVALID_STATE", "No verified balance is due.", 409)
-    booking.amount_paid = booking.total_amount
-    booking.balance_received_at = clock()
-    booking.payment_status = PaymentStatus.FULLY_PAID
+    now = clock()
+    await record_booking_money(
+        db, booking, merchant, now, amount=booking.total_amount - booking.amount_paid,
+        kind="VISIT", method=payload.method or "OTHER", before=visit_snapshot(booking),
+    )
+    booking.balance_received_at = now
     await db.commit()
     return {"payment_status": "FULLY_PAID"}
 

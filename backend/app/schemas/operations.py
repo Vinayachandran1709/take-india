@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.models.enums import BookingStatus, PaymentStatus
 from app.schemas.manage import ManageRescheduleRequest
@@ -28,6 +28,7 @@ class BookingMoney(BaseModel):
     received_on: date
     method: str
     kind: str
+    can_void: bool = False
 
 
 class SeriesVisit(BaseModel):
@@ -40,6 +41,12 @@ class SeriesVisit(BaseModel):
 class OwnerBooking(BaseModel):
     client_name: str | None = None
     person_name: str | None = None
+    customer_id: UUID | None = None
+    person_id: UUID | None = None
+    repeat_after_days: int | None = None
+    offers_consent: bool = False
+    plan_sessions_left: int | None = None
+    plan_no_show_counts: bool = False
     plan_name: str | None = None
     next_visit_on: date | None = None
     money: list[BookingMoney] = Field(default_factory=list)
@@ -119,6 +126,23 @@ class AttendanceRequest(BaseModel):
     attended: bool
 
 
+class FinishVisitRequest(BaseModel):
+    attended: bool = True
+    received: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
+    method: Literal["CASH", "UPI", "CARD", "OTHER"] | None = None
+    total: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    next_visit_on: date | None = None
+    offers_consent: bool = False
+
+    @model_validator(mode="after")
+    def payment_method(self):
+        if self.received > 0 and self.method is None:
+            raise ValueError("Choose a payment method")
+        if not self.attended and (self.next_visit_on or self.offers_consent):
+            raise ValueError("Set the next visit after a completed visit")
+        return self
+
+
 class OwnerCancelRequest(BaseModel):
     reason: Literal["BUSINESS", "CUSTOMER_REQUEST"] = "BUSINESS"
     this_and_later: bool = False
@@ -130,9 +154,11 @@ class OwnerRescheduleRequest(ManageRescheduleRequest):
 
 class ReceiptRequest(BaseModel):
     received: Literal[True]
+    method: Literal["CASH", "UPI", "CARD", "OTHER"] | None = None
 
 
 class RefundResolutionRequest(BaseModel):
     outcome: Literal["refunded", "not_received", "retained"]
     note: str | None = Field(default=None, max_length=300)
     owner_attested: Literal[True]
+    method: Literal["CASH", "UPI", "CARD", "OTHER"] | None = None

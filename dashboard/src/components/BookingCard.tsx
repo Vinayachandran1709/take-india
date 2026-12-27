@@ -8,6 +8,7 @@ import { rupees } from '../lib/money'
 import { displayTime, whenText } from '../lib/time'
 import type { MessageKind, OwnerBooking } from '../lib/types'
 import type { useBookingCardActions } from '../lib/useBookingCardActions'
+import { FinishVisitSheet } from './FinishVisitSheet'
 import { MessageSheet } from './MessageSheet'
 import { OwnerReschedule } from './OwnerReschedule'
 import { PrivateLink } from './PrivateLink'
@@ -25,6 +26,7 @@ export function BookingCard({ booking, actions, compact = false }: {
     stopUpdates, cancel, attendance, paymentAction, reload } = actions
   const [messageKind, setMessageKind] = useState<MessageKind>()
   const [more, setMore] = useState(false)
+  const [finish, setFinish] = useState<boolean>()
   const online = useOnline()
   const disabled = !!busy || !online
   const requested = rupees(booking.amount_to_pay)
@@ -43,7 +45,7 @@ export function BookingCard({ booking, actions, compact = false }: {
     PAY_AT_VENUE: Number(booking.total_amount) > 0 ? total + ' to pay at the visit' : 'Free',
     AWAITING: 'Waiting for payment of ' + requested,
     CLAIMED: 'Customer says they paid ' + requested,
-    RECEIVED: received + ' received',
+    RECEIVED: booking.refund_resolution === 'refunded' ? 'Money returned' : received + ' received',
     NOT_RECEIVED: 'Payment of ' + requested + ' not received',
   }
   const refundInstruction = booking.advance_status === 'CLAIMED'
@@ -114,8 +116,8 @@ export function BookingCard({ booking, actions, compact = false }: {
       <button className="primary" disabled={disabled} onClick={() => void paymentAction(booking, 'received')}>{busy ? 'Saving…' : receiptText}</button>
       {rejectPayment && <button className="secondary" disabled={disabled} onClick={() => void paymentAction(booking, 'not-received')}>Payment not received</button>}
     </div> : attendanceReady ? <div className="my-3 grid gap-2 sm:grid-cols-2">
-      <button className="primary" disabled={disabled} onClick={() => void attendance(booking, true)}>Done</button>
-      <button className="secondary" disabled={disabled} onClick={() => void attendance(booking, false)}>Didn't come</button>
+      <button className="primary" disabled={disabled} onClick={() => setFinish(true)}>Done</button>
+      <button className="secondary" disabled={disabled} onClick={() => setFinish(false)}>Didn't come</button>
     </div> : null}
     <div className="mt-4">
       {!compact && <h3 className="font-bold">Money</h3>}
@@ -125,9 +127,10 @@ export function BookingCard({ booking, actions, compact = false }: {
       {booking.refund_due && <p className="mt-2 font-semibold">{refundInstruction}</p>}
       {booking.reference_used_before && <p className="mt-2 rounded-xl bg-[#fff8e9] p-3 text-[#614819]">This UPI reference was also used on another booking. Check carefully.</p>}
       {booking.payment_txn_ref && <p className="break-words text-sm">UPI reference given by customer: {booking.payment_txn_ref}</p>}
-      {!compact && booking.money?.map(entry => <p key={entry.id} className="text-sm">
+      {!compact && booking.money?.map(entry => <div key={entry.id} className="flex flex-wrap items-center gap-2 text-sm"><p>
         {whenText(entry.received_on, '').replace(/, $/, '')} · {rupees(entry.amount)} · {entry.method === 'UPI' ? 'UPI' : entry.method[0] + entry.method.slice(1).toLowerCase()}
-      </p>)}
+      </p>{entry.can_void && <button className="secondary" disabled={disabled}
+        onClick={() => void actions.voidMoney(booking, entry.id)}>Entered by mistake</button>}</div>)}
     </div>
     {!compact && <div className="mt-4 space-y-2">
       {booking.customer_note && <p className="break-words">Customer note · {booking.customer_note}</p>}
@@ -144,6 +147,8 @@ export function BookingCard({ booking, actions, compact = false }: {
     {more && <Sheet title="More booking actions" onClose={() => setMore(false)}>
       <div className="grid gap-2">
         {compact && move && <button className="secondary" disabled={disabled} onClick={moveBooking}>Reschedule</button>}
+        {booking.can_correct && <button className="secondary" disabled={disabled}
+          onClick={() => void actions.undo(booking)}>Undo attendance</button>}
         {booking.can_correct && <button className="secondary" disabled={disabled} onClick={() => void attendance(booking, booking.booking_status === 'NO_SHOW')}>Correct to {booking.booking_status === 'NO_SHOW' ? 'attended' : 'no-show'} (within 24 hours)</button>}
         {compact && attendanceReady && <>
           <button className="secondary" disabled={disabled} onClick={() => void attendance(booking, true)}>Mark attended</button>
@@ -174,6 +179,7 @@ export function BookingCard({ booking, actions, compact = false }: {
     {editing === booking.id && move && <Sheet title="Move booking" onClose={() => setEditing('')}>
       <OwnerReschedule booking={booking} onClose={() => setEditing('')} onDone={() => {setEditing(''); reload()}}/>
     </Sheet>}
+    {finish !== undefined && <FinishVisitSheet booking={booking} attended={finish} onDone={reload} onClose={() => setFinish(undefined)}/>}
     {choosingCancel === booking.id && open && <Sheet title="Who is cancelling?" onClose={() => setChoosingCancel('')}>
       {booking.series_id && <label className="my-4 flex gap-2"><input type="checkbox"
         checked={cancelLater} onChange={event => setCancelLater(event.target.checked)}/>This and all later visits</label>}
