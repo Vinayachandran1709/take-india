@@ -146,6 +146,7 @@ async def get_managed_booking(
             Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
         ))
     return ManageBookingResponse(
+        seats=getattr(booking, "seats", 1),
         booking_reference=booking.booking_reference,
         service_id=service.id,
         merchant_id=merchant.id,
@@ -318,8 +319,8 @@ async def claim_payment(
             Booking.booking_status == BookingStatus.PAYMENT_UNDER_REVIEW,
         )
     )
-    if int(pending or 0):
-        raise AppError("CLAIM_LIMIT", "Another advance is under review. Contact the business.", 409)
+    if int(pending or 0) >= 2:
+        raise AppError("CLAIM_LIMIT", "Two advances are under review. Contact the business.", 409)
     booking.booking_status = BookingStatus.PAYMENT_UNDER_REVIEW
     booking.advance_status = "CLAIMED"
     booking.payment_claimed_at = now

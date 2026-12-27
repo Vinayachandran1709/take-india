@@ -38,6 +38,8 @@ class OwnerBookingRequest(BookingInitiateRequest):
 
     @model_validator(mode="after")
     def validate_manual(self):
+        if self.seat_count != 1 or self.attendee_names or self.for_other_name:
+            raise ValueError("Use the owner booking fields")
         if self.customer_id is None and (not self.customer_name or not self.customer_phone):
             raise ValueError("Choose a client or enter their name and phone number")
         if self.person_id is not None and self.person_name is not None:

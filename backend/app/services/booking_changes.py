@@ -4,15 +4,15 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 
-from app.models import BatchSchedule, Booking, StaffMember
+from app.models import BatchSchedule, StaffMember
 from app.models.enums import BookingMode
 from app.services.appointments import saved_appointment_staff
 from app.services.availability_service import (
+    class_seat_counts,
     local_datetime,
     occupied_demo_seats,
-    occupying_booking,
     operating_hour_for,
 )
 from app.services.booking_rules import (
@@ -93,16 +93,11 @@ async def move_booking(db, booking, service, merchant, payload, now_utc, *, cust
                 exclude_booking_id=booking.id,
             ):
                 raise HTTPException(status_code=409, detail="The teacher is unavailable")
-        count = await db.scalar(
-            select(func.count(Booking.id)).where(
-                Booking.merchant_id == merchant.id,
-                Booking.batch_schedule_id == schedule.id,
-                Booking.booking_date == payload.new_booking_date,
-                Booking.id != booking.id,
-                occupying_booking(now_utc),
-            )
+        counts = await class_seat_counts(
+            db, merchant.id, [schedule.id], payload.new_booking_date, now_utc,
+            exclude_booking_id=booking.id,
         )
-        if int(count or 0) >= chosen.max_capacity:
+        if counts[schedule.id][0] + getattr(booking, "seats", 1) > chosen.max_capacity:
             raise HTTPException(status_code=409, detail="This class is full")
         if getattr(booking, "is_demo", False) and not getattr(service, "is_free_demo", False):
             limit = getattr(service, "demo_seats_per_session", None)

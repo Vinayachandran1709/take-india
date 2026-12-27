@@ -114,6 +114,7 @@ export type Availability = {
 };
 
 export type BookingResult = {
+  seats?: number;
   management_token: string;
   booking_reference: string;
   booking_status: "CONFIRMED" | "PENDING_PAYMENT" | "PAYMENT_UNDER_REVIEW";
@@ -130,6 +131,7 @@ export type BookingResult = {
 };
 
 export type ManagedBooking = {
+  seats?: number;
   booking_reference: string;
   service_id: string;
   merchant_id: string;

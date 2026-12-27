@@ -967,10 +967,16 @@ async def preview_booking_message(
             Booking.booking_status == BookingStatus.CANCELLED,
             Booking.cancelled_at == booking.cancelled_at, Booking.id != booking.id,
         ).order_by(Booking.booking_date, Booking.start_time))).all()
+    person_name = None
+    if booking.person_id:
+        person_name = await db.scalar(select(Person.name).where(
+            Person.id == booking.person_id, Person.merchant_id == merchant.id,
+            Person.customer_id == booking.customer_id,
+        ))
     data = preview(
         db, payload.kind, booking, merchant, service.title, customer, task,
         can_retain=can_retain(booking, merchant.timezone, include_pending_claim=True),
-        cancelled_dates=cancelled_dates,
+        cancelled_dates=cancelled_dates, person_name=person_name,
     )
     await db.commit()
     return data

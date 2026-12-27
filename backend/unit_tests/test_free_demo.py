@@ -21,7 +21,7 @@ def test_demo_server_forces_zero_price_and_advance():
     assert values.price == values.advance_token_amount == Decimal("0.00")
 
 
-async def test_demo_is_tenant_customer_scoped_and_only_cancellation_releases_it():
+async def test_demo_is_tenant_person_scoped_and_only_cancellation_releases_it():
     merchant_id, customer_id = uuid4(), uuid4()
     queries = []
 
@@ -60,7 +60,7 @@ def test_database_backstops_uniqueness_and_free_pricing_without_a_connection():
                  if index.name == "uq_booking_demo_customer")
     ddl = str(CreateIndex(index).compile(dialect=postgresql.dialect()))
     assert "UNIQUE INDEX" in ddl
-    assert "(merchant_id, customer_id)" in ddl
+    assert "(merchant_id, customer_id, coalesce(person_id" in ddl
     assert "WHERE is_demo AND booking_status <> 'CANCELLED'" in ddl
     for table, constraint in ((Booking.__table__, "booking_demo_free"),
                                (Service.__table__, "service_demo_free")):

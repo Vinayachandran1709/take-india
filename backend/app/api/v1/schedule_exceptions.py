@@ -15,7 +15,7 @@ from app.core.exceptions import AppError
 from app.models import BatchSchedule, Booking, Merchant, ScheduleException, Service, StaffMember
 from app.models.enums import BookingMode
 from app.schemas.exceptions import ExceptionConfirmation, ExceptionDraft, ExceptionOperation
-from app.services.availability_service import local_datetime, occupying_booking
+from app.services.availability_service import class_seat_counts, local_datetime, occupying_booking
 from app.services.change_policy import cancel_booking
 from app.services.customer_messages import add_message_task
 from app.services.schedule_exceptions import (
@@ -273,14 +273,17 @@ async def affected_bookings(db, merchant, plan, old, operation, now, *, lock=Fal
     ]
 
 
-def keep_session(plan, operation, batch, affected):
+async def keep_session(db, merchant, plan, operation, batch, affected, now):
     if plan.kind != "CHANGE_SESSION" or batch is None:
         return False
     removing = operation.action == "remove"
     start = batch.start_time if removing else plan.start_time or batch.start_time
     end = batch.end_time if removing else plan.end_time or batch.end_time
     capacity = batch.max_capacity if removing else plan.max_capacity or batch.max_capacity
-    return capacity >= len(affected) and all(
+    counts = await class_seat_counts(
+        db, merchant.id, [batch.id], plan.booking_date, now,
+    )
+    return capacity >= counts[batch.id][0] and all(
         b.booking_date == plan.booking_date
         and b.batch_schedule_id == batch.id
         and b.start_time == start
@@ -366,7 +369,7 @@ async def preview_exception(
     plan, old, batch = await plan_operation(db, merchant, operation, now)
     affected = await affected_bookings(db, merchant, plan, old, operation, now)
     return {
-        "keep_bookings": keep_session(plan, operation, batch, affected),
+        "keep_bookings": await keep_session(db, merchant, plan, operation, batch, affected, now),
         "operation": operation.model_dump(mode="json"),
         "change": ExceptionDraft.model_validate(vars(plan)).model_dump(mode="json"),
         "preview_hash": preview_fingerprint(operation, plan, old, batch, affected),
@@ -458,7 +461,7 @@ async def confirm_exception(
             is_active=True,
         )
         db.add(result)
-    kept = keep_session(plan, operation, batch, affected)
+    kept = await keep_session(db, merchant, plan, operation, batch, affected, now)
     for booking, _ in affected:
         if kept:
             booking.staff_member_id = (

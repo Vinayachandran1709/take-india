@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.api.v1.operations import owner_booking, owner_booking_query
@@ -15,14 +15,11 @@ from app.core.clock import require_aware_utc
 from app.core.exceptions import AppError
 from app.models import (
     Booking,
-    BookingGuest,
-    ClassMark,
     ClientPlan,
     Customer,
     CustomerMessageTask,
     NextVisit,
     Person,
-    PlanBatch,
     PlanDue,
     PlanUse,
     Service,
@@ -30,7 +27,7 @@ from app.models import (
 )
 from app.models.enums import BookingStatus
 from app.schemas.operations import OwnerBooking
-from app.services.availability_service import local_datetime, occupying_booking
+from app.services.availability_service import class_seat_counts, local_datetime
 from app.services.schedule_exceptions import daily_sessions, exceptions_for
 
 router = APIRouter(prefix="/merchants/me", tags=["owner today"])
@@ -87,68 +84,23 @@ class TodayResponse(BaseModel):
     offset: int
 
 
-def class_occupancy(now):
-    return or_(occupying_booking(now), Booking.booking_status.in_(
-        (BookingStatus.COMPLETED, BookingStatus.NO_SHOW),
-    ))
-
-
 async def classes_for_day(db, merchant, day, now, exceptions, labels, staff):
     sessions = await daily_sessions(db, merchant.id, day, exceptions)
     if not sessions:
         return []
-    ids = [item.id for item in sessions]
-    marked_guests = (
-        select(BookingGuest.booking_id, func.count().label("marked"))
-        .where(BookingGuest.merchant_id == merchant.id, BookingGuest.attendance.is_not(None))
-        .group_by(BookingGuest.booking_id).subquery()
+    counts = await class_seat_counts(
+        db, merchant.id, [item.id for item in sessions], day, now, attendance=True,
     )
-    booking_rows = await db.execute(select(
-        Booking.batch_schedule_id, func.sum(Booking.seats),
-        func.sum(case(
-            (Booking.seats > 1, Booking.seats - func.coalesce(marked_guests.c.marked, 0)),
-            (Booking.attendance_marked_at.is_(None), 1),
-            else_=0,
-        )).filter(Booking.booking_status.in_(VISIBLE)),
-    ).outerjoin(marked_guests, marked_guests.c.booking_id == Booking.id).where(
-        Booking.merchant_id == merchant.id, Booking.booking_date == day,
-        Booking.batch_schedule_id.in_(ids), class_occupancy(now),
-    ).group_by(Booking.batch_schedule_id))
-    booking_counts = {schedule: (seats or 0, unmarked or 0)
-                      for schedule, seats, unmarked in booking_rows}
-    active_hold = select(PlanDue.id).where(
-        PlanDue.merchant_id == merchant.id, PlanDue.client_plan_id == ClientPlan.id,
-        or_(PlanDue.status == "CLAIMED",
-            and_(PlanDue.status == "AWAITING", PlanDue.expires_at > now)),
-    ).correlate(ClientPlan).exists()
-    plan_rows = await db.execute(select(
-        PlanBatch.batch_schedule_id, func.count(func.distinct(ClientPlan.id)),
-        func.count(func.distinct(ClientPlan.id)).filter(
-            ClientPlan.status == "ACTIVE", ClassMark.id.is_(None),
-        ),
-    ).join(ClientPlan, and_(
-        ClientPlan.id == PlanBatch.client_plan_id, ClientPlan.merchant_id == PlanBatch.merchant_id,
-    )).outerjoin(ClassMark, and_(
-        ClassMark.merchant_id == PlanBatch.merchant_id, ClassMark.client_plan_id == ClientPlan.id,
-        ClassMark.batch_schedule_id == PlanBatch.batch_schedule_id, ClassMark.class_date == day,
-    )).where(
-        PlanBatch.merchant_id == merchant.id, PlanBatch.batch_schedule_id.in_(ids),
-        PlanBatch.from_date <= day, or_(PlanBatch.to_date.is_(None), PlanBatch.to_date >= day),
-        ClientPlan.kind == "MONTHLY",
-        or_(ClientPlan.status == "ACTIVE", and_(ClientPlan.status == "REQUESTED", active_hold)),
-    ).group_by(PlanBatch.batch_schedule_id))
-    plan_counts = {schedule: (seats, unmarked) for schedule, seats, unmarked in plan_rows}
     items = []
     for item in sessions:
         if item.service_id not in labels:
             continue
-        booked, unchecked = booking_counts.get(item.id, (0, 0))
-        enrolled, unmarked = plan_counts.get(item.id, (0, 0))
+        seats, unmarked = counts[item.id]
         started = local_datetime(day, item.start_time, merchant.timezone) <= now
         items.append(TodayClass(
             id=str(item.id), name=labels[item.service_id], teacher=staff.get(item.staff_member_id),
-            start_time=item.start_time, end_time=item.end_time, seats=int(booked + enrolled),
-            capacity=item.max_capacity, unmarked=int(unchecked + unmarked) if started else None,
+            start_time=item.start_time, end_time=item.end_time, seats=seats,
+            capacity=item.max_capacity, unmarked=unmarked if started else None,
         ))
     return items
 

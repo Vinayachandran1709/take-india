@@ -41,6 +41,10 @@ export function BookingRules({ merchant, onSaved }: {
         </select></label>
         <p className="mt-1 text-sm">days ahead</p>
       </div>
+      <label>Online bookings per phone in 24 hours<select name="public_booking_limit"
+        defaultValue={merchant.public_booking_limit ?? 5}>
+        {[3, 5, 10].map(value => <option key={value} value={value}>{value}</option>)}
+      </select></label>
       <p className="text-sm sm:col-span-2">When you add a booking yourself, only the gap applies. Class times come from your class timetable.</p>
       <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save booking times'}</button>
     </form>

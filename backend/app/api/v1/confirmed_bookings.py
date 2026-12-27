@@ -145,7 +145,9 @@ async def create_confirmed_booking(
                     400,
                 )
         merchant = await require_booking_access(db, payload.service_id, clock())
-        booking = await confirm_booking_without_payment(db, payload, clock=clock)
+        booking = await confirm_booking_without_payment(
+            db, payload, clock=clock, public_limit=merchant.public_booking_limit if merchant else 5,
+        )
         booking.captcha_token_hash = verification
         token, booking.management_token_hash = new_management_token()
         if booking.booking_status == "CONFIRMED":

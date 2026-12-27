@@ -133,7 +133,7 @@ async def test_public_booking_cap_counts_previous_successes(monkeypatch):
 
     monkeypatch.setattr(booking_service, "initiate_booking", hold)
     with pytest.raises(AppError) as raised:
-        await booking_service.confirm_booking_without_payment(Database(), object())
+        await booking_service.confirm_booking_without_payment(Database(), object(), public_limit=3)
     assert raised.value.code == "BOOKING_PHONE_LIMIT"
     assert raised.value.status_code == 429
     assert booking.booking_status is BookingStatus.PENDING_PAYMENT
@@ -166,7 +166,7 @@ async def test_public_cap_counts_cancelled_bookings_and_owner_can_override(monke
 
     monkeypatch.setattr(booking_service, "initiate_booking", hold)
     with pytest.raises(AppError):
-        await booking_service.confirm_booking_without_payment(Database(), object())
+        await booking_service.confirm_booking_without_payment(Database(), object(), public_limit=3)
     query = str(seen[0].compile(compile_kwargs={"literal_binds": True}))
     assert "CANCELLED" in query
     assert "PENDING_PAYMENT" not in query
@@ -185,9 +185,12 @@ async def test_public_cap_counts_cancelled_bookings_and_owner_can_override(monke
 async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
     from fastapi import Response
 
+    from app.services import quick_add
+
     merchant = SimpleNamespace(id=uuid4())
     service_id = uuid4()
     booking = SimpleNamespace(
+        id=uuid4(),
         booking_reference="TI-20300107-OWNERTEST1",
         booking_status=BookingStatus.CONFIRMED,
         payment_status=PaymentStatus.PENDING,
@@ -207,6 +210,9 @@ async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
             seen.append(str(statement.compile(compile_kwargs={"literal_binds": True})))
             return service_id
 
+        async def execute(self, _statement):
+            pass
+
         async def commit(self):
             seen.append("commit")
 
@@ -223,9 +229,9 @@ async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
         seen.append("draft")
 
     monkeypatch.setattr(confirmed_bookings, "require_billing_access", allow_access)
-    monkeypatch.setattr(confirmed_bookings, "confirm_booking_without_payment", confirm)
-    monkeypatch.setattr(confirmed_bookings, "add_message_task", enqueue)
-    payload = SimpleNamespace(service_id=service_id)
+    monkeypatch.setattr(quick_add, "confirm_booking_without_payment", confirm)
+    monkeypatch.setattr(quick_add, "add_message_task", enqueue)
+    payload = SimpleNamespace(service_id=service_id, request_id=None, customer_id=None)
     result = await confirmed_bookings.create_owner_booking(
         payload, merchant, Database(), lambda: datetime.now(UTC), Response()
     )

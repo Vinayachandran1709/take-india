@@ -127,6 +127,7 @@ class MerchantOut(ApiModel):
     is_active: bool
     change_cutoff_hours: int | None = None
     upi_button_enabled: bool = False
+    public_booking_limit: Literal[3, 5, 10] = 5
     slot_interval_minutes: int | None = 30
     min_notice_minutes: int | None = 60
     buffer_minutes: int | None = 0
@@ -218,6 +219,7 @@ class MerchantUpdate(ApiModel):
     timezone: str | None = None
     change_cutoff_hours: int | None = Field(default=None, ge=0, le=2_147_483_647)
     upi_button_enabled: bool = False
+    public_booking_limit: Literal[3, 5, 10] = 5
     slot_interval_minutes: Literal[15, 30, 60] = 30
     min_notice_minutes: Literal[0, 60, 120, 240, 720, 1440, 2880] = 60
     buffer_minutes: Literal[0, 5, 10, 15, 20, 30, 45, 60] = 0
@@ -660,6 +662,9 @@ class BookingInitiateRequest(ApiModel):
     service_id: uuid.UUID
     customer_name: str = Field(min_length=2, max_length=160)
     customer_phone: str
+    for_other_name: str | None = Field(default=None, min_length=2, max_length=160)
+    seat_count: int = Field(default=1, ge=1, le=6)
+    attendee_names: list[str] = Field(default_factory=list, max_length=6)
     whatsapp_consent: bool = False
     offers_consent: bool = False
     booking_date: date
@@ -679,10 +684,22 @@ class BookingInitiateRequest(ApiModel):
             raise ValueError("These options are available only to the business")
         return value
 
+    @model_validator(mode="after")
+    def attendee_selection(self):
+        if self.seat_count == 1 and self.attendee_names:
+            raise ValueError("Enter names only when booking more than one seat")
+        if self.seat_count > 1 and (
+            self.use_demo_seat or len(self.attendee_names) != self.seat_count
+            or any(not 2 <= len(name.strip()) <= 160 for name in self.attendee_names)
+        ):
+            raise ValueError("Enter one name for each paid seat")
+        return self
+
     _normalize_phone = field_validator("customer_phone")(normalized_phone)
 
 
 class BookingInitiateResponse(ApiModel):
+    seats: int = 1
     owner_booking_id: uuid.UUID | None = None
     is_demo: bool = False
     public_booking_token: str | None = None

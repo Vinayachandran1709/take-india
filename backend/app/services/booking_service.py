@@ -30,6 +30,7 @@ from app.models.enums import BookingMode, BookingStatus, PaymentStatus
 from app.schemas.api import BookingInitiateRequest
 from app.services.appointments import ResolvedAppointment, resolve_appointment
 from app.services.availability_service import (
+    class_seat_counts,
     occupied_demo_seats,
     occupying_booking,
     operating_hour_for,
@@ -56,7 +57,6 @@ from app.services.working_hours import fitting_window, on_slot_grid, staff_works
 CONSENT_TEXT_VERSION = "stage-1-a"
 CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 ReferenceFactory = Callable[[date], str]
-PUBLIC_BOOKINGS_PER_PHONE_24H = 3
 _COUNTED_BOOKING_STATUSES = (
     BookingStatus.PAYMENT_UNDER_REVIEW,
     BookingStatus.CONFIRMED,
@@ -124,7 +124,7 @@ async def upsert_customer(
         )
         .on_conflict_do_update(
             constraint="uq_customer_merchant_phone",
-            set_={"full_name": name, "updated_at": func.now()},
+            set_={"updated_at": func.now()},
         )
         .returning(Customer)
     )
@@ -436,15 +436,9 @@ async def batch_values(
             )
         ):
             raise AppError("BATCH_UNAVAILABLE", "The teacher is unavailable at this time", 409)
-    count = await db.scalar(
-        select(func.sum(Booking.seats)).where(
-            Booking.merchant_id == merchant.id,
-            Booking.batch_schedule_id == schedule.id,
-            Booking.booking_date == payload.booking_date,
-            occupying_booking(now_utc),
-        )
-    )
-    if (int(count or 0) + getattr(payload, "seats", 1) > session.max_capacity
+    counts = await class_seat_counts(db, merchant.id, [schedule.id], payload.booking_date, now_utc)
+    seats = getattr(payload, "seats" if owner else "seat_count", 1)
+    if (counts[schedule.id][0] + seats > session.max_capacity
             and not (owner and getattr(payload, "over_capacity", False))):
         raise AppError("BATCH_FULL", "This batch has reached capacity", 409)
     if getattr(payload, "use_demo_seat", False):
@@ -561,7 +555,7 @@ async def initiate_booking(
             )
         price = appointment.total.total_price
         advance_amount = appointment.total.advance
-    seats = getattr(payload, "seats", 1) if manual else 1
+    seats = getattr(payload, "seats" if manual else "seat_count", 1)
     if seats != 1 and (use_demo_seat or service.booking_mode != BookingMode.BATCH):
         raise AppError("INVALID_SEATS", "Multiple seats are only for paid classes", 400)
     price *= seats
@@ -615,13 +609,20 @@ async def initiate_booking(
         customer.offers_opt_in_version = CONSENT_TEXT_VERSION
         customer.offers_opt_out_at = None
     person = None
-    if manual and (getattr(payload, "person_id", None) or getattr(payload, "person_name", None)):
-        person = await resolve_owner_person(db, merchant.id, customer, payload)
+    guest_names = getattr(payload, "guest_names" if manual else "attendee_names", ())
+    if v1_offline:
+        person_id = getattr(payload, "person_id", None) if manual else None
+        name = (getattr(payload, "person_name" if manual else "for_other_name", None)
+                or (guest_names[0] if guest_names else payload.customer_name))
+        if (getattr(merchant, "business_vertical", None) == "PET_GROOMING"
+                and not manual and not payload.for_other_name):
+            raise AppError("PET_NAME_REQUIRED", "Enter the pet's name", 400)
+        person = await resolve_person(db, merchant.id, customer, person_id=person_id, name=name)
     is_demo = getattr(service, "is_free_demo", False) or use_demo_seat
     if is_demo and seats != 1:
         raise AppError("INVALID_SEATS", "A free trial uses one seat", 400)
     if is_demo:
-        await require_demo_eligibility(db, merchant.id, customer.id)
+        await require_demo_eligibility(db, merchant.id, customer.id, person.id if person else None)
     payable = advance_amount if advance_amount > Decimal("0.00") else price
     appointment_snapshot = (
         appointment.total.model_dump(mode="json")["items"] if appointment else None
@@ -690,11 +691,11 @@ async def initiate_booking(
         payload.booking_date,
         reference_factory,
     )
-    if manual and seats > 1:
+    if seats > 1:
         db.add_all(BookingGuest(
-            merchant_id=merchant.id, booking_id=booking.id, name=name, sort_order=index,
+            merchant_id=merchant.id, booking_id=booking.id, name=name.strip(), sort_order=index,
             person_id=person.id if person is not None and index == 0 else None,
-        ) for index, name in enumerate(payload.guest_names))
+        ) for index, name in enumerate(guest_names))
     if payment and payment.mode == "RECEIVED":
         booking.amount_paid = payment.amount
         booking.advance_status = "RECEIVED"
@@ -708,17 +709,17 @@ async def initiate_booking(
     return booking
 
 
-async def resolve_owner_person(db, merchant_id, customer, payload):
+async def resolve_person(db, merchant_id, customer, *, person_id=None, name):
     query = select(Person).where(
         Person.merchant_id == merchant_id, Person.customer_id == customer.id,
         Person.is_active.is_(True),
     )
-    if payload.person_id:
-        item = await db.scalar(query.where(Person.id == payload.person_id))
+    if person_id:
+        item = await db.scalar(query.where(Person.id == person_id))
         if item is None:
             raise AppError("NOT_FOUND", "Person not found", 404)
         return item
-    name = payload.person_name.strip()
+    name = name.strip()
     existing = await db.scalar(query.where(func.lower(Person.name) == name.lower()))
     if existing:
         return existing
@@ -730,24 +731,24 @@ async def resolve_owner_person(db, merchant_id, customer, payload):
     return item
 
 
-async def require_demo_eligibility(db, merchant_id, customer_id):
+async def require_demo_eligibility(db, merchant_id, customer_id, person_id=None):
     # The existing upsert locks this normalized phone/customer until commit.
-    existing = await db.scalar(
-        select(Booking.id)
-        .where(
-            Booking.merchant_id == merchant_id,
-            Booking.customer_id == customer_id,
-            Booking.is_demo.is_(True),
-            Booking.booking_status != BookingStatus.CANCELLED,
-        )
-        .limit(1)
+    trials = select(Booking).where(
+        Booking.merchant_id == merchant_id, Booking.customer_id == customer_id,
+        Booking.is_demo.is_(True), Booking.booking_status != BookingStatus.CANCELLED,
     )
+    existing = await db.scalar(trials.with_only_columns(Booking.id).where(
+        Booking.person_id == person_id,
+    ).limit(1))
     if existing is not None:
         raise AppError(
             "DEMO_ALREADY_BOOKED",
-            "A free demo has already been booked for this number",
+            "A free trial has already been booked for this person",
             409,
         )
+    total = await db.scalar(select(func.count()).select_from(trials.subquery()))
+    if int(total or 0) >= 4:
+        raise AppError("DEMO_PHONE_LIMIT", "This number has already booked four free trials", 409)
 
 
 async def confirm_booking_without_payment(
@@ -757,6 +758,7 @@ async def confirm_booking_without_payment(
     clock: Clock = utc_now,
     reference_factory: ReferenceFactory = generate_booking_reference,
     owner_override: bool = False,
+    public_limit: int = 5,
 ) -> Booking:
     """Reserve and confirm in one transaction; the caller commits both together."""
     booking = await initiate_booking(
@@ -777,6 +779,7 @@ async def confirm_booking_without_payment(
                 Booking.merchant_id == booking.merchant_id,
                 Booking.customer_id == booking.customer_id,
                 Booking.created_at > now_utc - timedelta(hours=24),
+                Booking.source == "STORE",
                 Booking.booking_status.in_(_COUNTED_BOOKING_STATUSES),
                 or_(
                     Booking.advance_status.not_in(("AWAITING", "NOT_RECEIVED")),
@@ -784,7 +787,7 @@ async def confirm_booking_without_payment(
                 ),
             )
         )
-        if int(recent or 0) >= PUBLIC_BOOKINGS_PER_PHONE_24H:
+        if int(recent or 0) >= public_limit:
             raise AppError(
                 "BOOKING_PHONE_LIMIT",
                 "This number has reached the booking limit for this business. Contact the owner.",
@@ -798,9 +801,9 @@ async def confirm_booking_without_payment(
                 Booking.booking_status == BookingStatus.PAYMENT_UNDER_REVIEW,
             )
         )
-        if int(reviews or 0):
+        if int(reviews or 0) >= 2:
             raise AppError(
-                "CLAIM_LIMIT", "An advance is already under review. Contact the business.", 409
+                "CLAIM_LIMIT", "Two advances are already under review. Contact the business.", 409
             )
         active_holds = await db.scalar(
             select(func.count(Booking.id)).where(

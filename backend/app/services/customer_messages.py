@@ -106,12 +106,14 @@ def refund_text(booking, can_retain):
     return ""
 
 
-def message_text(kind, booking, merchant, title, name, link=None, *, can_retain=False):
+def message_text(kind, booking, merchant, title, name, link=None, *, can_retain=False,
+                 person_name=None):
     first = first_name(name)
     service = service_words(merchant, getattr(booking, "service_title", None) or title)
     when = when_text(booking.booking_date, booking.start_time)
     business = merchant.business_name
-    full = f"your {service} at {business}"
+    who = f" for {person_name}" if person_name and person_name.casefold() != name.casefold() else ""
+    full = f"your {service}{who} at {business}"
     amount = rupee_text(booking.amount_to_pay)
     store = f"{get_settings().public_storefront_url.rstrip('/')}/{merchant.slug}"
     change = f"View or change your booking: {link}"
@@ -152,7 +154,7 @@ def message_text(kind, booking, merchant, title, name, link=None, *, can_retain=
 
 
 def preview(db, kind, booking, merchant, title, customer, task, *, can_retain=False,
-            cancelled_dates=()):
+            cancelled_dates=(), person_name=None):
     link = None
     if kind in {"CONFIRMED", "MOVED", "REMINDER", "PAYMENT_LINK"}:
         token, digest = new_management_token()
@@ -160,8 +162,10 @@ def preview(db, kind, booking, merchant, title, customer, task, *, can_retain=Fa
             token_hash=digest, booking_id=booking.id, merchant_id=merchant.id,
         ))
         link = f"{get_settings().public_storefront_url.rstrip('/')}/manage/{token}"
-    name = getattr(booking, "customer_display_name", None) or customer.full_name
-    draft = message_text(kind, booking, merchant, title, name, link, can_retain=can_retain)
+    draft = message_text(
+        kind, booking, merchant, title, customer.full_name, link,
+        can_retain=can_retain, person_name=person_name,
+    )
     if cancelled_dates:
         dates = ", ".join(when_text(day, start) for day, start in cancelled_dates)
         draft += f"\n\nAlso cancelled: {dates}."

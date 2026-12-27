@@ -44,6 +44,11 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [name, setName] = useState("");
+  const [someoneElse, setSomeoneElse] = useState(false);
+  const [personName, setPersonName] = useState("");
+  const [seats, setSeats] = useState(1);
+  const [guests, setGuests] = useState<string[]>([]);
+  const pet = businessVertical === "PET_GROOMING";
   const [phone, setPhone] = useState("");
   const [note,setNote] = useState("");
   const [remember, setRemember] = useState(false);
@@ -95,14 +100,21 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
   const slots = availabilityState === "ready" ? availability?.available_slots ?? [] : [];
   const quote = availabilityState === "ready" ? availability?.appointment_total : null;
   const selectedOptions = Boolean(selection.variant_id || selection.add_on_ids.length || selection.additional_service_ids.length);
-  const advance = useDemo ? 0 : Number(quote?.advance ?? service.advance_token_amount);
+  const seatLimit = Math.min(6, selectedSlot?.remaining_capacity ?? 1);
+  const bookingSeats = service.booking_mode === "BATCH" && !useDemo ? seats : 1;
+  const otherPerson = pet || someoneElse;
+  const firstGuest = otherPerson ? personName : name;
+  const names = Array.from({ length: bookingSeats }, (_, index) => index === 0 ? firstGuest : guests[index] ?? "");
+  const validPeople = (!otherPerson || personName.trim().length >= 2)
+    && (bookingSeats === 1 || (bookingSeats <= seatLimit && names.every(item => item.trim().length >= 2)));
+  const advance = useDemo ? 0 : Number(quote?.advance ?? service.advance_token_amount) * bookingSeats;
   const needsAgreement = advance > 0 && (advanceRule === "KEEP" || (refundHours ?? 0) > 0);
   const canSubmit = useMemo(() => {
-    if (needsAgreement && !agreed) return false;
+    if (!validPeople || (needsAgreement && !agreed)) return false;
     if (!bookingDate || !name.trim() || !phone.trim() || availabilityState !== "ready" || (selectedOptions && !quote)) return false;
     if (service.booking_mode === "CUSTOM_ORDER") return Boolean(customStart && customEnd);
     return Boolean(selectedSlot && (!useDemo || selectedSlot.demo_seats_remaining));
-  }, [bookingDate, availabilityState, customEnd, customStart, name, phone, selectedSlot, service.booking_mode, selectedOptions, quote, useDemo, needsAgreement, agreed]);
+  }, [bookingDate, availabilityState, customEnd, customStart, name, phone, selectedSlot, service.booking_mode, selectedOptions, quote, useDemo, needsAgreement, agreed, validPeople]);
 
   function changeDate(value: string) {
     setBookingDate(value);
@@ -110,6 +122,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
     setAvailabilityState(value ? "loading" : "ready");
     setSelectedSlot(null);
     setStaffId("");
+    setSeats(1); setGuests([]); setAgreed(false);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -122,6 +135,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
         service_id: service.id,
         turnstile_token: verification,
         customer_name: name,
+        ...(otherPerson ? { for_other_name: personName } : {}),
         customer_phone: phone,
         retention_acknowledged: agreed,
         offers_consent: offers,
@@ -140,6 +154,10 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
       } else if (service.booking_mode === "BATCH") {
         intent.batch_schedule_id = selectedSlot?.batch_schedule_id;
         if (useDemo) intent.use_demo_seat = true;
+        if (bookingSeats > 1) {
+          intent.seat_count = bookingSeats;
+          intent.attendee_names = names;
+        }
       } else {
         intent.start_time = customStart;
         intent.end_time = customEnd;
@@ -227,7 +245,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
           <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarDays size={19} /> Choose a date</h2>
           {Boolean(service.demo_seats_per_session) && <label className="mt-4 flex gap-2">
             <input type="checkbox" checked={useDemo} onChange={event => {
-              setUseDemo(event.target.checked); setSelectedSlot(null); setAgreed(false);
+              setUseDemo(event.target.checked); setSelectedSlot(null); setAgreed(false); setSeats(1); setGuests([]);
             }} /> Book a free trial seat · one per person at this business
           </label>}
           <label className="mt-4 block text-sm font-semibold">Booking date<input type="date" min={minDate} max={maxDate ?? undefined} value={bookingDate} onChange={(event) => changeDate(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4 outline-none focus:border-[var(--brand)]" /></label>
@@ -251,7 +269,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
             {service.booking_mode === "BATCH" && (
               <div className="space-y-2">
                 {slots.filter((slot) => slot.available && (!useDemo || slot.demo_seats_remaining)).map((slot) => (
-                  <button key={slot.batch_schedule_id} type="button" onClick={() => setSelectedSlot(slot)} className={`flex w-full items-center justify-between rounded-xl border p-4 text-left ${selectedSlot?.batch_schedule_id === slot.batch_schedule_id ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
+                  <button key={slot.batch_schedule_id} type="button" onClick={() => { setSelectedSlot(slot); setSeats(1); setGuests([]); setAgreed(false); }} className={`flex w-full items-center justify-between rounded-xl border p-4 text-left ${selectedSlot?.batch_schedule_id === slot.batch_schedule_id ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
                     <span><span className="block font-semibold">{shortTime(slot.start_time)}–{shortTime(slot.end_time)}</span><span className="text-xs text-[var(--muted)]">{slot.remaining_capacity} seats remaining{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}</span></span><Users size={18} />
                   </button>
                 ))}
@@ -276,11 +294,37 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
             <label className="text-sm font-semibold">Full name<input required value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
             <label className="text-sm font-semibold">Mobile number<input required type="tel" inputMode="tel" placeholder="9876543210" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
           </div>
-          {service.booking_mode === "BATCH" && <p className="mt-4">One seat per booking. For two or more seats, leave a note or contact the business. A note does not reserve extra seats.</p>}
+          {!pet && <fieldset className="mt-4">
+            <legend className="font-semibold">Who is this booking for?</legend>
+            <div className="mt-2 flex flex-wrap gap-4">
+              <label className="flex min-h-11 items-center gap-2"><input type="radio" name="who" checked={!someoneElse} onChange={() => setSomeoneElse(false)}/> Me</label>
+              <label className="flex min-h-11 items-center gap-2"><input type="radio" name="who" checked={someoneElse} onChange={() => setSomeoneElse(true)}/> Someone else</label>
+            </div>
+          </fieldset>}
+          {otherPerson && <label className="mt-3 block">{pet ? "Pet's name" : "Their name"}
+            <input className="mt-2 w-full rounded-xl border p-3" required minLength={2} maxLength={160} value={personName} onChange={event => setPersonName(event.target.value)}/>
+          </label>}
+          {service.booking_mode === "BATCH" && !useDemo && !service.is_free_demo && selectedSlot && <div className="mt-4 space-y-3">
+            <label className="block">How many people?
+              <select className="ml-2 rounded-xl border p-2" value={seats} onChange={event => {
+                setSeats(Number(event.target.value)); setAgreed(false);
+              }}>{Array.from({ length: seatLimit }, (_, index) => <option key={index}>{index + 1}</option>)}</select>
+            </label>
+            {bookingSeats > 1 && <>
+              <label className="block">Person 1<input className="ml-2 rounded-xl border p-2" readOnly value={firstGuest}/></label>
+              {names.slice(1).map((guest, index) => <label key={index} className="block">Person {index + 2}
+                <input className="ml-2 rounded-xl border p-2" required minLength={2} maxLength={160}
+                  value={guest} onChange={event => setGuests(values => {
+                    const next = [...values]; next[index + 1] = event.target.value; return next;
+                  })}/>
+              </label>)}
+              <p className="text-sm">All {bookingSeats} seats move or cancel together.</p>
+            </>}
+          </div>}
           <label className="mt-3 block">Anything we should know? (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>
 
           <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>
-          {(!selectedOptions || quote) && <p className="mt-4 text-sm font-semibold">{paymentChoice(advance, Number(quote?.total_price ?? service.price))}</p>}
+          {(!selectedOptions || quote) && <p className="mt-4 text-sm font-semibold">{paymentChoice(advance, Number(quote?.total_price ?? service.price) * bookingSeats)}</p>}
           {advance > 0 && <PaymentTerms business={businessName} amount={advance} rule={advanceRule} hours={refundHours}
             cutoff={cutoff} cancellationAllowed={cancellationAllowed} />}
           {needsAgreement && <label className="mt-4 flex min-h-11 items-center gap-2"><input type="checkbox" required

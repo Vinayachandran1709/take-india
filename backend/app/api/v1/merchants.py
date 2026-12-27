@@ -64,7 +64,7 @@ async def update_merchant(
     if upi_changed or {
         "change_cutoff_hours",
         "customer_cancellations_allowed",
-        "show_staff_to_customers",
+        "show_staff_to_customers", "public_booking_limit",
         "logo_url", "cover_image_url",
         "upi_button_enabled",
         "slug",

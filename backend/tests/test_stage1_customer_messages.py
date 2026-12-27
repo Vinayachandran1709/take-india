@@ -168,6 +168,7 @@ async def test_booking_keeps_agreed_payment_rule_after_owner_changes_it(v1_clien
 
 async def test_owner_booking_can_claim_after_three_recent_bookings(v1_client, db, monkeypatch):
     owner = await merchant(db)
+    owner.public_booking_limit = 3
     owner.upi_id = "studio@upi"
     owner.upi_payee_name = "Example Studio"
     offering = await service(db, owner.id, price="100", advance="25")

@@ -3,14 +3,19 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import Clock, require_aware_utc, utc_now
 from app.models import (
     Booking,
+    BookingGuest,
+    ClassMark,
+    ClientPlan,
     Merchant,
     OperatingHour,
+    PlanBatch,
+    PlanDue,
     Service,
     ServiceStaff,
     StaffMember,
@@ -208,6 +213,72 @@ async def appointment_availability(
     return slots
 
 
+async def class_seat_counts(
+    db, merchant_id, schedules, day, now, *, exclude_booking_id=None, attendance=False,
+):
+    """One definition for occupied class seats, including monthly enrollments."""
+    if not schedules:
+        return {}
+    active = occupying_booking(now)
+    booking_count = select(Booking.batch_schedule_id, func.sum(Booking.seats))
+    unmarked = Booking.attendance_marked_at.is_(None)
+    if attendance:
+        marked = select(
+            BookingGuest.booking_id, func.count().label("marked"),
+        ).where(BookingGuest.merchant_id == merchant_id, BookingGuest.attendance.is_not(None)
+                ).group_by(BookingGuest.booking_id).subquery()
+        active = or_(active, Booking.booking_status.in_(
+            (BookingStatus.COMPLETED, BookingStatus.NO_SHOW),
+        ))
+        booking_count = booking_count.add_columns(func.sum(case(
+            (Booking.seats > 1, Booking.seats - func.coalesce(marked.c.marked, 0)),
+            (unmarked, 1), else_=0,
+        )).filter(Booking.booking_status.in_((
+            BookingStatus.CONFIRMED, BookingStatus.PAYMENT_UNDER_REVIEW,
+            BookingStatus.COMPLETED, BookingStatus.NO_SHOW,
+        )))).outerjoin(marked, marked.c.booking_id == Booking.id)
+    booking_count = booking_count.where(
+        Booking.merchant_id == merchant_id, Booking.booking_date == day,
+        Booking.batch_schedule_id.in_(schedules), active,
+    )
+    if exclude_booking_id is not None:
+        booking_count = booking_count.where(Booking.id != exclude_booking_id)
+    bookings = (await db.execute(booking_count.group_by(Booking.batch_schedule_id))).all()
+
+    hold = select(PlanDue.id).where(
+        PlanDue.merchant_id == merchant_id, PlanDue.client_plan_id == ClientPlan.id,
+        or_(PlanDue.status == "CLAIMED",
+            and_(PlanDue.status == "AWAITING", PlanDue.expires_at > now)),
+    ).correlate(ClientPlan).exists()
+    students = select(
+        PlanBatch.batch_schedule_id, func.count(func.distinct(ClientPlan.id)),
+    ).join(ClientPlan, and_(
+        ClientPlan.id == PlanBatch.client_plan_id, ClientPlan.merchant_id == PlanBatch.merchant_id,
+    ))
+    if attendance:
+        students = students.add_columns(func.count(func.distinct(ClientPlan.id)).filter(
+            ClientPlan.status == "ACTIVE", ClassMark.id.is_(None),
+        )).outerjoin(ClassMark, and_(
+            ClassMark.merchant_id == PlanBatch.merchant_id,
+            ClassMark.client_plan_id == ClientPlan.id,
+            ClassMark.batch_schedule_id == PlanBatch.batch_schedule_id, ClassMark.class_date == day,
+        ))
+    students = students.where(
+        PlanBatch.merchant_id == merchant_id, PlanBatch.batch_schedule_id.in_(schedules),
+        PlanBatch.from_date <= day, or_(PlanBatch.to_date.is_(None), PlanBatch.to_date >= day),
+        ClientPlan.kind == "MONTHLY",
+        or_(ClientPlan.status == "ACTIVE", and_(ClientPlan.status == "REQUESTED", hold)),
+    )
+    enrollment = (await db.execute(students.group_by(PlanBatch.batch_schedule_id))).all()
+    counts = {schedule: (0, 0) for schedule in schedules}
+    for row in [*bookings, *enrollment]:
+        existing, unchecked = counts[row[0]]
+        counts[row[0]] = existing + int(row[1] or 0), unchecked + (
+            int(row[2] or 0) if attendance else 0
+        )
+    return counts
+
+
 async def batch_availability(
     db: AsyncSession,
     merchant: Merchant,
@@ -236,20 +307,9 @@ async def batch_availability(
     ]
     if not schedules:
         return []
-    counts = dict(
-        (
-            await db.execute(
-                select(Booking.batch_schedule_id, func.count(Booking.id))
-                .where(
-                    Booking.merchant_id == merchant.id,
-                    Booking.batch_schedule_id.in_([schedule.id for schedule in schedules]),
-                    Booking.booking_date == booking_date,
-                    occupying_booking(now_utc),
-                    *([Booking.id != exclude_booking_id] if exclude_booking_id else []),
-                )
-                .group_by(Booking.batch_schedule_id)
-            )
-        ).all()
+    counts = await class_seat_counts(
+        db, merchant.id, [schedule.id for schedule in schedules], booking_date, now_utc,
+        exclude_booking_id=exclude_booking_id,
     )
     slots: list[dict[str, Any]] = []
     for schedule in schedules:
@@ -257,7 +317,7 @@ async def batch_availability(
         today_started = allow_today_started and booking_date == now_local.date()
         if session_start <= now_local and not today_started:
             continue
-        remaining = max(schedule.max_capacity - int(counts.get(schedule.id, 0)), 0)
+        remaining = max(schedule.max_capacity - counts[schedule.id][0], 0)
         teacher_name = None
         teacher_available = await teacher_is_free(
             db, merchant.id, booking_date, schedule, now_utc, exclude_booking_id=exclude_booking_id
