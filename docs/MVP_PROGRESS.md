@@ -202,3 +202,9 @@ Verified means local code review and applicable automated tests only. See [test 
 - Committed at 54bbcdd. The launch files, offline document, responsive navigation, shared dialog, sliding active session and other-phone revocation are in place. Dashboard and storefront lint, types and builds passed. First-load dashboard JS at this checkpoint was 126,279 gzip bytes across eight files. Reviewed the three Quick add shell captures at 360, 390 and 1280 px. The fast booking form and remaining menu destinations belong to their later parts.
 - The first mocked run passed 72 of 74. Both failures came from the old sign-out locator after sign-out moved into More. The focused rerun passed all four affected cases. All 11 owner session tests passed under the no-I/O guard, including expiry, refresh rotation, tenant-specific revocation and repeat action.
 - D4 deletion remains indexed for verification on a disposable PostgreSQL run. No remote actions.
+
+## 2026-12-27 20:23 IST | Stage 2 E2–E4 local progress
+
+- Worktree typein-stage-1, branch codex/stage-2. Today and the calendar/detail packages passed the guarded API suites (80 and 81 tests) and focused desktop/mobile browser checks, including the detail More sheet.
+- Quick add and repeat visits are in 156e765 and 7038b20. Guarded PostgreSQL run ad235bba83ae56a1896cfbe2fd37beca at 7038b20 passed 83 checks. Both front-end lint, types and builds passed. Four focused mocked phone/calendar cases passed. The prior Quick add run had 82 passes and one 400/422 test expectation failure. The API's established response is 400 with VALIDATION_ERROR.
+- The checklist keeps dependent pieces open, including household and plan integration, final Quick add behavior, and the complete Stage 1 regression matrix. Continuing with E5 before F/G. No staging or production changes.
