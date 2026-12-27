@@ -1,0 +1,313 @@
+# Stage 2 checklist
+
+Use this checklist with [the approved runbook](STAGE_2_PROMPT.md). Complete a line only when its file and test evidence are recorded. Section H requires the founder’s GO LIVE message.
+
+- [ ] D.requirement.1 · One migration, `10ac00000008`, after `10ac00000007`. **Add only.** Do not drop columns. Look up the real names of existing constraints in a migrated disposable database before replacing one. Every check and index must exist both in SQLAlchemy and in the migration. · Open
+- [ ] D1.table.1 · `business_vertical` check · add `EDUCATION`, `GYM_FITNESS`, `PET_GROOMING`, `REPAIRS`, `PROFESSIONAL` · E13 · Open
+- [ ] D1.table.2 · `settings_pin_hash` · varchar(255), null · E14 · Open
+- [ ] D1.table.3 · `settings_pin_failures` · integer, default 0 · E14 · Open
+- [ ] D1.table.4 · `settings_pin_locked_until` · timestamptz, null · E14 · Open
+- [ ] D1.table.5 · `station_limit` · integer, null, 1 to 50 · E11 · Open
+- [ ] D1.table.6 · `public_booking_limit` · integer, default 5, one of 3, 5, 10 · E5 · Open
+- [ ] D1.table.7 · `morning_message_hour` · integer, null, default 8, 6 to 11 · E15. Null means off · Open
+- [ ] D1.table.8 · `monthly_report_email` · boolean, default true · E16 · Open
+- [ ] D1.table.9 · `review_url` · varchar(2048), null · E7 · Open
+- [ ] D1.table.10 · `setup_marks` · jsonb, default `{}` · E18 · Open
+- [ ] D1.table.11 · `setup_hidden_at` · timestamptz, null · E18 · Open
+- [ ] D1.table.12 · `person_id` · uuid, null · Who comes · Open
+- [ ] D1.table.13 · `seats` · integer, default 1, 1 to 6 · Class seats · Open
+- [ ] D1.table.14 · `source` · varchar(8), default `STORE` · `STORE`, `OWNER`, `PLAN` · Open
+- [ ] D1.table.15 · `request_id` · uuid, null, unique with `merchant_id` · No double saving · Open
+- [ ] D1.table.16 · `series_id` · uuid, null, indexed · Repeat visits · Open
+- [ ] D1.table.17 · `client_plan_id` · uuid, null · Paid with a plan · Open
+- [ ] D1.table.18 · `original_total` · numeric(12,2), null · Price before the owner changed the final amount · Open
+- [ ] D2.table.1 · `people` · `customer_id`, `name` varchar(160), `notes` varchar(500) null, `is_active` default true. Unique `customer_id` + lower(`name`) where active · Open
+- [ ] D2.table.2 · `booking_guests` · `booking_id`, `person_id` null, `name` varchar(160), `sort_order`, `attendance` null or `PRESENT` / `ABSENT` · Open
+- [ ] D2.table.3 · `money_entries` · `booking_id` null, `client_plan_id` null (exactly one is set), `amount` numeric(12,2) not zero, `method` `UPI` / `CASH` / `CARD` / `OTHER`, `kind` `ADVANCE` / `VISIT` / `PLAN` / `REFUND`, `received_on` date, `note` varchar(200) null, `before` jsonb null, `voided_at` null · Open
+- [ ] D2.table.4 · `plan_offers` · `name` varchar(120), `kind` `MONTHLY` / `SESSIONS`, `price` above 0, `months` null (1, 3, 6, 12), `sessions` null (1 to 200), `valid_days` null (1 to 730), `no_show_counts` default false, `show_on_store` default true, `is_active` default true, `sort_order`. Checks: MONTHLY needs `months`; SESSIONS needs `sessions` and `valid_days` · Open
+- [ ] D2.table.5 · `plan_offer_services` · `plan_offer_id`, `service_id` · Open
+- [ ] D2.table.6 · `client_plans` · `customer_id`, `person_id`, `plan_offer_id` null, copies of `name`, `kind`, `price`, `months`, `sessions`, `valid_days`, `no_show_counts`; `sessions_total` default 0, `status` `REQUESTED` / `ACTIVE` / `ENDED` / `DECLINED`, `starts_on`, `paid_till` null, `ends_on` null, `source` `STORE` / `OWNER` / `IMPORT`, `ended_at` null, `request_id` null · Open
+- [ ] D2.table.7 · `client_plan_services` · `client_plan_id`, `service_id` · Open
+- [ ] D2.table.8 · `plan_batches` · `client_plan_id`, `batch_schedule_id`, `from_date`, `to_date` null · Open
+- [ ] D2.table.9 · `plan_dues` · `client_plan_id`, `amount`, `status` `AWAITING` / `CLAIMED` / `RECEIVED` / `NOT_RECEIVED` / `EXPIRED`, `reference` varchar(32) unique, `expires_at`, `claimed_at`, `closed_at`, `txn_ref` varchar(120) null, `upi_id`, `payee_name` · Open
+- [ ] D2.table.10 · `class_marks` · `client_plan_id`, `batch_schedule_id`, `class_date`, `status` `PRESENT` / `ABSENT`, `marked_at`. Unique on the first three · Open
+- [ ] D2.table.11 · `plan_uses` · `client_plan_id`, `booking_id` null unique, `class_mark_id` null unique, `sessions` not zero (plus = used, minus = given back), `used_on`, `note` varchar(120) null · Open
+- [ ] D2.table.12 · `plan_links` · `token_hash` as key, `client_plan_id` · Open
+- [ ] D2.table.13 · `next_visits` · `customer_id`, `person_id`, `service_id`, `staff_member_id` null, `due_on`, `status` `WAITING` / `BOOKED` / `CLOSED`, `from_booking_id` null, `booked_booking_id` null, `closed_at` null. Unique `person_id` + `service_id` where `WAITING` · Open
+- [ ] D2.table.14 · `client_messages` · `customer_id`, `kind`, `ref_id` uuid, `opened_at`. A log of drafts the owner opened, without the text · Open
+- [ ] D2.table.15 · `import_runs` · `request_id` unique with `merchant_id`, `kind`, `rows_created`, `rows_updated` · Open
+- [ ] D3.1 · Create one person for each customer, with the customer's name. For bookings with a different `customer_display_name`, create that person too. Compare names without case and outer spaces. Fill `bookings.person_id`. · Open
+- [ ] D3.2 · `source`: `STORE` when `captcha_token_hash` is present, otherwise `OWNER`. · Open
+- [ ] D3.3 · `messages_ok_at`: the newest `whatsapp_consent_at` of that customer's bookings. Version `stage-1-a`. · Open
+- [ ] D3.4 · `money_entries`: one entry for each booking with `amount_paid` above 0. Kind `ADVANCE` when `amount_to_pay` is above 0, otherwise `VISIT`. Method `UPI` for an advance, `OTHER` for the rest. Date from `payment_received_at`, or the booking date. · Open
+- [ ] D4.requirement.1 · Update `EXPECTED_SCHEMA_REVISION`, `e2e/local-target.cjs`, `e2e/standing-local.cjs` (revision and `FULL_SCHEMA_HASH` only), their tests, and the release gate. Add `e2e/stage-2-schema-rehearsal.cjs` in the pattern of the Stage 1 file: wrong head refused, upgrade with old rows, D3 results checked, old-style insert still works, downgrade refused when Stage 2 data exists, downgrade and upgrade again on clean data. · Open
+- [ ] D4.requirement.2 · Extend `jobs/data_deletion.py` to every new table, for one customer and for a full business. For one customer: people's names and notes are replaced, plans and amounts stay without a name, links, messages and next visits are deleted. · Open
+- [ ] E1.1 · **Bottom menu on phones and tablets below 1024 px.** Fixed at the bottom, white, top border, safe-area space. Five places: · Open
+- [ ] E1.table.1 · Today · `CalendarCheck` · `/dashboard` · Open
+- [ ] E1.table.2 · Bookings (word from E13) · `CalendarDays` · `/dashboard/bookings` · Open
+- [ ] E1.table.3 · **+** · `Plus`, round, 56 px, green · Quick add sheet (E4) on top of the current page · Open
+- [ ] E1.table.4 · Clients (word from E13) · `Users` · `/dashboard/clients` · Open
+- [ ] E1.table.5 · More · `Menu` · `/dashboard/more` · Open
+- [ ] E1.2 · **Header on phones:** one dark green row, 56 px, with the page title and, on Today, the business name and date below it. No links in it. A page opened from a list has a back arrow. · Open
+- [ ] E1.3 · **Laptop from 1024 px:** keep the left bar with: Today, Bookings, Clients, Follow up, Plans, Store, Money, Settings, Billing, and a "Quick add" button on top. · Open
+- [ ] E1.4 · **More page:** a list with icons, in this order: Follow up, Plans, Services and staff, Class timetable (only with a class service), Block time, Share, Questions, Photos, Money, Settings, Billing, Add to home screen, Sign out. · Open
+- [ ] E1.5 · Old addresses keep working. `/dashboard/customers` goes to `/dashboard/clients`. `/dashboard/bookings/{id}` never changes, because WhatsApp alerts use it. · Open
+- [ ] E1.6 · **Install.** Page title `typein`. Add `manifest.webmanifest`: name `typein`, start address `/dashboard`, display `standalone`, both colours `#123c2d`, icons 192, 512 and maskable 512, plus a 180 px Apple icon. Icon: the store's own mark, a white "t" with an amber dot on dark green. Replace the purple `favicon.svg`. Remove unused starter files from `public`. Add `viewport-fit=cover`, theme colour and Apple tags. · Open
+- [ ] E1.7 · **Service worker, as small as possible.** For page loads only: try the network, and if it fails show a saved `offline.html` with "You are offline. Check your internet and try again." and a Try again button. **It never stores API answers or client data.** `vercel.json` sends `Cache-Control: no-cache` for `sw.js` and the manifest. · Open
+- [ ] E1.8 · **Add to home screen card** on Today until it is installed or closed. Android: use the browser's install prompt. iPhone in Safari: "Tap Share, then Add to Home Screen." Inside Instagram or WhatsApp: "Open this page in Chrome or Safari first." · Open
+- [ ] E1.9 · **Slow or no internet.** Keep the last list on the screen and show "No internet. Showing the list from 10:42 AM." Buttons that save are disabled while the browser is offline. When the connection returns, reload. Do not store client data on the phone. · Open
+- [ ] E1.10 · **Stay signed in.** On each refresh, extend `refresh_expires_at` to the full session length from now. An unused session still ends as today. Add "Sign out other phones" in Settings, which revokes every other session. · Open
+- [ ] E1.11 · **Speed.** Load Today and Quick add first and load other pages when opened. First-load JavaScript at most 200 KB gzip. If a page file is missing after a new release, reload once. · Open
+- [ ] E2.1 · Order on the screen · **Today / Tomorrow** switch, with the number of visits. · Open
+- [ ] E2.2 · Order on the screen · **Needs you** (amber border). Only shown when not empty. At most three cards, then "See all". · Open
+- [ ] E2.rule.1 · Order on the screen · Payment to check: name, amount, service, time, UPI reference. Buttons **Received** and **Not received**. Bookings and plan payments together, oldest first. Above the buttons: "Check your bank or UPI app first." · Open
+- [ ] E2.rule.2 · Order on the screen · New plan request (E8). Button **Open**. · Open
+- [ ] E2.rule.3 · Order on the screen · Money to return. Button **Open**. · Open
+- [ ] E2.3 · Order on the screen · **The day in time order.** Visits and classes in one list. · Open
+- [ ] E2.rule.4 · Order on the screen · Visit card: time, name, service, staff name if there is more than one, and one tag: `Paid`, `Advance paid`, `Checking`, `Pay at visit ₹800`, `Plan`, `Free trial`, `Done`, `Didn't come`, `Cancelled`. · Open
+- [ ] E2.rule.5 · Order on the screen · Main button **Done** and second button **Didn't come**, only after the start time. Before that: **Call** and **Chat**. · Open
+- [ ] E2.rule.6 · Order on the screen · Class card: time, class, teacher, "8 of 12 seats", and "5 to mark" after the start. Opens the class page (E9). · Open
+- [ ] E2.rule.7 · Order on the screen · Finished visits stay in the list and look lighter. Cancelled bookings are not in the list; one line below says "2 cancelled today", which opens them. · Open
+- [ ] E2.rule.8 · Order on the screen · A closed day or closed hours show as a grey row, "Closed 2:00 PM to 4:00 PM". · Open
+- [ ] E2.4 · Order on the screen · **Follow up.** One row for each list with a number above 0: "Messages to send 2", "Reminders for tomorrow 4", "Next visits due 3", "Fees due 5", "Trials to follow up 1", "Not seen for 7 days 2". Each opens E10. · Open
+- [ ] E2.5 · Order on the screen · **Setup card** (E18) until finished. · Open
+- [ ] E3.1 · **Day view first.** A week strip with 7 days, each with a number, arrows, and a button that opens a month. The month shows a number per day; closed days are marked. Tap a day to see the same list as Today. New `GET /merchants/me/calendar?from=&to=` for at most 42 days, with counts and closed days in one query each. · Open
+- [ ] E3.2 · **Search** at the top right opens today's search and filters (dates, status, needs checking, money to return), with pages. · Open
+- [ ] E3.3 · From 1024 px the month and the day list are side by side. · Open
+- [ ] E3.4 · **Booking page** `/dashboard/bookings/{id}`, in this order: · Open
+- [ ] E3.rule.1 · Name, tag, day and time, service with options, staff, "Booked from your store" or "Added by you". · Open
+- [ ] E3.rule.2 · If someone else comes: "For Riya. Booked by Priya." · Open
+- [ ] E3.rule.3 · Round buttons with words: **Call**, **Chat**, **Move**, **More**. · Open
+- [ ] E3.rule.4 · The main action for the state: check payment, Done, or nothing. · Open
+- [ ] E3.rule.5 · Money: total, received, left to pay, and each entry with date and method. · Open
+- [ ] E3.rule.6 · Note, answers, plan, next visit, other bookings in the series. · Open
+- [ ] E3.rule.7 · **More** sheet: Send reminder, Send message again, Send payment link, Copy private link, Make a new link, Book again, Change who comes, Customer does not want messages, Cancel booking. · Open
+- [ ] E3.5 · **Every Stage 1 action must still work**, with the same rules and the same API: receipt and rejection, late receipt, refund, keep under the accepted rule, balance, correction, move, cancel with a reason, private links, messages. Write a table in the checklist: old button, new place, test. · Open
+- [ ] E3.6 · **Chat** opens `https://wa.me/{number}` without text. It is always available, because the owner may answer a customer herself. Prepared texts still need permission. · Open
+- [ ] E4.1 · Fields on the first screen · **Phone or name.** One field, number keyboard first, with a small switch "Type a name". From 3 characters, `GET /merchants/me/clients/suggest?q=` returns at most 5 people: name, last 4 digits, last visit, last service, active plan. Choosing one fills everything. A new number shows the Name field. · Open
+- [ ] E4.2 · Fields on the first screen · **Who comes?** Only when that phone has more than one person: chips with names and "+ Someone else". · Open
+- [ ] E4.3 · Fields on the first screen · **Service.** Chips: the person's last service first, then the most used, at most 6, then "All services". · Open
+- [ ] E4.4 · Fields on the first screen · **Time.** Chips from `GET /merchants/me/next-free`: **Now** (appointments, during today), then the next 5 free times such as "Today 5:00 PM" and "Tomorrow 10:00 AM". Then "Pick a day", which shows that day's free times, and "Other time". For classes: the next 6 classes with seats left, including today's class that has already started. · Open
+- [ ] E4.5 · Fields on the first screen · **Staff.** Only if more than one can do it. Default "Anyone free". · Open
+- [ ] E4.6 · Fields on the first screen · **Add booking.** · Open
+- [ ] E4.rule.1 · Rules · `next-free` looks from now for at most 14 days and stops at 6 results. It uses the same calculation as the store, but without the store's notice time and booking window. · Open
+- [ ] E4.rule.2 · Rules · **Now** means the current time rounded down to 5 minutes. · Open
+- [ ] E4.rule.3 · Rules · **Other time** (`any_time: true`) allows a time outside the slot grid and outside opening hours, and an earlier time today. It never allows an earlier date, a time across midnight, a staff member who is already busy, or a full room (E11). On a closed day it asks "You are closed on this day. Add anyway?". · Open
+- [ ] E4.rule.4 · Rules · A full class asks "This class is full (12 of 12). Add anyway?" and then sends `over_capacity: true`. Only the owner route accepts these two fields. · Open
+- [ ] E4.rule.5 · Rules · The owner is never forced to answer the store's required questions. · Open
+- [ ] E4.rule.6 · Rules · **Payment.** "Pay at visit", "Send payment link" (holds the time for 30 minutes, as today) or "Already received" with amount and method. Default: for Now, Pay at visit. Otherwise, the service's own setting. · Open
+- [ ] E4.rule.7 · Rules · **Plan.** If the person has an active plan that covers the service, it is chosen by default: "Use plan: 10 classes, 4 left". · Open
+- [ ] E4.rule.8 · Rules · **Permission.** If `messages_ok_at` is set and not stopped, show "Agreed to WhatsApp messages". Otherwise the checkbox "The customer agreed to WhatsApp messages about their bookings". · Open
+- [ ] E4.rule.9 · Rules · **Repeat.** Choose weekdays and "how many visits" (2 to 24). First show all dates with a tick or a problem ("Tue, 9 Feb: not free"). The owner can change the time of one date or leave it out. Then save all chosen dates in one transaction with one `series_id`. Payment for a series is Pay at visit or Plan. · Open
+- [ ] E4.rule.10 · Rules · After saving: "Booked. Priya, Sat 9 Jan, 4:00 PM." with **Send on WhatsApp**, **Add another** and **Open booking**. "Add another" keeps the day, for adding old bookings from a diary. · Open
+- [ ] E5.1 · Meaning. · **Never overwrite a saved name.** `upsert_customer` keeps the saved name when the phone already exists. The typed name is stored on the booking. Only the owner can rename a client. · Open
+- [ ] E5.2 · Meaning. · Each booking gets a `person_id`: the chosen person, or a person with the typed name, created if new. At most 10 active people per phone. · Open
+- [ ] E5.3 · Meaning. · **Store form.** Under the name: "Who is this booking for?" with **Me** and **Someone else**. Someone else shows "Their name". Word for pet grooming: "Pet's name", always shown and required. · Open
+- [ ] E5.4 · Meaning. · **Seats for classes.** Replace the text about one seat per booking with "How many people?" from 1 to 6, limited by the seats left. For 2 or more, ask each name; the first is filled in. Price and advance are multiplied by the number of people. Save `booking_guests` for 2 or more. · Open
+- [ ] E5.5 · Meaning. · **Seats are counted in one shared function**, used by the store, class timetable, owner pages, moves, exceptions and Quick add: sum of `seats` of occupying bookings + monthly students in that batch on that date (E9). Replace every place that counts booking rows. Two people booking the last seat at the same time: one succeeds. · Open
+- [ ] E5.6 · Meaning. · **One booking stays one booking** for payment, moving and cancelling. All seats move or cancel together, and the page says so. · Open
+- [ ] E5.7 · Meaning. · **Free trial:** once per person, at most 4 per phone number at a business. One seat per trial booking. Update the store text to "one free trial per person". · Open
+- [ ] E5.8 · Meaning. · **Booking limit.** Replace the constant 3 with `public_booking_limit` (Settings: 3, 5 or 10 online bookings per phone number in 24 hours, default 5). At most 2 payments per phone number can wait for a check at the same time. Still one unpaid hold at a time. · Open
+- [ ] E5.9 · Meaning. · **Messages** greet the client, and add "for Riya" after the service when someone else comes. The words for clinics do not change. · Open
+- [ ] E6.1 · Done · **Amount.** "Left to pay ₹800". Buttons **Received ₹800** (default when above 0), **Another amount**, **Not paid yet**. Method: UPI, Cash, Card. Remember the last method on this phone. · Open
+- [ ] E6.2 · Done · "Change final amount", for extra work done today. Not lower than what was already received or asked for in advance. Save the old total once in `original_total`. · Open
+- [ ] E6.3 · Done · **Plan.** For a plan booking: "1 session will be used. 3 left after this." No amount. · Open
+- [ ] E6.4 · Done · **Next visit.** Chips: None, 2, 3, 4, 6, 8 weeks, Pick a date. The service's `repeat_after_days` is chosen by default. Below: "Book the time now", which opens Quick add with the same person, service and staff for that day. · Open
+- [ ] E6.5 · Done · If the client has not agreed to come-back messages: checkbox "The customer agreed to get a reminder on WhatsApp". It saves `offers_opt_in_at`, version `stage-2-owner`. · Open
+- [ ] E6.6 · Done · **Save** calls `POST /merchants/me/bookings/{id}/finish` with everything in one transaction. · Open
+- [ ] E7.1 · A next visit is `WAITING` until it is booked or closed. When the same person gets a new booking for the same service, from the store or from the owner, set it to `BOOKED` and link it. Cancelling that booking sets it back to `WAITING` if the due date is not more than 14 days ago. · Open
+- [ ] E7.2 · **Service setting:** "Usually comes back after" with weeks or days, and "Note before the visit" (at most 300 characters). · Open
+- [ ] E7.3 · **Book again link:** `/{slug}/services/{service_id}?again=1&staff=…&variant=…&addon=…`. The store page reads these, ignores anything no longer available, and never contains a name or number. If the service is gone, open the store page with "This service has changed. Please choose again." · Open
+- [ ] E7.4 · The **note before the visit** is added to the confirmation and reminder drafts and shown on the customer's manage page. For clinics the setting says: "Do not name a treatment. This note is sent on WhatsApp." · Open
+- [ ] E7.5 · **Review link** in Settings. After a finished visit, the booking page offers "Ask for a review". · Open
+- [ ] E7.table.1 · New messages · `NEXT_VISIT` · come-back permission · Hi {first}, it is time for your next {service} at {business}. ¶ Choose a time: {again link} ¶ Reply STOP if you do not want these reminders. · Open
+- [ ] E7.table.2 · New messages · `NEXT_VISIT`, clinics · come-back permission · Hi {first}, your follow-up visit at {business} is due around {date}. ¶ Choose a time: {store link} ¶ Reply STOP if you do not want these reminders. · Open
+- [ ] E7.table.3 · New messages · `FEE_DUE` · booking messages · Hi {first}, the fee for {plan}{ for person} at {business} is due on {date}: {amount}. ¶ See and pay: {plan link} · Open
+- [ ] E7.table.4 · New messages · `FEE_DUE`, late · booking messages · Hi {first}, the fee for {plan}{ for person} at {business} was due on {date}: {amount}. ¶ See and pay: {plan link} · Open
+- [ ] E7.table.5 · New messages · `PLAN_READY` · booking messages · Hi {first}, {plan}{ for person} at {business} is active. {Paid till 4 Feb. / 10 sessions, use them by 4 Apr.} ¶ See your plan: {plan link} · Open
+- [ ] E7.table.6 · New messages · `SESSIONS_LEFT` · booking messages · Hi {first}, {n} sessions are left in {plan}{ for person} at {business}. ¶ Renew: {plan link} · Open
+- [ ] E7.table.7 · New messages · `TRIAL_FOLLOW_UP` · come-back permission · Hi {first}, thank you for coming to the trial at {business}. ¶ See plans and join: {store link}#plans ¶ Reply STOP if you do not want these messages. · Open
+- [ ] E7.table.8 · New messages · `REVIEW` · come-back permission · Hi {first}, thank you for visiting {business}. Would you share a quick Google review? ¶ {review link} · Open
+- [ ] E7.rule.1 · New messages · **Booking messages** permission = `messages_ok_at` set and later than `messages_stopped_at`. A booking consent also sets it. **Come-back** permission = `offers_opt_in_at` set and not opted out. · Open
+- [ ] E7.rule.2 · New messages · Without permission, do not offer the prepared text. Show "No permission for this message yet" and **Chat** and **Call**. · Open
+- [ ] E7.rule.3 · New messages · "Customer does not want messages" and the customer's own stop button set both stops, for the whole client at this business. A later booking with a new consent allows booking messages again, not come-back messages. · Open
+- [ ] E7.rule.4 · New messages · Opening a draft writes `client_messages`. The list then shows "Opened on 3 Jan" and the row leaves the Today count for 7 days. · Open
+- [ ] E8.rule.1 · Owner: Plans page · Name, type **Monthly** (price for 1, 3, 6 or 12 months) or **Sessions** (number of sessions, use within so many days), price, services it covers, "Show on my store", and for Sessions "Count the session if they don't come". · Open
+- [ ] E8.rule.2 · Owner: Plans page · Examples shown as text only: "Beginner yoga, monthly", "10 classes", "6 laser sessions". · Open
+- [ ] E8.rule.3 · Owner: Plans page · Changing an offer never changes plans already sold. Switching off hides it from the store. · Open
+- [ ] E8.1 · Monthly: paying for `months` moves `paid_till`. Next period starts the day after `paid_till`, or on `starts_on` for the first payment. Its last day is the day before the same day number, `months` later; if that month is shorter, use its last day as the day number. Keep the day number of `starts_on`. Example: start 31 Jan, paid till 27 Feb, then 30 Mar. · Open
+- [ ] E8.2 · Rules, in one service file `services/plans.py` · The payment form shows "Covers till" with this date, and the owner can change it. · Open
+- [ ] E8.3 · Rules, in one service file `services/plans.py` · Sessions: the first payment, or activation without payment, gives `sessions` and `ends_on = starts_on + valid_days`. Renewing adds the sessions and moves `ends_on` to the later of today + `valid_days` and the old date. · Open
+- [ ] E8.4 · Rules, in one service file `services/plans.py` · Sessions left = total − sum of uses. **Free to book** = sessions left − upcoming confirmed bookings with this plan. Lock the plan when booking. · Open
+- [ ] E8.5 · Rules, in one service file `services/plans.py` · A plan booking costs ₹0, is confirmed at once and has `client_plan_id`. A session is used when the visit is done, or on no-show when `no_show_counts` is true. Cancelling uses nothing. · Open
+- [ ] E8.6 · Rules, in one service file `services/plans.py` · "Add or take back a session" needs a short reason and writes a use. · Open
+- [ ] E8.7 · Rules, in one service file `services/plans.py` · A plan is not ended automatically when a fee is late. It keeps the seat until the owner taps **End plan**. A Sessions plan after `ends_on` or with 0 left cannot be used for new bookings. · Open
+- [ ] E8.8 · Rules, in one service file `services/plans.py` · End plan: choose the last day. Later enrolments stop. Upcoming bookings with the plan are listed first, with keep or cancel for each. · Open
+- [ ] E8.1.2 · Store · The store page has a section `#plans`, "Plans", when offers are shown: name, price, what it covers, "Join". A service page shows the plans that cover it. · Open
+- [ ] E8.2.2 · Store · `/{slug}/plans/{id}`: name, phone, who it is for, batch choice for classes with seats left, start date (today to 14 days ahead), permission text as in the booking form, the Turnstile check. · Open
+- [ ] E8.3.2 · Store · With a saved UPI ID: create the plan as `REQUESTED` and a `plan_dues` row that holds the seats for 15 minutes. Use the existing `PaymentPanel` and the same payment texts, reference prefix `TP-`. "I've paid" sets `CLAIMED` and alerts the owner. The seat stays held. · Open
+- [ ] E8.4.2 · Store · The owner taps Received: the plan becomes `ACTIVE`, money is recorded, `PLAN_READY` is prepared. Not received: `DECLINED`, and the seat is free. · Open
+- [ ] E8.5.2 · Store · Without a UPI ID: "Request sent. {business} will contact you about the payment." The owner accepts with a payment, accepts without one, or declines. · Open
+- [ ] E8.6.2 · Store · Limits: the existing public limiter, one open request per person and offer, and at most 2 open plan payments per phone number. · Open
+- [ ] E8.rule.4 · Customer's plan page · Business, plan, person, paid till or sessions left, the next 5 classes or visits, the last 10 visits with date and came or didn't come. · Open
+- [ ] E8.rule.5 · Customer's plan page · **Pay ₹1,500** for the next period, or **Renew**. It creates a `plan_dues` row with the same payment panel. It does not hold a seat, since the student already has one. A late payment is fine. · Open
+- [ ] E8.rule.6 · **Book with my plan** lists the covered services. `/plan/{token}/book/{service_id}` uses the booking form with name and phone filled and locked, and sends the token in the request body to a plan route. No Turnstile is needed for a valid token, but the public limiter applies. A Monthly plan that is not paid up to that date cannot book: "Please pay your fee first." · Open
+- [ ] E8.rule.7 · Customer's plan page · The link works while the plan is `REQUESTED` or `ACTIVE` and 60 days after it ended. · Open
+- [ ] E9.1 · **Batches for people.** The code stores one row for each weekday. Show rows of one service with the same time and teacher as one batch: "Beginner yoga · Mon, Wed, Fri · 6:00 PM". Choosing it chooses all its days; the owner can untick days. Store one `plan_batches` row for each weekday. · Open
+- [ ] E9.2 · A student is in a class on a date when the plan is `ACTIVE` (or `REQUESTED` with an open or claimed payment), the row covers the date, and the class takes place. Each student uses one seat, whether present or not. · Open
+- [ ] E9.3 · **Class page** `/dashboard/classes/{schedule_id}/{date}`, opened from Today, Bookings and the timetable: · Open
+- [ ] E9.rule.1 · Title, day, time, teacher, "10 of 12 seats". Then "8 present · 1 absent · 3 to mark". · Open
+- [ ] E9.rule.2 · One list, sorted by name: monthly students, session plans, one-time bookings, each guest and trials. A small line for each: "Monthly, paid till 31 Jan", "Fee due since 5 Jan" (amber), "10 classes, 4 left", "One class, ₹300 paid", "Free trial". · Open
+- [ ] E9.rule.3 · Buttons **Present** and **Absent**. One tap saves, and a second tap on the other one corrects it. "Mark the rest present" at the bottom, after a confirm. · Open
+- [ ] E9.rule.4 · Marking is open from 30 minutes before the start until 7 days after the class. · Open
+- [ ] E9.rule.5 · **Add walk-in student:** Quick add for this class, also after it started. If the class is today and has started, the person is marked present. · Open
+- [ ] E9.rule.6 · Tapping a name opens the client. · Open
+- [ ] E9.4 · `GET /merchants/me/classes/{schedule_id}/{date}` and `POST …/marks` with a list of changes in one transaction. Bookings keep `COMPLETED` / `NO_SHOW`. A booking with guests is `COMPLETED` when at least one came, and `NO_SHOW` when everyone is marked absent. Stage 1's 24-hour limit stays for appointments. · Open
+- [ ] E9.5 · **After everyone is marked:** "9 of 12 came. 2 fees are due." with **See fees** and **Copy list**. · Open
+- [ ] E9.6 · **Timetable** (`/dashboard/schedules`, new title "Class timetable"): week list with batches, seats and number of students. Add and edit in a sheet. Changing time or teacher of a batch with students asks: "6 students are in this batch. They will move with it." Removing it, or fewer seats than students, is refused: "6 students are in this batch. Move them to another batch first." · Open
+- [ ] E9.7 · **Move a student** to another batch from a date. End the old rows the day before and add new ones. · Open
+- [ ] E9.8 · **One-day workshop.** "Add a one-day class" on the timetable page: name, date, time, seats, price, payment. It creates the class service and one `EXTRA_SESSION`. A class service whose last date has passed is hidden from the store and stays in the dashboard. · Open
+- [ ] E9.9 · **Cancelled or changed class.** The preview also shows "9 students in this class". After saving, offer the group update (E12). A cancelled class is not marked and uses no session. · Open
+- [ ] E9.10 · **Not seen for 7 days:** students with an active plan and at least one class in the last 7 days that took place and was marked, whose last Present is more than 7 days ago. For a new student, count from the start date. · Open
+- [ ] E10.table.1 · Messages · Stage 1 "Messages to send" · Send, Not needed · Open
+- [ ] E10.table.2 · Reminders · Tomorrow's confirmed visits and class bookings, not yet opened · Send · Open
+- [ ] E10.table.3 · Next visits · `WAITING` and due within 3 days or late · Send, Book now, Change date, Close · Open
+- [ ] E10.table.4 · Fees · Monthly plans due within 3 days or late; session plans with 2 or fewer left, or ending within 7 days · Send, Payment received, Open · Open
+- [ ] E10.table.5 · Trials · Came to a free trial in the last 14 days and has no plan and no later paid booking · Send, Give a plan, Not interested · Open
+- [ ] E10.table.6 · Not seen · E9 point 10 · Chat, Call, Open · Open
+- [ ] E11.1 · **Block time** page: "Close a few hours", "Close a day", "Time off for one person". Date (Today, Tomorrow, pick), from, to, reason (only for the owner). · Open
+- [ ] E11.2 · New kind `BLOCK_HOURS` with start and end. It closes **appointment** times for everyone. **Existing bookings stay**, and the screen lists them with Move and Cancel: "These 2 visits are still booked." Classes and requests continue, and the page says: "Classes in these hours continue. To stop a class, cancel that class." It can exist beside other exceptions; only another `BLOCK_HOURS` that overlaps is refused. · Open
+- [ ] E11.3 · Closing a day and time off for one person keep the Stage 1 preview and rules. · Open
+- [ ] E11.4 · List upcoming closed times with Remove. · Open
+- [ ] E11.5 · **Rooms, chairs or stations.** Setting: "How many appointments can happen at the same time?" with "No limit" or a number. Count the highest number of overlapping appointments at any moment inside the wanted time, including the gap time, not simply the number of bookings that touch it. Apply it to every availability list, booking, move, series and Quick add. · Open
+- [ ] E11.6 · A business without staff today can take one appointment at a time. With a number set, it can take that many. Without a number, it stays one. · Open
+- [ ] E11.7 · Text when full: "All {n} places are taken at this time." · Open
+- [ ] E12.1 · Store link: Copy, Share (uses the phone's share menu when available), QR code. · Open
+- [ ] E12.2 · Links to one service or plan, for an Instagram story or DM. · Open
+- [ ] E12.3 · **Free times.** Choose a service and Today, Tomorrow or a date. Text: "Free today for Haircut: 4:00 PM, 5:30 PM, 7:00 PM. Book here: {link}". At most 8 times. If none: "No free times on this day." · Open
+- [ ] E12.4 · **Update for your WhatsApp group.** Ready texts: tomorrow's timetable, class time changed, class cancelled, studio closed. Filled from real data, editable before copying. Note: "typein cannot post in groups. Copy the text and paste it." · Open
+- [ ] E12.5 · **Bio text** for Instagram: "Book online: {link}". · Open
+- [ ] E13.table.1 · `SALON` · Salon · Bookings · Clients · Appointment · Open
+- [ ] E13.table.2 · `NAIL_STUDIO` · Nail studio · Bookings · Clients · Appointment · Open
+- [ ] E13.table.3 · `BRIDAL_STUDIO` · Bridal studio · Bookings · Clients · Appointment · Open
+- [ ] E13.table.4 · `BEAUTY_CLINIC` · Beauty clinic · Visits · Clients · Appointment · Open
+- [ ] E13.table.5 · `HEALTH_WELLNESS` · Health and wellness clinic · Visits · Clients · Appointment · Open
+- [ ] E13.table.6 · `YOGA_DANCE` · Yoga or dance studio · Classes · Students · Class · Open
+- [ ] E13.table.7 · `EDUCATION` (new) · Tuition or music classes · Classes · Students · Class · Open
+- [ ] E13.table.8 · `GYM_FITNESS` (new) · Gym or fitness trainer · Bookings · Members · Class · Open
+- [ ] E13.table.9 · `PET_GROOMING` (new) · Pet grooming · Bookings · Clients · Appointment · Open
+- [ ] E13.table.10 · `REPAIRS` (new) · Repair service · Bookings · Clients · Appointment · Open
+- [ ] E13.table.11 · `PROFESSIONAL` (new) · Consultant or professional · Appointments · Clients · Appointment · Open
+- [ ] E13.1 · The menu, page titles, empty texts and buttons use these words. A mixed business keeps its own words and still sees both kinds of service. · Open
+- [ ] E13.2 · Clinic rules (`service_words`, payment texts, no client notes, no service name in messages) keep applying to the two clinic types. Put them in one function, `is_clinic(merchant)`. · Open
+- [ ] E13.3 · For `EDUCATION`, the store label for the phone is "Parent's or student's mobile number", and "Who is this booking for?" is always shown. · Open
+- [ ] E13.4 · New suggested questions: · Open
+- [ ] E13.rule.1 · EDUCATION: Which age groups can join? · Can I try one class first? · What happens if a class is missed? · Do I need my own instrument or books? · Open
+- [ ] E13.rule.2 · GYM_FITNESS: Can I try one session first? · Is there a joining fee? · Do you offer personal training? · What are your timings? · Open
+- [ ] E13.rule.3 · PET_GROOMING: Which pets do you groom? · Is the price different by size? · What if my pet is nervous? · Do you need vaccination details? · Open
+- [ ] E13.rule.4 · REPAIRS: How long does a repair take? · Do you give a warranty? · Is there a checking fee? · Do you come home? · Open
+- [ ] E13.rule.5 · PROFESSIONAL: Is the meeting online or in person? · What should I prepare? · Is the first call free? · Open
+- [ ] E14.1 · Optional. Settings has "Owner PIN": set, change or remove a 4-digit PIN. Setting or changing it needs the account password. Refuse `0000`, `1111` and so on, `1234` and `4321`. · Open
+- [ ] E14.2 · Store it with the existing password hashing. Never log it. Compare on the server only. · Open
+- [ ] E14.3 · `POST /auth/pin/unlock` opens the protected part for this session for 15 minutes; each protected call extends it. "Lock now" ends it. · Open
+- [ ] E14.4 · After 5 wrong tries, locked for 15 minutes for the whole business. "Forgot PIN" uses the account password. A password reset removes the PIN lock but not the PIN. · Open
+- [ ] E14.5 · **Protected on the server**, with code `PIN_REQUIRED` (403): business profile, UPI, rules, contact checks, PIN, sign out other phones, services, prices, staff, opening hours, weekly timetable, plan offers, questions, photos, billing changes, import, export, client delete, Money and reports. · Open
+- [ ] E14.6 · **Not protected:** Today, bookings, Quick add, classes and attendance, clients, follow up, receipts, plans for a person, block time, share. · Open
+- [ ] E14.7 · A session without a session record cannot unlock and gets `PIN_REQUIRED` when a PIN exists. · Open
+- [ ] E14.8 · The dashboard shows the PIN sheet when it receives `PIN_REQUIRED`, then repeats the call once. · Open
+- [ ] E15.1 · The existing alert job creates one `OWNER_DAY` alert for each business when: the local time is between `morning_message_hour` and 2 hours later, the account is not locked, setup is complete, there is something to say (a visit, a class, or a payment to check), and it does not exist yet. Key: `day:{merchant_id}:{date}`. · Open
+- [ ] E15.2 · Settings: "Morning message" with Off, 6, 7, 8, 9, 10 or 11 AM. · Open
+- [ ] E15.3 · Email text: "Good morning. Today at {business}: {6 visits}, {2 classes}, {1 payment to check}. First: {10:00 AM}. Open Today: {address}". Leave out zero parts. No customer names. · Open
+- [ ] E15.4 · New alert kinds `PLAN_REQUEST` ("New plan request") and `PLAN_CHECK` ("Plan payment to check"), sent right away with the address of the plan. Until they have their own template, they go by email. · Open
+- [ ] E15.5 · **Generalise the alert code.** An alert has a path and a label and may have no booking. Keep the content needed for the email fallback until the email is accepted or 24 hours have passed. A failed or unapproved WhatsApp template must always lead to one email, never to none and never to two. · Open
+- [ ] E15.6 · New setting `OWNER_DAY_WHATSAPP_ENABLED`, default false. False means that `OWNER_DAY` goes by email. · Open
+- [ ] E15.7 · **Two new Meta templates** in the messaging account `3127769814093517`, category Utility, language `en`. If a Meta connection is available, create exactly these. If not, add them to FOUNDER MUST DO. Do not change or delete other templates. · Open
+- [ ] E15.8 · The default changed-booking template of set `v2` becomes `owner_booking_changed_v3` with these four values. Update the release gate's list. **Keep `OWNER_ALERT_TEMPLATE_SET=v1` in every environment.** It changes only in H6. · Open
+- [ ] E16.1 · **Day:** choose a date. Received by method, then "By person": each staff member with visits done and amount. Without staff: one total. Source: valid `money_entries` with that date. · Open
+- [ ] E16.2 · **Month:** received in total, from bookings and from plans, refunds, fees due now, bookings from the store, bookings added by you, clients who came back (a finished visit this month and an earlier one), next visits booked, visits where nobody came. Compare with the month before in words: "34, last month 28". · Open
+- [ ] E16.3 · Download the month as CSV, using the existing safe cell function: date, client, service or plan, amount, method, kind. · Open
+- [ ] E16.4 · On the first day of the month, the job emails the last month's report once, if there was any booking or plan. Setting: "Monthly report by email". · Open
+- [ ] E16.5 · Under the numbers: "This is a record of what you entered. It is not an accounting or tax report." · Open
+- [ ] E17.1 · List with search by name, person or phone. Filters: All, With a plan, Fees due, Not seen for 7 days (classes). Each row: name, people, last visit, next booking, plan. The total uses pages. · Open
+- [ ] E17.2 · **Client page** `/dashboard/clients/{id}`: name, phone, Call, Chat, **Book**, people, plans, next visit, upcoming, past visits (pages of 20), money, permissions with dates and "Customer does not want messages". · Open
+- [ ] E17.3 · Edit name and phone. If the phone belongs to another client: "This number is already saved for Priya." with **Open Priya**. No merging in Stage 2. · Open
+- [ ] E17.4 · People: add, rename, switch off. A note for each person, at most 500 characters, for example "Nervous with dryer". **For the two clinic types there is no note field**, in the page and in the API. · Open
+- [ ] E17.5 · **Import from Excel**, best on a laptop, `/dashboard/clients/import`: · Open
+- [ ] E17.rule.1 · Files `.xlsx` or `.csv`, at most 2 MB and 2,000 rows, first sheet only. Refuse macro files, files with more than 20 MB unpacked, and formulas (use the saved value). Read it in memory and never store it. · Open
+- [ ] E17.rule.2 · Columns by title, in any order: Name, Phone, Person, Plan, Batch, Fee, Paid till, Sessions left, Last visit, Note. Accept common titles such as Student, Mobile, Contact, Paid upto, Due date. A step shows which column was used for what, and the owner can change it. · Open
+- [ ] E17.rule.3 · Offer an example file. · Open
+- [ ] E17.rule.4 · Preview: rows that are ready, and rows with a problem in words ("Row 14: phone number has 9 digits"). Dates such as 5/2/2027 mean day/month/year, and the preview writes them in words. · Open
+- [ ] E17.rule.5 · Nothing is saved before **Import 42 students**. All ready rows are saved in one transaction with a `request_id`. Importing the same file twice updates and never doubles. · Open
+- [ ] E17.rule.6 · Plan must match an existing plan offer; otherwise offer to create it. Batch must match a batch. · Open
+- [ ] E17.rule.7 · Checkbox, unticked: "These people agreed to WhatsApp messages from my business about their bookings and fees." It sets `messages_ok_at`, version `import-1`. It never sets come-back permission. · Open
+- [ ] E17.rule.8 · Clinics: the Note column is ignored, and the page says so. · Open
+- [ ] E17.6 · Export contains people, plan, paid till and sessions left as well. Same safe cells. · Open
+- [ ] E18.table.1 · 1. Business type · saved · Open
+- [ ] E18.table.2 · 2. Your details · name, city, WhatsApp number, link · Open
+- [ ] E18.table.3 · 3. Services or classes · at least one active · Open
+- [ ] E18.table.4 · 4. Timings, staff, limits · opening hours saved · Open
+- [ ] E18.table.5 · 5. Payment · UPI saved, or "I don't take advance payment" chosen · Open
+- [ ] E18.table.6 · 6. Common questions · at least 3 answers · Open
+- [ ] E18.table.7 · 7. Clients and existing bookings · import or first owner booking, or "I'm starting new" · Open
+- [ ] E18.table.8 · 8. Go live · test booking made, link copied, WhatsApp alerts confirmed, typein added to the phone · Open
+- [ ] E18.1 · The first screens stay: account, business (type first), first service or class, change rules. New types and words from E13. For Monthly classes, also ask the monthly fee and create the plan offer. · Open
+- [ ] E18.2 · `/dashboard/setup` shows the eight steps with ticks and opens the right page. Today shows "Finish setting up: 5 of 8" until all are done or hidden. It can be opened again from Settings. · Open
+- [ ] E18.3 · **Add several services** (step 3 and the Services page): a small table with Name, Price, Minutes; paste from Excel or WhatsApp text such as "Haircut 500 45"; preview; save all in one transaction, at most 50. · Open
+- [ ] E18.4 · **Test booking:** opens the store in a new tab, then finds the newest store booking and offers "Cancel this test booking". · Open
+- [ ] E18.5 · The sign-in page text "Pilot onboarding is assisted…" becomes "New here? Create an account." with a link to `/signup`. · Open
+- [ ] E19.1 · Store page: Plans section, one-day classes with their date, "Next free: Today 5:00 PM" on each service. Load it after the page is shown, in one request for all services, and leave it out if it is slow. · Open
+- [ ] E19.2 · Class timetable: show today by default, with a 7-day strip instead of an empty date field. · Open
+- [ ] E19.3 · Manage page: person, seats and names, plan, note before the visit, "Book again". · Open
+- [ ] E19.4 · Booking result: "Add to calendar" and the business's WhatsApp stay as they are. · Open
+- [ ] E19.5 · **Privacy page** additions. Under Information collected: "A business may also save who a booking is for, such as a child or a pet, visits, plans, fees and short notes. Some businesses bring in their own client list." Under Who controls: "If you book for a child, you confirm that you are the parent or have the parent's permission." Under Messages: "Businesses may also message you about a plan or a fee you have with them." Update the date. · Open
+- [ ] E19.6 · **Terms** additions. Under Accounts: "A business may share its login with its staff and is responsible for what they do." Under Accounts as well: "A business that brings in a client list confirms that it may use these details. It must not store medical information, ID numbers or card numbers in typein." Under Customer payments: "Plan fees are also paid directly to the business." Update the date. · Open
+- [ ] E19.7 · Add the same parent sentence below the name field when someone else is chosen for `EDUCATION` and `YOGA_DANCE`. · Open
+- [ ] E20.requirement.1 · Update the README, `docs/api.md`, the pilot onboarding guide, the progress and audit files. Write `docs/stage-2-founder-guide.md` in simple English: a page each for salon, class business and clinic, on how to run one day with typein. · Open
+- [ ] F1.1 · Two people take the last seat, the last room and the last plan session at the same time, on real PostgreSQL. Exactly one succeeds. · Open
+- [ ] F1.2 · Seats: bookings of 1 and 3, monthly students, trials, held payments, moves and changed capacity in one class. · Open
+- [ ] F1.3 · Rooms: bookings that follow each other do not count as two; gap times; no staff; staff plus limit; series; move to an own overlapping time. · Open
+- [ ] F1.4 · Plan dates: 28, 29 and 31, leap year, year end, 1, 3, 6 and 12 months, late payment, voided payment. · Open
+- [ ] F1.5 · Money: `amount_paid` equals the valid entries after every order of receive, balance, change of amount, finish, void and refund. · Open
+- [ ] F1.6 · Names: a store booking with a known phone and another name never changes the client. A public response for a known phone is identical to one for an unknown phone. · Open
+- [ ] F1.7 · Permissions: no prepared text without the right permission; stop works everywhere; no route or job can message a customer. · Open
+- [ ] F1.8 · PIN: every route in E14 point 5 refuses without unlock. Build this test from the app's route list, so that a new owner route fails the test until it is placed in "protected" or "open". · Open
+- [ ] F1.9 · Alerts: morning message once, right hour in the business timezone, nothing to say, WhatsApp failure gives exactly one email, late job run. · Open
+- [ ] F1.10 · Import: wrong file, huge file, zip bomb, formulas, 2,000 rows, same file twice, dates, phone formats, half-bad file. · Open
+- [ ] F1.11 · Old Stage 1 private links, bookings, payments and alerts still work after the migration. · Open
+- [ ] F1.12 · Query counts: Today and the class page use the same number of queries with 5 and with 100 bookings. · Open
+- [ ] F2.1 · **Salon day:** morning list, check a payment, walk-in with Now, Done with cash and next visit in 4 weeks, didn't come, Money by person. · Open
+- [ ] F2.2 · Returning client by Quick add. Count the taps: at most 5 after opening. · Open
+- [ ] F2.3 · **Yoga month*:** import 20 students, class page with students, a one-time booking and a trial, mark all, fee due, pay by plan link, check, paid till moved. · Open
+- [ ] F2.4 · Parent books 3 children in a workshop with full payment, pays, owner receives, two come. · Open
+- [ ] F2.5 · Sessions plan of 10: join on the store, pay, book with the plan page, done, 9 left, take one back. · Open
+- [ ] F2.6 · Clinic: follow-up visit, messages without a service name, no notes anywhere. · Open
+- [ ] F2.7 · Repeat visits Tue and Fri for 10 visits with one conflict; later "this and all later visits" cancelled. · Open
+- [ ] F2.8 · Close 2 to 4 PM with one existing booking; store shows no time there; booking still exists. · Open
+- [ ] F2.9 · One room, two staff members: the second booking at the same time is refused in the store and in Quick add. · Open
+- [ ] F2.10 · PIN: staff phone runs a full day but cannot open UPI, Money or export. · Open
+- [ ] F2.11 · New business from sign-up to 8 of 8. · Open
+- [ ] F2.12 · Offline: list stays, saving is disabled, returns after reconnecting. Double tap on a slow connection creates one booking. · Open
+- [ ] F2.13 · Install files: manifest, icons and service worker pass the browser's install check, and no API answer is in any browser storage. · Open
+- [ ] F2.14 · **Every Stage 1 journey** still passes. · Open
+- [ ] F3.requirement.1 · Take 390 px pictures of every new or changed screen in each state, and 360 px and 1280 px pictures of Today, Quick add, class page, booking page and Clients. Save them in `work/stage-2-screens`. **Open and look at each one.** Fix cut text, overlap, sideways scrolling, a main button below the keyboard, and more than two buttons on a card. Check with very long names, ₹1,00,000 amounts and 200% text size. · Open
+- [ ] F4.requirement.1 · When everything passes, review the whole diff from `0bd7767` once more as if someone else wrote it: tenant filters, locks, money, seats, permissions, private data in logs, PIN list, unused code. Fix what you find and run the tests again. Then compare the product with sections D and E line by line and complete the checklist with file and test for each line. · Open
+- [ ] F5.requirement.1 · Run the full list from section E of `docs/STAGE_1_FINAL_PROMPT.md` on the final clean commit, plus `node e2e/stage-2-schema-rehearsal.cjs`. No unexpected skip. If a tool is down, restart it and try again. Call the final commit **RC**. · Open
+- [ ] G.1 · **Before pushing,** confirm that no production service or production Vercel deployment follows `codex/stage-2`. Then push only that branch. · Open
+- [ ] G.2 · Read the current staging deployments, schema `10ac00000007` and counts of merchants, customers and bookings. Take a fresh Neon snapshot of the staging branch. · Open
+- [ ] G.3 · Create the offline SQL for `10ac00000007:10ac00000008` with the existing guarded method. Save its SHA-256. It must contain only additions, the constraint and index replacements from D1 and the D3 updates. Apply it once in one transaction. Check the revision, unchanged counts and the D3 results. · Open
+- [ ] G.4 · Deploy RC to the staging API and both staging jobs, and set them to follow `codex/stage-2`. `/health` shows RC and `/ready` shows `10ac00000008`. · Open
+- [ ] G.5 · Create Preview deployments of dashboard and store from RC with the same Preview settings as `codex/stage-1`, including the approved shared waitlist address. Point the two existing staging addresses to them, so that sign-in, CORS and Turnstile keep working: · Open
+- [ ] G.rule.1 · dashboard `https://take-india-dashboard-git-43e1ca-imvinayachandran-1720s-projects.vercel.app` · Open
+- [ ] G.rule.2 · store `https://take-india-storefron-git-206747-imvinayachandran-1720s-projects.vercel.app` · Open
+- [ ] G.6 · Keep `OWNER_DAY_WHATSAPP_ENABLED=false` and templates on `v1`. Run the alert job's `--check-config` and dry run, then one automatic run. · Open
+- [ ] G.7 · **Test on staging** with the business `stage-one-test` in the browser that is already signed in. If it is signed out, ask the founder once to sign in, and continue with other checks meanwhile. Use made-up names and only phone numbers the founder already used there. Add a class service, a monthly plan and a 10-session plan. Run the journeys 1, 2, 3, 4, 5, 7, 8 and 10 from F2. The free trial of this business ends around 10 January 2027. If it has ended, ask the founder for another staging business and do not change billing data. Do not open WhatsApp and do not send. A payment is simulated with "I've paid" only. · Open
+- [ ] G.8 · Check logs for errors and for names, phone numbers, PINs or private links. Leave the test plan, class and two future bookings for the founder. Cancel the other test bookings. · Open
+- [ ] G.9 · Send the staging report (I1) and **stop**. · Open
+- [ ] H.1 · **Check. Stop if one fails.** Staging runs RC without errors. Production matches the values above. Railway has no unrelated waiting changes, and its database settings were not changed since the founder confirmed the database host on 27 December 2026. Write down current deployment ids and the counts of merchants, customers, bookings and message records. Real data may exist now, so the counts need not be zero. · Requires GO LIVE
+- [ ] H.2 · **Backup:** a fresh Neon snapshot. Confirm that it exists. · Requires GO LIVE
+- [ ] H.3 · **Database:** the same SQL file as staging, with the same SHA-256, once, in one transaction. Check the revision, unchanged counts and D3 results. Continue at once. · Requires GO LIVE
+- [ ] H.4 · **API** to `codex/stage-2` at RC, with only `APP_REVISION` and `OWNER_DAY_WHATSAPP_ENABLED=false` changed. Then **dashboard and store** as production deployments of RC, in the same way as Stage 1, without merging to `main`. Then **both jobs** to RC. · Requires GO LIVE
+- [ ] H.5 · **Check, read only:** health, readiness, all public pages, sign-in page, manifest and icons, the CORS rules, one existing store, no new errors, no private data in logs. Waitlist, landing, `main`, signup, GoDaddy and Razorpay unchanged. · Requires GO LIVE
+- [ ] H.6 · **Templates, read status only.** If `owner_new_booking_v2`, `owner_payment_check_v1`, `owner_payment_reminder_v1` and `owner_booking_changed_v3` are all Approved **and** Utility, set `OWNER_ALERT_TEMPLATE_SET=v2` on the API and the alert job. If `owner_day_summary_v1` is Approved and Utility, set `OWNER_DAY_WHATSAPP_ENABLED=true` on the job. Otherwise change nothing and report the status. · Requires GO LIVE
+- [ ] H.7 · **If it fails.** Before the database change: restore the earlier deployments. After it: the old API is not ready on the new schema, so fix forward on `codex/stage-2`. If that is not possible and nothing new was saved, use the rehearsed downgrade. Never change the revision by hand. Tell the founder at once if the live site is down. · Requires GO LIVE
+- [ ] H.8 · Send the go-live report (I2). · Requires GO LIVE
