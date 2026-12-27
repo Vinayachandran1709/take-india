@@ -34,16 +34,16 @@ export function ChangePolicySettings() {
   }
 
   return <section className="panel mt-7"><h2>When customers can change a booking</h2>
-    <p className="mt-2 text-sm">One cutoff applies to cancellation and rescheduling for every service. Customers can make changes only when strictly more time remains. At the cutoff or later, they contact you.</p>
+    <p className="mt-2 text-sm">One rule for every service. Customers can change a booking until this many hours before it starts. After that, they contact you.</p>
     {policy?.requires_owner_choice && <div className="mt-4 rounded-xl bg-[#fff8e9] p-4">
-      <p className="font-semibold">Choose your unified policy</p><p className="mt-1 text-sm">Existing policies need an explicit choice. Current customer links keep their original change behavior until you save.</p>
+      <p className="font-semibold">Choose one rule for all services</p><p className="mt-1 text-sm">Existing policies need an explicit choice. Current customer links keep their original change behavior until you save.</p>
       <ul className="mt-2 space-y-1 text-sm">{policy.legacy_service_policies.map((service) => <li key={service.service_id}>{service.title}: cancel {service.allow_cancellations ? `${service.cancel_cutoff_hours}h` : 'disabled'}; reschedule {service.reschedule_cutoff_hours === null ? 'disabled' : `${service.reschedule_cutoff_hours}h`}</li>)}</ul>
     </div>}
     {policy && <form onSubmit={save} className="mt-4 flex flex-wrap items-end gap-4">
       <label>Hours before booking<input name="cutoff" key={policy.change_cutoff_hours ?? 'choice'} type="number" min="0" step="1" max="2147483647" required defaultValue={policy.change_cutoff_hours ?? 24} /></label>
       <label><input type="checkbox" name="cancel" defaultChecked={policy.customer_cancellations_allowed !== false} /> Allow customer cancellations before the cutoff</label>
       <label><input type="checkbox" name="staff" defaultChecked={policy.show_staff_to_customers !== false} /> Let customers see and choose staff</label>
-      <p>When staff are hidden, an available professional is assigned internally. Rescheduling remains available before the cutoff even if customer cancellations are disabled.</p>
+      <p>If you hide staff, typein picks someone who is free. Customers can still move a booking when online cancelling is off.</p>
       <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Apply to all services'}</button>
     </form>}
     {saved && <p role="status" className="mt-3">Unified policy saved for all services.</p>}

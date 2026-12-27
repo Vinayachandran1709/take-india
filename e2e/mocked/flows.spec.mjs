@@ -123,6 +123,11 @@ test('advance claim shows unverified receipt and copy fallback remains available
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('Synthetic denied clipboard')) } }));
   await page.getByRole('button', { name: 'Copy UPI ID' }).click();
   await expect(page.getByRole('status')).toContainText('Press and hold to copy.');
+  const claimRoute = 'http://127.0.0.1:3999/api/v1/manage/*/payment-claim';
+  await page.route(claimRoute, route => route.fulfill({ status: 500, json: {} }));
+  await page.getByRole('button', { name: "I've paid", exact: true }).click();
+  await expect(page.getByText('We could not save this. Refresh the page before you try again.', { exact: true })).toBeVisible();
+  await page.unroute(claimRoute);
   await page.getByRole('button', { name: "I've paid", exact: true }).click();
   await expect(page.getByText('will check the payment and confirm your booking. Your time stays held.', { exact: false })).toBeVisible();
 });

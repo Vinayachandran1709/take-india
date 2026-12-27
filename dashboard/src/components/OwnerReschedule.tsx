@@ -73,7 +73,7 @@ export function OwnerReschedule({ booking, onDone, onClose }: {
         max={chosen.latest_start_time} value={requestTime} onChange={event => setRequestTime(event.target.value)} />
     </label>}
     {!loading && !slots.error && slots.items.length === 0 && <p role="status">No available times on this date. Choose another day.</p>}
-    <label className="flex items-center gap-2"><input type="checkbox" required checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />The customer agreed to this new time.</label>
+    <label className="control-label flex items-start gap-2"><input type="checkbox" required checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />The customer agreed to this new time.</label>
     {(error || slots.error) && <p role="alert" className="text-red-700">{error || slots.error}</p>}
     <div className="flex flex-wrap gap-2"><button className="primary" disabled={busy || !ready || !agreed}>{busy ? 'Saving…' : 'Confirm reschedule'}</button><button type="button" className="secondary" disabled={busy} onClick={onClose}>Keep current booking</button></div>
   </form>

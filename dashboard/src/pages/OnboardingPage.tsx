@@ -77,8 +77,8 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
       <label>Seats per class<input required name="capacity" type="number" min="1" /></label>
       <label>Teacher (optional)<input name="teacher" minLength={2} maxLength={120} /></label>
       <label>Class starts<TimeInput required name="start" /></label><label>Class ends<TimeInput required name="end" /></label>
-      <fieldset className="sm:col-span-2"><legend>Class days</legend><div className="mt-2 flex flex-wrap gap-3">{names.map((name, day) => <label className="flex items-center gap-2" key={name}><input type="checkbox" checked={days.includes(day)} onChange={event => setDays(event.target.checked ? [...days, day].sort() : days.filter(value => value !== day))} />{name}</label>)}</div></fieldset>
-      <label className="sm:col-span-2 flex items-center gap-2"><input type="checkbox" checked={demo} onChange={event => setDemo(event.target.checked)} />Free demo class: ₹0 price/advance, one non-cancelled demo per phone/business</label>
+      <fieldset className="sm:col-span-2"><legend>Class days</legend><div className="mt-2 flex flex-wrap gap-3">{names.map((name, day) => <label className="control-label flex items-start gap-2" key={name}><input type="checkbox" checked={days.includes(day)} onChange={event => setDays(event.target.checked ? [...days, day].sort() : days.filter(value => value !== day))} />{name}</label>)}</div></fieldset>
+      <label className="sm:col-span-2 control-label flex items-start gap-2"><input type="checkbox" checked={demo} onChange={event => setDemo(event.target.checked)} />Free demo class: ₹0 price/advance, one non-cancelled demo per phone/business</label>
     </>}
     <p className="sm:col-span-2 text-sm">Weekly business hours default to Monday–Sunday, 10:00 AM–8:00 PM. Adjust these times now or review individual days in Business settings later. Class days extend to fit the class.</p>
     <label className="sm:col-span-2"><input type="checkbox" checked={customHours} onChange={event => setCustomHours(event.target.checked)}/> Set different hours by day</label>

@@ -45,8 +45,8 @@ export function PaymentPanel({ payment, expiresAt, serverNow, token, business, o
     } catch (error) {
       if (axios.isAxiosError(error)) {
         if (error.response?.data?.error?.code === "HOLD_EXPIRED") setExpired(true);
-        setMessage(error.response?.data?.error?.message ?? "Could not record your claim. Refresh to check before retrying.");
-      } else setMessage("Could not record your claim. Refresh to check before retrying.");
+        setMessage(error.response?.data?.error?.message ?? "We could not save this. Refresh the page before you try again.");
+      } else setMessage("We could not save this. Refresh the page before you try again.");
     } finally { setBusy(false); }
   }
   return <section className="mt-5 rounded-2xl border border-[var(--border)] bg-white p-5">

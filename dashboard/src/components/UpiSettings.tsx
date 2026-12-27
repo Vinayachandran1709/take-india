@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 
 import { api, errorMessage } from '../lib/api'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
@@ -10,6 +10,7 @@ export function UpiSettings({ merchant, onSaved }: { merchant: Merchant; onSaved
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [receivedForId, setReceivedForId] = useState('')
+  const refundUntilId = useId()
   const [rule, setRule] = useState(merchant.advance_rule ?? (merchant.retain_advance ? 'KEEP' : 'REFUND_UNTIL'))
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -46,13 +47,17 @@ export function UpiSettings({ merchant, onSaved }: { merchant: Merchant; onSaved
       <label>Payee name<input name="upi_payee_name" minLength={2} maxLength={120} defaultValue={merchant.upi_payee_name ?? ''} /></label>
       <fieldset className="space-y-3 sm:col-span-2">
         <legend className="font-semibold">If a customer cancels after paying</legend>
-        <label className="flex min-h-11 items-center gap-2"><input type="radio" name="advance_rule"
-          checked={rule === 'REFUND_UNTIL'} onChange={() => setRule('REFUND_UNTIL')} />
-          Return the money if they cancel more than</label>
-        <label className="flex items-center gap-2"><input aria-label="Refund cutoff hours" name="refund_hours"
-          className="max-w-28" type="number" min={0} max={720} required={rule === 'REFUND_UNTIL'}
-          disabled={rule !== 'REFUND_UNTIL'} defaultValue={merchant.advance_refund_hours ?? 0} /> hours before</label>
-        <label className="flex min-h-11 items-center gap-2"><input type="radio" name="advance_rule"
+        <div className="flex min-h-11 items-start gap-2">
+          <input id={refundUntilId} type="radio" name="advance_rule" className="mt-1 shrink-0"
+            checked={rule === 'REFUND_UNTIL'} onChange={() => setRule('REFUND_UNTIL')} />
+          <div className="text-sm font-semibold text-[#27372f]">
+            <label htmlFor={refundUntilId} className="refund-rule-text">Return the money if they cancel more than</label>{' '}
+            <input aria-label="Refund cutoff hours" name="refund_hours"
+              className="refund-cutoff" type="number" min={0} max={720} required={rule === 'REFUND_UNTIL'}
+              disabled={rule !== 'REFUND_UNTIL'} defaultValue={merchant.advance_refund_hours ?? 0} />{' '}hours before
+          </div>
+        </div>
+        <label className="control-label flex min-h-11 items-start gap-2"><input type="radio" name="advance_rule" className="mt-1 shrink-0"
           checked={rule === 'KEEP'} onChange={() => setRule('KEEP')} />
           Do not return the money. They can still move the booking.</label>
         <p className="text-sm">If you cancel, you must return the money or agree on a new time.</p>
@@ -68,7 +73,7 @@ export function UpiSettings({ merchant, onSaved }: { merchant: Merchant; onSaved
         <p>The button is on.</p>
         <button className="secondary min-h-11" disabled={busy} onClick={() => void toggleButton(false)}>Turn off</button>
       </div> : <div className="grid justify-items-start gap-3">
-        <label className="flex items-center gap-2"><input type="checkbox" disabled={!merchant.upi_id}
+        <label className="control-label flex items-start gap-2"><input type="checkbox" disabled={!merchant.upi_id}
           checked={!!merchant.upi_id && receivedForId === merchant.upi_id}
           onChange={event => setReceivedForId(event.target.checked ? merchant.upi_id ?? '' : '')} />The ₹1 reached my account</label>
         <button className="primary min-h-11" disabled={busy || !merchant.upi_id || receivedForId !== merchant.upi_id}

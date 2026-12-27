@@ -6,7 +6,7 @@ import { fillTime } from '../time-input.mjs';
 const DASH = 'http://127.0.0.1:3517';
 const id = '00000000-0000-4000-8000-000000000004';
 
-async function capture390(page, name) {
+async function capture390(page, name, section) {
   if (page.viewportSize()?.width >= 500) return;
   await page.setViewportSize({ width: 360, height: 844 });
   expect(await page.evaluate(() => {
@@ -22,7 +22,16 @@ async function capture390(page, name) {
   })).toBe(true);
   const dir = resolve('..', 'work', 'stage-1-screens');
   await mkdir(dir, { recursive: true });
-  await page.screenshot({ path: resolve(dir, name + '.png'), fullPage: true, scale: 'css' });
+  const path = resolve(dir, name + '.png');
+  if (section) {
+    const clip = await section.evaluate(el => {
+      const { top, height } = el.getBoundingClientRect();
+      return { x: 0, y: top + window.scrollY, width: window.innerWidth, height };
+    });
+    await page.screenshot({ path, clip, fullPage: true, scale: 'css' });
+  } else {
+    await page.screenshot({ path, fullPage: true, scale: 'css' });
+  }
 }
 
 test.beforeEach(async ({ page, request }) => {
@@ -66,14 +75,72 @@ test('booking link survives sign in and unavailable bookings get a clear error',
   await expect(page.getByRole('alert')).toHaveText('This booking was not found in this account.');
 });
 
+test('refund and checkbox controls keep their labels beside them and show the updated rules', async ({ page }) => {
+  await page.route('http://127.0.0.1:3999/api/v1/merchant/me/change-policy', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), requires_owner_choice: true } });
+  });
+  await login(page, '/dashboard/settings');
+  const upi = page.locator('section').filter({ has: page.getByRole('heading', { name: 'UPI payments', exact: true }) });
+  const refund = upi.getByRole('radio', { name: 'Return the money if they cancel more than', exact: true });
+  const keep = upi.getByRole('radio', { name: 'Do not return the money. They can still move the booking.', exact: true });
+  const hours = upi.getByRole('spinbutton', { name: 'Refund cutoff hours' });
+  await expect(refund).toBeChecked();
+  await expect(hours).toBeEnabled();
+  expect(await refund.evaluate(input => {
+    const label = input.labels[0];
+    const box = input.getBoundingClientRect();
+    const text = label.getBoundingClientRect();
+    return box.width < 30 && box.right < text.left && box.top < text.bottom;
+  })).toBe(true);
+  await expect(hours).toHaveCSS('display', 'inline-block');
+  await keep.check();
+  await expect(hours).toBeDisabled();
+  await refund.check();
+  await expect(hours).toBeEnabled();
+  const received = upi.getByRole('checkbox', { name: 'The ₹1 reached my account' });
+  await expect(received.locator('..')).toHaveCSS('display', 'flex');
+  await expect(page.getByRole('checkbox', { name: 'Monday', exact: true }).locator('..')).toHaveCSS('display', 'flex');
+  await expect(page.getByText('Choose one rule for all services', { exact: true })).toBeVisible();
+  await expect(page.getByText('One rule for every service. Customers can change a booking until this many hours before it starts. After that, they contact you.', { exact: true })).toBeVisible();
+  await expect(page.getByText('If you hide staff, typein picks someone who is free. Customers can still move a booking when online cancelling is off.', { exact: true })).toBeVisible();
+  await capture390(page, 'stage-1-staging-upi-settings', upi);
+
+  await page.getByRole('link', { name: 'Services', exact: true }).click();
+  await expect(page.getByText('Add what customers can book and who does it.', { exact: true })).toBeVisible();
+  await expect(page.getByText('The rules for changing a booking are in Settings.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Who does this service? Leave empty if you do not assign staff.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Change this in Settings' }).first()).toHaveAttribute('href', '/dashboard/settings');
+  await page.getByRole('combobox').filter({ has: page.locator('option[value="BATCH"]') }).selectOption({ label: 'Class' });
+  const trial = page.getByRole('checkbox', { name: 'Free trial class (customers pay nothing)', exact: true });
+  await expect(trial.locator('..')).toHaveCSS('display', 'flex');
+  await expect(page.getByText('Customers pay nothing for this service.', { exact: true })).toBeVisible();
+  await capture390(page, 'stage-1-staging-services');
+
+  await page.getByRole('link', { name: 'Bookings', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Add a booking', exact: true })).toBeVisible();
+  const consent = page.getByRole('checkbox', { name: 'The customer agreed that we can message them on WhatsApp about this booking.' });
+  await expect(consent.locator('..')).toHaveCSS('display', 'flex');
+  await capture390(page, 'stage-1-staging-add-booking');
+});
+
 test('owner alert contact checks support email and WhatsApp', async ({ page }) => {
   await login(page, '/dashboard/settings');
   await expect(page.getByRole('heading', { name: 'Where you get booking alerts' })).toBeVisible();
+  const emailFallback = page.getByText('Until your WhatsApp number is confirmed, alerts go to your email.', { exact: true });
+  await expect(emailFallback).toBeVisible();
   await page.getByRole('button', { name: 'Send confirmation link' }).click();
   await expect(page.locator('#alerts').getByRole('status')).toHaveText('Check your email for the link.');
   await page.getByRole('button', { name: 'Confirm on WhatsApp' }).click();
   await expect(page.getByRole('link', { name: 'Open WhatsApp' })).toHaveAttribute('href', /VERIFY%20MOCK22$/);
   await capture390(page, 'contact-settings');
+  await page.route('http://127.0.0.1:3999/api/v1/merchant/me', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), alert_phone_verified: true } });
+  });
+  await page.reload();
+  await expect(page.locator('#alerts').getByText('Confirmed', { exact: true })).toBeVisible();
+  await expect(emailFallback).toHaveCount(0);
   await page.goto(DASH + '/verify-email#token=' + 'x'.repeat(43));
   await expect(page).toHaveURL(DASH + '/verify-email');
   await capture390(page, 'verify-email');
@@ -236,7 +303,9 @@ test('questions can be drafted, reordered, copied and read as plain text', async
   await page.getByText('How do I pay?', { exact: true }).click();
   await expect(page.getByText('<b>Pay at the visit</b>', { exact: true })).toBeVisible();
   await expect(page.getByText('How early should I come?', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('The business checks each payment and returns money directly when it is due.', { exact: false })).toBeVisible();
   await capture390(page, 'common-questions-storefront');
+  await capture390(page, 'stage-1-staging-store');
 });
 
 test('old storefront and service addresses redirect to the current store', async ({ page }) => {

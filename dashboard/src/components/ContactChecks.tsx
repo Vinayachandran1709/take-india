@@ -54,7 +54,7 @@ export function ContactChecks({ merchant, onChecked }: {
         <button className="secondary min-h-11" onClick={onChecked}>I sent it</button>
       </div>
     </div>}
-    <p className="mt-4">Until your WhatsApp number is confirmed, alerts go to your email.</p>
+    {!merchant.alert_phone_verified && <p className="mt-4">Until your WhatsApp number is confirmed, alerts go to your email.</p>}
     {status && <p role="status" className="mt-3">{status}</p>}
     {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
   </section>
