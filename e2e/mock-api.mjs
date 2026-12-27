@@ -232,6 +232,12 @@ http.createServer(async (request, response) => {
     return reply({ owner_booking_id: bookingId, booking_reference: 'TI-SYNTHETIC-MANUAL', booking_status: 'PENDING_PAYMENT', booking_date: input.booking_date, start_time: input.start_time }, 201);
   }
   if (path === `/api/v1/manage/${token}`) return reply(booking());
+  if (path === '/api/v1/merchants/me/follow-up') return reply({
+    counts: { messages:task ? 1 : 0 }, items: task ? [{
+      id:task.id, booking_id:task.booking_id, name:task.customer_name, detail:task.service_title,
+      phone:'+919000000002', kind:task.kind,
+    }] : [],
+  });
   if (path === '/api/v1/merchants/me/message-tasks') return reply({ items: task ? [task] : [], total: task ? 1 : 0 });
   if (path === '/api/v1/merchants/me/bookings/' + bookingId + '/manage-link/reset' && signedIn) {
     token = randomBytes(32).toString('base64url');
@@ -277,7 +283,7 @@ http.createServer(async (request, response) => {
     return reply({
       date, today, tomorrow, today_count: 1, tomorrow_count: 0, visits, classes: [], attention,
       attention_count: attention.length, closed: [], cancelled: 0, total: visits.length, offset: 0,
-      show_staff: false, follow_up: {},
+      show_staff: false, follow_up: {messages:task ? 1 : 0},
     });
   }
   if (path === "/api/v1/merchants/me/agenda") return reply({

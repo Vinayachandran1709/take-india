@@ -152,7 +152,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
     if (!chosenDay || (!batch && !chosenTime) || (batch && !slot?.batch_schedule_id)) return
     const overCapacity = batch && slot?.remaining_capacity != null && seatCount > slot.remaining_capacity
     if ((overCapacity || (other && options.closed)) && !confirmOverride) { setConfirmOverride(true); return }
-    const consent = client?.messages_ok || values.has('consent')
+    const consent = values.has('consent')
     const paymentMode = repeat || chosenPlan ? 'VISIT' : mode || (slot?.now ? 'VISIT' : '')
     const name = client?.name ?? String(values.get('name'))
     const booking: Record<string, unknown> = {
@@ -181,7 +181,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
       } else {
         const { data } = await api.post<Saved>('/bookings/manual', booking); setSaved([data])
       }
-      setSavedName(name); setMayMessage(consent); invalidateDashboardQueries()
+      setSavedName(name); setMayMessage(consent || Boolean(client?.messages_ok)); invalidateDashboardQueries()
     } catch (error) { setError(errorMessage(error)) }
     finally { setBusy(false) }
   }
@@ -278,7 +278,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
         {covers.length > 0 && <label>Use plan<select value={chosenPlan} onChange={event => setPlanChoice(event.target.value)}>
           {covers.map(plan => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
           <option value="">Do not use a plan</option></select></label>}
-        {!repeat && !chosenPlan && <label>Payment<select value={mode} onChange={event => setMode(event.target.value)}>
+        {!repeat && !chosenPlan && <label>Payment<select aria-label="Payment" value={mode} onChange={event => setMode(event.target.value)}>
           <option value="">{slot?.now ? 'Pay at visit' : 'Service default'}</option><option value="VISIT">Pay at visit</option>
           <option value="LINK">Send payment link</option><option value="RECEIVED">Already received</option></select></label>}
         {mode === 'RECEIVED' && !repeat && !chosenPlan && <><label>Amount<input required name="received" type="number" min="0.01" step="0.01"/></label>
@@ -292,7 +292,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
             <label><input type="checkbox" name={'keep' + row.date} defaultChecked={!row.problem}/> {row.date} · {row.problem || 'Free'}</label>
             {!batch && <input type="time" aria-label={'Time on ' + row.date} name={'time' + row.date} defaultValue={row.start_time?.slice(0, 5)}/>}</li>)}</ul>}</>}
       </div></details>}
-    {client?.messages_ok ? <p>Agreed to WhatsApp messages</p> : <label className="flex gap-2"><input type="checkbox" name="consent"/>
+    {client?.messages_ok ? <p>Agreed to WhatsApp messages</p> : <label className="control-label items-start gap-2"><input type="checkbox" name="consent"/>
       The customer agreed to WhatsApp messages about their bookings</label>}
     {confirmOverride && <p role="alert" className="rounded-lg bg-amber-50 p-3">
       {batch ? 'This class is full (' + ((slot?.max_capacity ?? 0) - (slot?.remaining_capacity ?? 0)) + ' of ' + slot?.max_capacity + '). Add anyway?'

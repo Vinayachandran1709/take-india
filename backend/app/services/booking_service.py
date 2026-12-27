@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import Clock, require_aware_utc, utc_now
 from app.core.config import get_settings
 from app.core.exceptions import AppError
+from app.core.verticals import is_clinic
 from app.models import (
     BatchSchedule,
     Booking,
@@ -670,7 +671,9 @@ async def initiate_booking(
             "merchant_id": merchant.id,
             "is_demo": is_demo,
             "customer_display_name": payload.customer_name,
-            "customer_note": getattr(payload, "customer_note", None),
+            "customer_note": (
+                None if is_clinic(merchant) else getattr(payload, "customer_note", None)
+            ),
             "staff_requested": getattr(payload, "staff_member_id", None) is not None,
             "service_title": service.title,
             "service_category": service.category,

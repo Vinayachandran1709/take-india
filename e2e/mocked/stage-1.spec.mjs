@@ -235,10 +235,12 @@ test('customer opens business WhatsApp and owner opens the draft without an auto
   });
   expect(syntheticBooking.status()).toBe(201);
   await page.goto(DASH + '/dashboard');
-  await messages.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('link',{name:/Messages to send\s*1/}).click();
+  const item = page.getByRole('listitem').filter({hasText:'Synthetic Customer'});
+  await item.getByRole('button', { name: 'Send', exact: true }).click();
   await draft.getByRole('button', { name: 'Not needed', exact: true }).click();
   await expect(draft).toHaveCount(0);
-  await expect(messages).toHaveCount(0);
+  await expect(page.getByText('No messages to send.',{exact:true})).toBeVisible();
 });
 
 test('owner adds private-storage photos and customers see the gallery', async ({ page }) => {

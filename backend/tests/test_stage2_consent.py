@@ -2,12 +2,15 @@
 
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import select
 
 from app.api.dependencies import get_clock, get_current_merchant
-from app.models import Customer, CustomerMessageTask
+from app.models import Booking, Customer, CustomerMessageTask
 from app.services.customer_messages import add_message_task
 from app.v1_main import app
+from tests.helpers import merchant, monday_hours, service
+from tests.test_booking_engine import booking_payload
 from tests.test_stage1_owner_alerts import NOW, fixture
 from tests.test_vertical_workflows import v1_client as v1_client
 
@@ -42,3 +45,26 @@ async def test_owner_stop_records_both_stops_and_new_booking_permission_can_resu
     assert permitted.status_code == 200
     await db.refresh(client)
     assert client.offers_opt_out_at == now
+
+@pytest.mark.parametrize("vertical", ("BEAUTY_CLINIC", "HEALTH_WELLNESS"))
+async def test_clinic_booking_does_not_store_or_return_a_free_form_note(
+    vertical, v1_client, db, monkeypatch,
+):
+    owner = await merchant(db)
+    owner.business_vertical = vertical
+    offering = await service(db, owner.id, advance="0")
+    db.add(monday_hours(owner.id))
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: NOW)
+    created = await v1_client.post("/api/v1/bookings/initiate", json=booking_payload(
+        str(offering.id), customer_note="Synthetic, never persist",
+    ))
+    assert created.status_code == 201
+    booking = await db.scalar(select(Booking).where(Booking.merchant_id == owner.id))
+    assert booking.customer_note is None
+    # Leave legacy rows intact while omitting the note from the live owner view.
+    booking.customer_note = "Synthetic legacy value"
+    await db.commit()
+    detail = await v1_client.get(f"/api/v1/merchants/me/bookings/{booking.id}")
+    assert detail.status_code == 200 and detail.json()["customer_note"] is None

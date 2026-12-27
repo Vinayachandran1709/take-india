@@ -201,7 +201,7 @@ def owner_booking(row, now, merchant) -> OwnerBooking:
         appointment_items=getattr(booking, "appointment_items", None),
         staff_member_id=getattr(booking, "staff_member_id", None),
         customer_name=getattr(booking, "customer_display_name", None) or name,
-        customer_note=getattr(booking, "customer_note", None),
+        customer_note=None if is_clinic(merchant) else getattr(booking, "customer_note", None),
         staff_requested=getattr(booking, "staff_requested", None),
         can_mark_attendance=(
             booking.booking_status == BookingStatus.CONFIRMED

@@ -141,3 +141,7 @@ Guarded Docker Stage 1 metadata run d84b93329710ba41663424e7b08f8a97 verified ck
 ## 2026-12-27 IST | Stage 2 source checkpoint
 
 The local Stage 2 branch remains separate from the Stage 1 release. Stage 2 source through E19 adds the owner PIN, morning and monthly owner alerts, money and client views, and a batched public opening-times route. The guarded migration target is `10ac00000008`. These are source facts. No Stage 2 production or staging rollout is inferred from them. See [MVP progress](MVP_PROGRESS.md) and [Stage 2 checklist](STAGE_2_CHECKLIST.md) for actual verification and open items.
+
+## 2026-12-27 21:59 IST | Stage 2 local verification correction
+
+At local commit `9df23a5`, Today identifies the specific claimed plan payment that an owner sees. The server scopes that ID to the plan and merchant, treats a repeated decision as idempotent, and refuses a stale contradictory decision. PostgreSQL verified the two claims were handled separately with no duplicate receipt. The same run verified that the last plan session was reserved once under concurrent requests. [Verification status](MVP_PROGRESS.md).

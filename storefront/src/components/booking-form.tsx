@@ -48,6 +48,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
   const [personName, setPersonName] = useState("");
   const [seats, setSeats] = useState(1);
   const [guests, setGuests] = useState<string[]>([]);
+  const clinic = businessVertical === "BEAUTY_CLINIC" || businessVertical === "HEALTH_WELLNESS";
   const pet = businessVertical === "PET_GROOMING";
   const [phone, setPhone] = useState(privatePlan?.phone ?? "");
   const [note,setNote] = useState("");
@@ -140,7 +141,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
         customer_phone: phone,
         retention_acknowledged: agreed,
         offers_consent: offers,
-        customer_note: note.trim() || null,
+        customer_note: clinic ? null : note.trim() || null,
         whatsapp_consent: whatsappConsent,
         booking_date: bookingDate,
         custom_field_responses: responses,
@@ -329,7 +330,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
               <p className="text-sm">All {bookingSeats} seats move or cancel together.</p>
             </>}
           </div>}
-          <label className="mt-3 block">Anything we should know? (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>
+          {!clinic && <label className="mt-3 block">Anything we should know? (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>}
 
           {!privatePlan && <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>}
           {privatePlan ? <p className="mt-4 font-semibold">Included in your plan</p> :

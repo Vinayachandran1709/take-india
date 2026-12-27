@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 import { test, expect } from '../acceptance/fixtures.mjs';
-import { DASH, DAY, STORE, bookingId, book, claim, clock, createOwner, result, verifyAlertPhone } from './helpers.mjs';
+import { fillTime } from '../time-input.mjs';
+import { API, DASH, DAY, STORE, bookingId, book, claim, clock, createOwner, providerRoutes, result, verifyAlertPhone } from './helpers.mjs';
 
 async function shot(page, filename, wide=false) {
   if (page.viewportSize().width >= 500 && !wide) return;
@@ -84,10 +85,12 @@ test('Stage 2 a returning client books in four steps after opening Quick add', a
   await quick.getByRole('button',{name:/Synthetic Returning/}).click();
   const time = quick.getByRole('button',{name:/^Today.*AM|^Today.*PM|^Tomorrow.*AM|^Tomorrow.*PM/}).first();
   await time.click();
-  await shot(page,'returning-ready');
   await quick.getByRole('button',{name:'Add booking',exact:true}).click();
   await expect(quick.getByRole('status')).toContainText('Booked.');
-  info.annotations.push({type:'typein-metric',description:JSON.stringify({key:'quick-add', taps:4, seconds:(Date.now()-started)/1000})});
+  const seconds = (Date.now() - started) / 1000;
+  info.annotations.push({type:'typein-metric',description:JSON.stringify({key:'quick-add', taps:4, seconds})});
+  expect(seconds).toBeLessThanOrEqual(10);
+  await shot(page,'returning-saved');
 });
 
 test('Stage 2 staff without an unlock can book and cannot change UPI, open Money or export', async ({page}) => {
@@ -169,4 +172,144 @@ test('Stage 2 setup checklist and one request for storefront availability', asyn
   await page.goto(STORE+'/manage/'+booking.management_token);
   await expect(page.getByRole('link',{name:'Book again',exact:true})).toBeVisible();
   await shot(page,'private-booking');
+});
+
+test('Stage 2 a parent pays for three workshop seats and two come', async ({page}) => {
+  const owner = await createOwner(page.request,{vertical:'YOGA_DANCE',mode:'BATCH',advance:'25'});
+  const session = await result(await owner.call('POST','/merchants/me/classes/workshops',{
+    request_id:randomUUID(), title:'Synthetic Workshop',day:DAY,start_time:'13:00',end_time:'14:00',
+    capacity:4,price:'100',advance:'100',
+  }),201);
+  const path = '/merchants/me/classes/'+session.id+'/'+DAY;
+  const lesson = await result(await owner.call('GET',path));
+  await page.goto(STORE+'/'+owner.merchant.slug+'/services/'+lesson.service_id+'?date='+DAY);
+  await page.getByRole('button',{name:/1:00 PM.*2:00 PM/}).click();
+  await page.getByLabel('Full name').fill('Synthetic Parent');
+  await page.getByLabel('Mobile number').fill('9000000004');
+  await page.getByRole('radio',{name:'Someone else',exact:true}).check();
+  await page.getByLabel('Their name',{exact:true}).fill('Synthetic Guest One');
+  await page.getByRole('combobox',{name:/^How many people/}).selectOption('3');
+  await expect(page.getByLabel('Person 1',{exact:true})).toHaveValue('Synthetic Guest One');
+  await page.getByLabel('Person 2',{exact:true}).fill('Synthetic Guest Two');
+  await page.getByLabel('Person 3',{exact:true}).fill('Synthetic Guest Three');
+  await expect(page.getByText('All 3 seats move or cancel together.',{exact:true})).toBeVisible();
+  await shot(page,'workshop-three-guests');
+  const created = page.waitForResponse(r=>r.url()===API+'/bookings/initiate' && r.request().method()==='POST');
+  await page.getByRole('button',{name:'Hold my time and pay',exact:true}).click();
+  const booking = await result(await created,201);
+  expect(booking.seats).toBe(3);
+  await expect(page.getByRole('heading',{name:'Pay ₹300 to confirm',exact:true})).toBeVisible();
+  await shot(page,'workshop-payment');
+  await page.getByRole('button',{name:"I've paid",exact:true}).click();
+  await expect(page.getByText(/will check the payment and confirm your booking/)).toBeVisible();
+  const id = await bookingId(owner,booking.booking_reference);
+  await page.goto(DASH+'/dashboard/bookings/'+id);
+  await page.getByRole('button',{name:'Payment received (₹300)',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByText('₹300 received',{exact:true})).toBeVisible();
+  await clock(page.request,'2030-01-07T08:00:00Z');
+  await owner.login();
+  await page.goto(DASH+'/dashboard/classes/'+session.id+'/'+DAY);
+  for (const [person,mark] of [['One','Present'],['Two','Present'],['Three','Absent']]) {
+    const row=page.getByRole('listitem').filter({has:page.getByRole('link',{name:'Synthetic Guest '+person,exact:true})});
+    await row.getByRole('button',{name:mark,exact:true}).click();
+    await expect(row.getByRole('button',{name:mark,exact:true})).toHaveAttribute('aria-pressed','true');
+  }
+  await expect(page.getByText(/2 of 3 came/)).toBeVisible();
+  await shot(page,'workshop-attendance');
+  const detail = await result(await owner.call('GET','/merchants/me/bookings/'+id));
+  expect(detail.booking_status).toBe('COMPLETED');
+  expect(Number(detail.amount_paid)).toBe(300);
+});
+
+test('Stage 2 closed hours preserve a booked visit and remove store times', async ({page}) => {
+  const owner = await createOwner(page.request);
+  const existing = await book(owner,{start_time:'14:00'});
+  const id = await bookingId(owner,existing.booking_reference);
+  await page.goto(DASH+'/dashboard/block-time');
+  await page.getByRole('combobox',{name:'Exception type',exact:true}).selectOption('BLOCK_HOURS');
+  await page.getByLabel('Exception date',{exact:true}).fill(DAY);
+  await fillTime(page,'Exception starts','14:00');
+  await fillTime(page,'Exception ends','16:00');
+  await page.getByRole('button',{name:'Preview exception',exact:true}).click();
+  await expect(page.getByText('These 1 visits are still booked.',{exact:true})).toBeVisible();
+  await shot(page,'closed-hours-review');
+  await page.getByRole('checkbox',{name:/approve this exact schedule change/}).check();
+  await page.getByRole('button',{name:'Confirm reviewed change',exact:true}).click();
+  await expect(page.getByText('Close a few hours',{exact:false}).last()).toBeVisible();
+  await page.goto(STORE+'/'+owner.merchant.slug+'/services/'+owner.service.id+'?date='+DAY);
+  await expect(page.getByRole('button',{name:'10:00 AM',exact:true})).toBeVisible();
+  for (const hour of ['2:00 PM','2:30 PM','3:00 PM','3:30 PM'])
+    await expect(page.getByRole('button',{name:hour,exact:true})).toHaveCount(0);
+  const saved=await result(await owner.call('GET','/merchants/me/bookings/'+id));
+  expect(saved.booking_status).toBe('CONFIRMED');
+  expect(saved.start_time).toBe('14:00:00');
+});
+
+test('Stage 2 keeps the day offline and one booking survives a slow double submit', async ({page,context}) => {
+  const owner=await createOwner(page.request);
+  await book(owner,{customer_name:'Synthetic Already Booked'});
+  await page.clock.setFixedTime(new Date('2030-01-06T00:00:00Z'));
+  await page.goto(DASH+'/dashboard');
+  await page.getByRole('button',{name:/^Tomorrow/}).click();
+  await expect(page.getByText('Synthetic Already Booked',{exact:true})).toBeVisible();
+  await context.setOffline(true);
+  try {
+    await expect(page.getByText(/Showing the list from/)).toBeVisible();
+    await expect(page.getByText('Synthetic Already Booked',{exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'Quick add',exact:true}).first()).toBeDisabled();
+    await shot(page,'today-offline');
+  } finally {
+    await context.setOffline(false);
+  }
+  await expect(page.getByText(/Showing the list from/)).toHaveCount(0);
+  await page.getByRole('button',{name:'Quick add',exact:true}).first().click();
+  const quick=page.getByRole('dialog',{name:'Quick add'});
+  await quick.getByLabel('Phone or name').fill('9000000003');
+  await quick.getByLabel('Name',{exact:true}).fill('Synthetic Slow Request');
+  await quick.getByRole('button',{name:'Synthetic service',exact:true}).click();
+  await quick.getByRole('button',{name:/^Tomorrow.*AM/}).first().click();
+  let release;
+  const hold=new Promise(resolve=>{release=resolve;});
+  await page.route(API+'/bookings/manual',async route=>{await hold; await route.continue();});
+  try {
+    const button=quick.getByRole('button',{name:'Add booking',exact:true});
+    await button.evaluate(el=>{el.click();el.click();});
+    await expect(quick.getByRole('button',{name:'Saving…',exact:true})).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(quick.getByRole('status')).toContainText('Booked.');
+  const rows=await result(await owner.call('GET','/merchants/me/bookings?period=all'));
+  expect(rows.items.filter(row=>row.customer_name==='Synthetic Slow Request')).toHaveLength(1);
+});
+
+test('Stage 2 install files serve a generic offline page and cache no private data', async ({browser}) => {
+  const context=await browser.newContext({serviceWorkers:'allow'});
+  try {
+    const page=await context.newPage();
+    await providerRoutes(page);
+    await page.goto(DASH+'/login');
+    const manifestURL=await page.locator('link[rel="manifest"]').getAttribute('href');
+    const manifest=await result(await page.request.get(new URL(manifestURL,DASH).href));
+    expect(manifest).toMatchObject({name:'typein',display:'standalone',start_url:'/dashboard'});
+    for (const icon of manifest.icons) {
+      const image=await page.request.get(new URL(icon.src,DASH).href);
+      expect(image.ok()).toBe(true);
+    }
+    await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
+    const cached=await page.evaluate(async()=>[].concat(...await Promise.all(
+      (await caches.keys()).map(async key=>(await (await caches.open(key)).keys()).map(url=>new URL(url.url).pathname)),
+    )));
+    expect(cached).toEqual(['/offline.html']);
+    const cdp=await context.newCDPSession(page);
+    const status=await cdp.send('Page.getInstallabilityErrors');
+    expect(status.installabilityErrors).toEqual([]);
+    await context.setOffline(true);
+    await page.goto(DASH+'/dashboard');
+    await expect(page.getByText('You are offline. Check your internet and try again.',{exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'Try again',exact:true})).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
