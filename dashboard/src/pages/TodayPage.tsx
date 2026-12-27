@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { SetupNotice } from '../components/SetupNotice'
 import { FinishVisitSheet } from '../components/FinishVisitSheet'
 import { api, errorMessage } from '../lib/api'
 import { useConfirm } from '../lib/confirm'
@@ -89,6 +90,7 @@ export function TodayPage() {
 
   return <div className="mx-auto max-w-5xl space-y-4">
     <h1 className="text-3xl font-bold">Today</h1>
+    <SetupNotice/>
     {!online && daily && q.savedAt && <p role="status" className="rounded-xl bg-[#fff8e9] p-4">
       No internet. Showing the list from {new Intl.DateTimeFormat('en-IN', {
         hour: 'numeric', minute: '2-digit', timeZone: merchant?.timezone,

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from pydantic import Field, field_validator, model_validator
 
 from app.core.verticals import VERTICAL_TYPES
@@ -37,12 +39,15 @@ class FirstService(ApiModel):
     classes: list[BatchScheduleCreate] = Field(default_factory=list, max_length=7)
     teacher_name: str | None = Field(default=None, min_length=2, max_length=120)
     hours: OperatingHoursPut | None = None
+    monthly_fee: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
 
     @model_validator(mode="after")
     def validate_classes(self):
         if self.service.booking_mode == "BATCH" and not self.classes:
             raise ValueError("Choose at least one class session")
-        if self.service.booking_mode != "BATCH" and (self.classes or self.teacher_name):
+        if self.service.booking_mode != "BATCH" and (
+            self.classes or self.teacher_name or self.monthly_fee
+        ):
             raise ValueError("Class sessions and teacher are for class services")
         if self.service.booking_mode == "CUSTOM_ORDER":
             raise ValueError("Pilot setup supports appointments and classes")

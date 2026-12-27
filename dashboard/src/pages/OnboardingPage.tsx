@@ -33,9 +33,9 @@ function BusinessDetails({ initial, onSave, busy }: { initial: Merchant; onSave:
       phone_number: values.get('phone'), city: values.get('city'), business_vertical: values.get('vertical'), slug })
   }
   return <form onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2"><fieldset disabled={busy} className="contents">
+    <label>Business type<select required aria-label="Business type" name="vertical" defaultValue={initial.business_vertical ?? ''}><option value="">Choose your business</option>{businessTypeChoices.map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}</select></label>
     <label>Business name<input required name="business_name" minLength={2} maxLength={160} defaultValue={initial.business_name === 'Business setup' ? '' : initial.business_name} /></label>
     <label>Owner name<input required name="owner_name" minLength={2} maxLength={120} defaultValue={initial.owner_name === 'Account owner' ? '' : initial.owner_name} /></label>
-    <label>Business type<select required aria-label="Business type" name="vertical" defaultValue={initial.business_vertical ?? ''}><option value="">Choose your business</option>{businessTypeChoices.map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}</select></label>
     <label>Business WhatsApp number (customers message this number)<input required name="phone" type="tel" defaultValue={initial.phone_number} /></label>
     <label>City<input required name="city" minLength={2} maxLength={120} defaultValue={initial.city ?? ''} /></label>
     <label>Booking link name<input required name="slug" minLength={3} maxLength={30} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={slug} onChange={event => setSlug(event.target.value.toLowerCase())} autoCapitalize="none" autoComplete="off" /></label>
@@ -50,6 +50,7 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('NONE')
   const [days, setDays] = useState<number[]>([])
   const [demo, setDemo] = useState(false)
+  const [monthly,setMonthly] = useState(false)
   const [error, setError] = useState('')
   const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -62,6 +63,7 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
       booking_mode: mode, price: demo ? '0' : values.get('price'), payment_mode: demo ? 'NONE' : paymentMode, advance_token_amount: values.get('advance') || '0',
       duration_minutes: mode === 'APPOINTMENT' ? Number(values.get('duration')) : null, max_capacity: capacity,
       is_free_demo: demo, staff_member_ids: [] },
+    monthly_fee: mode === 'BATCH' && monthly ? values.get('monthly_fee') : null,
     classes: mode === 'BATCH' ? days.map(day => ({ day_of_week: day, start_time: values.get('start'), end_time: values.get('end'), max_capacity: capacity })) : [],
     teacher_name: mode === 'BATCH' ? String(values.get('teacher') ?? '').trim() || null : null,
     hours: { days: names.map((_, day) => ({ day_of_week: day, is_closed: customHours && values.has('closed'+day),
@@ -74,6 +76,8 @@ function FirstServiceForm({ merchant, onSave, busy }: { merchant: Merchant; onSa
     <label>Price (₹)<input required name="price" type="text" inputMode="numeric" pattern="[0-9]+" disabled={demo} /></label>
     <ServicePaymentFields mode={paymentMode} onChange={setPaymentMode} disabled={demo} />
     {mode === 'APPOINTMENT' ? <label>Duration (minutes)<input required name="duration" type="number" min="1" defaultValue="30" /></label> : <>
+      <label className="control-label"><input type="checkbox" checked={monthly} onChange={event=>setMonthly(event.target.checked)}/> Monthly classes</label>
+      {monthly && <label>Monthly fee (₹)<input name="monthly_fee" type="number" min="1" step="1" required/></label>}
       <label>Seats per class<input required name="capacity" type="number" min="1" /></label>
       <label>Teacher (optional)<input name="teacher" minLength={2} maxLength={120} /></label>
       <label>Class starts<TimeInput required name="start" /></label><label>Class ends<TimeInput required name="end" /></label>

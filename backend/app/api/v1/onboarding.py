@@ -23,7 +23,15 @@ from app.api.v1.services import (
 from app.core.config import DEFAULT_BILLING_TRIAL_DAYS
 from app.core.exceptions import AppError
 from app.core.verticals import VERTICAL_TYPES
-from app.models import BatchSchedule, OperatingHour, Service, ServiceStaff, StaffMember
+from app.models import (
+    BatchSchedule,
+    OperatingHour,
+    PlanOffer,
+    PlanOfferService,
+    Service,
+    ServiceStaff,
+    StaffMember,
+)
 from app.schemas.api import BatchScheduleOut, MerchantOut, OperatingHourOut
 from app.schemas.billing import BillingSummary
 from app.schemas.onboarding import BusinessIdentity, FinishPolicy, FirstService
@@ -203,6 +211,17 @@ async def save_first_service(
             day.is_closed = False
             day.open_time = min(day.open_time or session.start_time, session.start_time)
             day.close_time = max(day.close_time or session.end_time, session.end_time)
+    if payload.monthly_fee is not None:
+        offer = PlanOffer(merchant_id=merchant.id, name=service.title[:112] + " monthly",
+                          kind="MONTHLY", price=payload.monthly_fee, months=1)
+        db.add(offer)
+        await db.flush()
+        db.add(PlanOfferService(
+            merchant_id=merchant.id, plan_offer_id=offer.id, service_id=service.id,
+        ))
+    # Choosing pay at the visit on the first-service screen confirms the payment step.
+    if merchant.upi_id is None and not payload.service.advance_token_amount:
+        merchant.setup_marks = {**(merchant.setup_marks or {}), "no_advance": clock().isoformat()}
     merchant.onboarding_first_service_id = service.id
     merchant.onboarding_service_hash = fingerprint
     merchant.onboarding_status = "policy"

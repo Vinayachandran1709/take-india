@@ -233,3 +233,9 @@ Verified means local code review and applicable automated tests only. See [test 
 - E15 at a8ed642 passed 96 guarded PostgreSQL checks (3477321d84057487b906f46c8f84b110), including deduplicated morning alerts in local time, empty and late windows, the owner email retry with one idempotency key, and fallback content cleanup. No test sends reached a provider.
 - Read the two approved Meta template names in the specified account. Neither English template was present. The connector produced two exact previews and explicitly requested confirmation after the previews. No submission, template changes or messages. The provider step remains open.
 - Worktree typein-stage-1, branch codex/stage-2. Continue with E16. Final local checks and staging remain open.
+
+## 2026-12-27 | Stage 2 E16–E17 local checkpoints
+
+- E16 code at 6624b2c built both frontend surfaces. Its initial guarded run had 97 passes and one synthetic second-merchant collision. The fixture used the same merchant identity. The follow-up test uses a separate merchant and asserts isolation in both reports and exported rows.
+- E17 at 42a4cb5 passed 100 guarded tests on disposable PostgreSQL (45b55f636080ca4b491c333533efb8c1), including the corrected E16 case, import validation and duplicate submission, permission removal and cross-merchant refusal. Dashboard and storefront lint, types and builds passed. The upload is read into bounded memory. An Excel formula without a cached value is refused, and formulas are never evaluated here.
+- E18 and later verification remain open in typein-stage-1 on codex/stage-2. No shared database, template submission, push or deployment.

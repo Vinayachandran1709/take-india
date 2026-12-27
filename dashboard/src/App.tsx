@@ -28,6 +28,7 @@ const PlansPage = lazy(() => import('./pages/PlansPage').then(module => ({ defau
 const PlanPage = lazy(() => import('./pages/PlansPage').then(module => ({ default: module.PlanPage })))
 const QuestionsPage = lazy(() => import('./pages/QuestionsPage').then(module => ({ default: module.QuestionsPage })))
 const ServicesPage = lazy(() => import('./pages/ServicesPage').then(module => ({ default: module.ServicesPage })))
+const SetupPage = lazy(() => import('./pages/SetupPage').then(module => ({ default: module.SetupPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })))
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then(module => ({ default: module.VerifyEmailPage })))
 const ShareRoute = lazy(() => import('./components/ShareRoute').then(module => ({ default: module.ShareRoute })))
@@ -71,6 +72,7 @@ export default function App() {
       <Route path="plans" element={<PlansPage/>}/>
       <Route path="plans/:planId" element={<PlanPage/>}/>
       <Route path="questions" element={<QuestionsPage/>}/>
+      <Route path="setup" element={<SetupPage/>}/>
       <Route path="settings" element={<SettingsPage/>}/>
       <Route path="block-time" element={<BlockTimePage/>}/>
       <Route path="schedules" element={<SchedulesPage/>}/>

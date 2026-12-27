@@ -9,6 +9,7 @@ PIN_WINDOW = timedelta(minutes=15)
 
 # This inventory is matched against the mounted owner routes by test_settings_pin.
 OPEN_ROUTES = {
+    "GET /merchants/me/setup",
     "GET /merchants/me/clients", "GET /merchants/me/clients/{client_id}",
     "PATCH /merchants/me/clients/{client_id}", "POST /merchants/me/clients/{client_id}/stop",
     "PUT /merchants/me/clients/{client_id}/people/{person_id}",
@@ -58,6 +59,8 @@ OPEN_ROUTES = {
 }
 
 PROTECTED_ROUTES = {
+    "PUT /merchants/me/setup/mark", "POST /merchants/me/setup/test/{booking_id}/cancel",
+    "POST /merchants/me/setup/services",
     "GET /merchants/me/clients/export.csv", "GET /merchants/me/clients/example.csv",
     "POST /merchants/me/clients/import/preview", "POST /merchants/me/clients/import",
     "DELETE /merchants/me/clients/{client_id}",

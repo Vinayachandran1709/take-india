@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { OwnerPinSettings } from '../components/OwnerPinSettings'
 import { TimeInput } from '../components/TimeInput'
 import { SharePage } from '../components/SharePage'
@@ -122,6 +123,7 @@ export function SettingsPage() {
         </fieldset>
       </form>
     </div>
+    <Link className="secondary mt-6" to="/dashboard/setup">Open setup checklist</Link>
     <OwnerPinSettings configured={Boolean(merchant.settings_pin_set)} />
     <section className="panel mt-6"><h2>Sign-in</h2>
       <button className="secondary mt-3" disabled={busy || !online} onClick={() => void signOutOthers()}>
