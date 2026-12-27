@@ -5,7 +5,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.api.v1.plans import offer_details
@@ -148,9 +148,13 @@ async def next_free(
 @router.get("/quick-services")
 async def quick_services(merchant: CurrentMerchant, db: DatabaseSession, response: Response):
     response.headers["Cache-Control"] = "no-store"
-    rows = await db.scalars(select(Service).where(
+    used = select(Booking.service_id, func.count().label("usage_count")).where(
+        Booking.merchant_id == merchant.id,
+        Booking.booking_status.in_(("CONFIRMED", "COMPLETED", "NO_SHOW")),
+    ).group_by(Booking.service_id).subquery()
+    rows = await db.scalars(select(Service).outerjoin(used, Service.id == used.c.service_id).where(
         Service.merchant_id == merchant.id, Service.is_active.is_(True),
-    ).order_by(Service.created_at, Service.id))
+    ).order_by(func.coalesce(used.c.usage_count, 0).desc(), Service.created_at, Service.id))
     return [{
         "id": row.id, "title": row.title, "booking_mode": row.booking_mode,
         "price": row.price, "duration_minutes": row.duration_minutes, "is_active": True,

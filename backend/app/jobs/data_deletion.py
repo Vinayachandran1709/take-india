@@ -61,7 +61,7 @@ async def count_rows(db, model, *conditions):
 
 
 async def erase_customer(db, merchant, phone, *, apply):
-    from sqlalchemy import delete, or_, select, update
+    from sqlalchemy import delete, func, or_, select, update
 
     from app.models import (
         Booking,
@@ -95,6 +95,16 @@ async def erase_customer(db, merchant, phone, *, apply):
         Person.merchant_id == merchant.id, Person.customer_id == identifier,
     )
     related = {"links": BookingManagementLink, "messages": MessageLog, "tasks": CustomerMessageTask}
+    plan_requests = select(func.concat("plan-request:", ClientPlan.id)).where(
+        ClientPlan.merchant_id == merchant.id, ClientPlan.customer_id == identifier,
+    )
+    plan_key = func.concat("plan-check:", PlanDue.id, ":", PlanDue.client_plan_id)
+    plan_payments = select(plan_key).where(
+        PlanDue.merchant_id == merchant.id, PlanDue.client_plan_id.in_(plans),
+    )
+    plan_alerts = or_(
+        MessageLog.dedupe_key.in_(plan_requests), MessageLog.dedupe_key.in_(plan_payments),
+    )
     results = {
         "customers": 1,
         "bookings": await count_rows(db, Booking, Booking.id.in_(booked)),
@@ -110,6 +120,9 @@ async def erase_customer(db, merchant, phone, *, apply):
         ("next_visits", NextVisit, NextVisit.customer_id == identifier),
     ):
         results[name] = await count_rows(db, model, model.merchant_id == merchant.id, relation)
+    results["messages"] += await count_rows(
+        db, MessageLog, MessageLog.merchant_id == merchant.id, plan_alerts,
+    )
     if not apply:
         return results
     await db.execute(plans.order_by(ClientPlan.id).with_for_update())
@@ -144,6 +157,7 @@ async def erase_customer(db, merchant, phone, *, apply):
         MoneyEntry.merchant_id == merchant.id,
         or_(MoneyEntry.booking_id.in_(booked), MoneyEntry.client_plan_id.in_(plans)),
     ).values(note=None, before=None))
+    await db.execute(delete(MessageLog).where(MessageLog.merchant_id == merchant.id, plan_alerts))
     for model in related.values():
         await db.execute(delete(model).where(
             model.merchant_id == merchant.id, model.booking_id.in_(booked),

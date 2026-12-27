@@ -63,6 +63,7 @@ async def find_client(db, merchant, identifier):
         select(Customer).where(
             Customer.merchant_id == merchant.id,
             Customer.id == identifier,
+            ~Customer.phone_number.startswith("deleted-"),
         )
     )
     if client is None:

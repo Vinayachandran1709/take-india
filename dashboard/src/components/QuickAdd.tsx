@@ -36,7 +36,7 @@ function localParts(zone?: string) {
 export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () => void }) {
   const { merchant } = useSession()
   const online = useOnline()
-  const services = useDashboardQuery<Service[]>(merchant?.settings_pin_set ? '/merchants/me/quick-services' : '/services').data?.filter(service => service.is_active) ?? []
+  const services = useDashboardQuery<Service[]>('/merchants/me/quick-services').data?.filter(service => service.is_active) ?? []
   const [q, setQ] = useState('')
   const [typeName, setTypeName] = useState(false)
   const [client, setClient] = useState<Client | undefined>(() => seed?.client ? {
@@ -75,6 +75,10 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const local = localParts(merchant?.timezone)
+  const nextDay = new Date(local.date + 'T12:00:00Z')
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1)
+  const tomorrow = nextDay.toISOString().slice(0, 10)
+  const clinic = merchant?.business_vertical === 'BEAUTY_CLINIC' || merchant?.business_vertical === 'HEALTH_WELLNESS'
   const service = services.find(item => item.id === serviceId)
   const batch = service?.booking_mode === 'BATCH'
   const custom = service?.booking_mode === 'CUSTOM_ORDER'
@@ -102,10 +106,10 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   useEffect(() => {
     if (!serviceId) return
     const controller = new AbortController()
-    void api.get<CustomField[]>(merchant?.settings_pin_set ? '/merchants/me/quick-services/' + serviceId + '/questions' : '/services/' + serviceId + '/custom-fields', { signal: controller.signal })
+    void api.get<CustomField[]>('/merchants/me/quick-services/' + serviceId + '/questions', { signal: controller.signal })
       .then(({ data }) => setFields(data)).catch(error => { if (!controller.signal.aborted) setError(errorMessage(error)) })
     return () => controller.abort()
-  }, [serviceId, merchant?.settings_pin_set])
+  }, [serviceId])
 
   useEffect(() => {
     if (!serviceId) return
@@ -228,7 +232,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
       {timeMode !== 'OTHER' && displayedSlots.map(item => <button type="button"
         key={[item.day, item.start_time, item.batch_schedule_id].join(':')}
         className={slot === item ? 'primary' : 'secondary'} aria-pressed={slot === item} onClick={() => chooseSlot(item)}>
-        {item.day === local.date ? 'Today ' + displayTime(item.start_time) : whenText(item.day, item.start_time)}
+        {item.day === local.date ? 'Today ' + displayTime(item.start_time) : item.day === tomorrow ? 'Tomorrow ' + displayTime(item.start_time) : whenText(item.day, item.start_time)}
         {item.remaining_capacity != null && ' · ' + item.remaining_capacity + ' seats'}</button>)}
       <button type="button" className="secondary" onClick={() => { setTimeMode('DAY'); setDay(day || local.date); setSlot(undefined); setPreview(undefined); setConfirmOverride(false) }}>Pick a day</button>
       {!batch && !custom && <button type="button" className="secondary" onClick={() => {
@@ -255,7 +259,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
             disabled={!extras.includes(item.id) && extras.length >= 3} onChange={event => {
               setExtras(event.target.checked ? [...extras, item.id] : extras.filter(id => id !== item.id)); setSlot(undefined)
             }}/> {item.title}</label>)}
-        <label>Note<textarea name="note" maxLength={500}/></label>
+        {!clinic && <label>Note<textarea name="note" maxLength={500}/></label>}
         {fields.filter(field => field.field_type !== 'FILE_UPLOAD').map(field => <label key={field.id}>{field.field_label}
           {field.field_type === 'BOOLEAN' ? <input type="checkbox" checked={Boolean(answers[field.field_label])}
             onChange={event => setAnswers({ ...answers, [field.field_label]: event.target.checked })}/> :

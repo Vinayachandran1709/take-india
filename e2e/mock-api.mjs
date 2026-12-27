@@ -178,10 +178,10 @@ http.createServer(async (request, response) => {
     });
     return reply({ [serviceId]: { date:'2030-01-07', time:'10:00' } });
   }
-  if (path === '/api/v1/services') return reply(services.map(service => ({ ...service, photos: photos.filter(photo => photo.service_id === service.id) })));
+  if (path === '/api/v1/services' || path === '/api/v1/merchants/me/quick-services') return reply(services.map(service => ({ ...service, photos: photos.filter(photo => photo.service_id === service.id) })));
   if (path === '/api/v1/staff') return reply([]);
   if (path.endsWith('/batch-schedules')) return reply([]);
-  if (path.endsWith('/custom-fields')) return reply([]);
+  if (path.endsWith('/custom-fields') || path.endsWith('/questions')) return reply([]);
   if (['/api/v1/storefront/synthetic-studio', '/api/v1/storefront/synthetic-old'].includes(path)) return reply({
     merchant: {...merchant,today:'2030-01-07'}, services: services.map(service => ({ ...service, photos: photos.filter(photo => photo.service_id === service.id) })),
     hours, categories: ['Services'], faqs: faqs.filter(item => item.is_active),
@@ -221,9 +221,15 @@ http.createServer(async (request, response) => {
     }
     return reply(booking(), 201);
   }
+  if (path === '/api/v1/merchants/me/clients/suggest') return reply([]);
+  if (path === '/api/v1/merchants/me/clients') return reply({ items:[],total:0 });
+  if (path === '/api/v1/merchants/me/next-free') return reply({
+    slots:[{ day:'2030-01-07', start_time:'10:00', end_time:'11:00', available:true }],
+    closed:false, appointment_total:null,
+  });
   if (path === '/api/v1/bookings/manual') {
     ownerBooking.customer_name = input.customer_name;
-    return reply({ owner_booking_id: bookingId, booking_reference: 'TI-SYNTHETIC-MANUAL', booking_status: 'PENDING_PAYMENT' }, 201);
+    return reply({ owner_booking_id: bookingId, booking_reference: 'TI-SYNTHETIC-MANUAL', booking_status: 'PENDING_PAYMENT', booking_date: input.booking_date, start_time: input.start_time }, 201);
   }
   if (path === `/api/v1/manage/${token}`) return reply(booking());
   if (path === '/api/v1/merchants/me/message-tasks') return reply({ items: task ? [task] : [], total: task ? 1 : 0 });

@@ -242,7 +242,7 @@ test('Stage 1 journey 7: shared class trial seat and full class', async ({ page 
   expect(demo.is_demo).toBe(true);
   await book(owner,{customer_phone:'9000000003'});
   await page.goto(storefront(owner));
-  await page.getByLabel('Class date',{exact:true}).fill(DAY);
+  await page.getByRole('button',{name:/Mon.*7|7.*Mon/}).click();
   await expect(page.getByText('Full or unavailable',{exact:true})).toBeVisible();
 });
 

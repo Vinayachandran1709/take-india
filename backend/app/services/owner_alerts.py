@@ -387,8 +387,7 @@ async def deliver_owner_alert(alert_id):
         values = result_values(result, alert.attempts, utc_now())
         email = (alert.payload or {}).get("email")
         if values["status"] != "queued" and result.error_code != "resolved" and email:
-            if not result.accepted or alert.booking_id is None:
-                values["payload"] = {"email": email}
+            values["payload"] = {"email": email}
         if alert.kind == REMINDER and merchant and values["next_attempt_at"] is not None:
             values["next_attempt_at"] = reminder_delivery_time(
                 values["next_attempt_at"], merchant.timezone

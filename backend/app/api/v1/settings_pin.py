@@ -20,7 +20,7 @@ from app.services.settings_pin import (
 )
 
 router = APIRouter(
-    prefix="/auth/pin", tags=["owner PIN"], dependencies=[Depends(require_billing_access)],
+    prefix="/auth/pin", tags=["owner PIN"],
 )
 
 
@@ -48,7 +48,7 @@ def check_password(credential, account):
         raise AppError("PASSWORD_INCORRECT", "That account password is incorrect", 403)
 
 
-@router.put("")
+@router.put("", dependencies=[Depends(require_billing_access)])
 async def change_pin(
     payload: PinChange, request: Request, response: Response,
     merchant: CurrentMerchant, db: DatabaseSession, clock: CurrentClock,

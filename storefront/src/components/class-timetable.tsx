@@ -36,7 +36,7 @@ export function ClassTimetable({ slug, services, today, lastDate, timezone }: { 
   const teachers = [...new Set(rows.map(item => item.slot.teacher_name).filter((item): item is string => Boolean(item)))].sort();
   const visible = rows.filter(item => (!service || item.service.id === service) && (!teacher || item.slot.teacher_name === teacher));
   return <section className="mt-10 rounded-3xl border border-[var(--border)] bg-white p-5 sm:p-7"><h2 className="text-xl font-bold">Class timetable</h2><p className="mt-2 text-sm text-[var(--muted)]">Live times and seats in {timezone}.</p>
-    <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-7" aria-label="Class date">
+    <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-7" role="group" aria-label="Class date">
       {Array.from({length:7},(_,offset) => {
         const value = new Date(today + "T12:00:00Z");
         value.setUTCDate(value.getUTCDate() + offset);

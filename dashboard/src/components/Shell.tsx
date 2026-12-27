@@ -107,7 +107,7 @@ function Frame({ children }: { children: ReactNode }) {
         <button className="primary mt-6 w-full" disabled={!online || billing?.locked} onClick={() => openAdd()}><Plus size={20}/>Quick add</button>
         <nav className="owner-desktop-nav mt-6 space-y-2" aria-label="Dashboard">
           {[links.today, bookingsLink, clientsLink, links.followUp, links.plans,
-            { ...links.share, label: 'Store' }, links.money, links.settings, links.billing]
+            { ...links.share, label: 'Store' }, links.money, links.settings, links.billing, links.more]
             .map(item => <NavigationLink key={item.to} item={item}/>)}
         </nav>
       </aside>

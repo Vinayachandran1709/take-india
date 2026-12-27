@@ -17,7 +17,13 @@ async function openBookingFilters(page) {
   await expect(page).toHaveURL('http://127.0.0.1:3517/dashboard');
   const response = page.waitForResponse(row => new URL(row.url()).pathname === '/api/v1/merchants/me/bookings' && new URL(row.url()).searchParams.get('limit') === '25');
   await page.goto('http://127.0.0.1:3517/dashboard/bookings');
-  return new URL((await response).url()).searchParams;
+  await response;
+  const filtered = page.waitForResponse(row => {
+    const url = new URL(row.url());
+    return url.pathname === '/api/v1/merchants/me/bookings' && url.searchParams.has('search');
+  });
+  await page.getByRole('button',{name:'Search',exact:true}).click();
+  return new URL((await filtered).url()).searchParams;
 }
 
 test('booking status filter selects friendly labels but sends exact API enums', async ({ page }) => {
@@ -48,7 +54,7 @@ test('booking status filter selects friendly labels but sends exact API enums', 
 
 test('booking filter controls retain valid dates search and checkbox query values', async ({ page }) => {
   const initial = await openBookingFilters(page);
-  expect(Object.fromEntries(initial)).toMatchObject({ period: 'today', search: '', offset: '0', limit: '25', needs_verification: 'false', refund_due: 'false' });
+  expect(Object.fromEntries(initial)).toMatchObject({ period: 'all', search: '', offset: '0', limit: '25', needs_verification: 'false', refund_due: 'false' });
   expect(initial.has('booking_status')).toBe(false);
   for (const period of ['upcoming', 'past', 'all']) {
     const response = page.waitForResponse(row => new URL(row.url()).pathname === '/api/v1/merchants/me/bookings' && new URL(row.url()).searchParams.get('limit') === '25');
@@ -193,18 +199,21 @@ test('owner manually adds with consent attestation and verifies claimed receipt'
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL('http://127.0.0.1:3517/dashboard');
   await page.goto('http://127.0.0.1:3517/dashboard/bookings');
-  await expect(page.getByRole('heading', { name: 'Add a booking', exact: true })).toBeVisible();
-  await page.getByLabel('Service', { exact: true }).selectOption({ label: 'Synthetic appointment' });
-  await page.getByLabel('Date', { exact: true }).fill('2030-01-07');
-  await page.getByLabel('Available time', { exact: true }).selectOption({ label: '10:00 AM–11:00 AM · 5 seats' });
-  await page.getByLabel('Customer name', { exact: true }).fill('Synthetic Manual');
-  await page.getByLabel('Customer phone', { exact: true }).fill('9000000003');
-  const consent = page.getByRole('checkbox', { name: 'The customer agreed that we can message them on WhatsApp about this booking.' });
+  await page.getByRole('navigation',{name:'Dashboard'}).getByRole('button',{name:'Quick add',exact:true})
+    .or(page.getByRole('button',{name:'Quick add',exact:true})).first().click();
+  const add = page.getByRole('dialog',{name:'Quick add'});
+  await add.getByRole('button',{name:'Synthetic appointment',exact:true}).click();
+  await add.getByRole('button',{name:/10:00 AM/}).first().click();
+  await add.getByLabel('Phone or name',{exact:true}).fill('9000000003');
+  await add.getByLabel('Name',{exact:true}).fill('Synthetic Manual');
+  await add.getByText('More options',{exact:true}).click();
+  await add.getByLabel('Payment',{exact:true}).selectOption('LINK');
+  const consent = add.getByRole('checkbox', { name: 'The customer agreed to WhatsApp messages about their bookings' });
   await expect(consent).not.toBeChecked();
   await consent.check();
   await page.getByRole('button', { name: 'Add booking', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'TI-SYNTHETIC-MANUAL' })).toContainText('time held for 30 minutes');
-  await expect(page.getByRole('button', { name: 'Send payment link', exact: true })).toBeVisible();
+  await expect(add.getByRole('status')).toContainText('Time held for 30 minutes');
+  await expect(add.getByRole('button', { name: 'Send on WhatsApp', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Share on WhatsApp', exact: true })).toHaveCount(0);
   if (page.viewportSize().width < 500) {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -212,6 +221,7 @@ test('owner manually adds with consent attestation and verifies claimed receipt'
     await mkdir(dir, { recursive: true });
     await page.screenshot({ path: resolve(dir, 'manual-booking.png'), fullPage: true, scale: 'css' });
   }
+  await add.getByRole('link',{name:'Open booking',exact:true}).click();
   await page.getByRole('button', { name: 'Payment received (₹25)', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('₹25 received')).toBeVisible();

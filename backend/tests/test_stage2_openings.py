@@ -1,4 +1,5 @@
 from datetime import date
+from uuid import uuid4
 
 from app.models import ScheduleException
 from tests.helpers import merchant, monday_hours, service
@@ -27,6 +28,10 @@ async def test_public_openings_use_real_slots_and_hide_closed_days(v1_client, db
             row["start_time"] for row in regular.json()["available_slots"] if row["available"]
         )
         assert reply.json()[str(option.id)] == {"date": "2030-01-07", "time": start}
-    db.add(ScheduleException(merchant_id=owner.id, booking_date=date(2030, 1, 7), kind="BLOCK_DAY"))
+    db.add(ScheduleException(
+        merchant_id=owner.id, booking_date=date(2030, 1, 7), kind="BLOCK_DAY",
+        resources=["business"], intervals=[[0, 86400]],
+        request_id=uuid4(), request_hash="synthetic-closure",
+    ))
     await db.commit()
     assert (await v1_client.get(root + "/opening-times")).json() == {}

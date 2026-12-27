@@ -132,7 +132,7 @@ test('inactive schedule identity is reusable while historical bookings and futur
   await page.goto(`${STORE}/${owner.merchant.slug}`);
   await expect(page.getByRole('button', { name:'Today',exact:true })).toHaveAttribute('aria-pressed','true');
   expect((await loaded).status()).toBe(200);
-  await expect(page.getByRole('button', {name:/Mon.*7|7.*Mon/})).toBeVisible();
+  await expect(page.getByRole('group', {name:'Class date'}).getByRole('button')).toHaveCount(7);
   const old = owner.batches[0];
   const saved = await book(owner);
   expect((await owner.call('DELETE', `/services/${owner.service.id}/batch-schedules/${old.id}`)).status()).toBe(409);

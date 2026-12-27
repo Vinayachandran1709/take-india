@@ -120,7 +120,8 @@ async def test_late_webhook_failure_still_has_idempotent_fallback(db, session_ma
     assert await owner_alerts.deliver_owner_alert(identifier) == "sent"
     async with session_maker() as audit, audit.begin():
         alert = await audit.get(MessageLog, identifier)
-        assert alert.payload is None and alert.provider_message_id == "synthetic-owner-receipt"
+        assert set(alert.payload) == {"email"}
+        assert alert.provider_message_id == "synthetic-owner-receipt"
         alert.status = "failed"
         alert.error_code = "131026"
     first, second = await asyncio.gather(
