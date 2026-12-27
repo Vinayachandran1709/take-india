@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 
 import { test, expect } from '../acceptance/fixtures.mjs';
 import { fillTime } from '../time-input.mjs';
-import { API, DASH, DAY, STORE, bookingId, book, claim, clock, createOwner, providerRoutes, result, verifyAlertPhone } from './helpers.mjs';
+import { API, DASH, DAY, STORE, bookingId, book, claim, clock, createOwner, providerRoutes, result, verifyAlertPhone, ownerSession } from './helpers.mjs';
 
 async function shot(page, filename, wide=false) {
   if (page.viewportSize().width >= 500 && !wide) return;
@@ -114,7 +114,7 @@ test('Stage 2 staff without an unlock can book and cannot change UPI, open Money
   await quick.getByRole('button',{name:'Synthetic service',exact:true}).click();
   await quick.getByRole('button',{name:'Pick a day',exact:true}).click();
   await quick.getByLabel('Date',{exact:true}).fill(DAY);
-  await quick.getByRole('button',{name:'10:00 AM',exact:true}).click();
+  await quick.getByRole('button',{name:/10:00 AM$/}).click();
   await quick.getByRole('button',{name:'Add booking',exact:true}).click();
   await expect(quick.getByRole('status')).toContainText('Booked.');
   await quick.getByRole('button',{name:'Close',exact:true}).click();
@@ -164,15 +164,53 @@ test('Stage 2 class students import and class attendance see the same household 
   await page.getByRole('link',{name:'Synthetic Student 1',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Synthetic Student 1',exact:true})).toBeVisible();
   await shot(page,'client-profile');
+  await result(await owner.call('PATCH','/services/'+owner.service.id,{demo_seats_per_session:1}));
+  for (const [name,phone,trial] of [
+    ['Synthetic One-Time Student','9000000004',false],['Synthetic Trial Student','9000000005',true],
+  ]) {
+    await page.goto(STORE+'/'+owner.merchant.slug+'/services/'+owner.service.id+'?date='+DAY);
+    if(trial) await page.getByRole('checkbox',{name:/Book a free trial seat/}).check();
+    await page.getByRole('button',{name:/10:00 AM.*11:00 AM/}).click();
+    await page.getByLabel('Full name',{exact:true}).fill(name);
+    await page.getByLabel('Mobile number',{exact:true}).fill(phone);
+    const created=page.waitForResponse(r=>r.url()===API+'/bookings/initiate' && r.request().method()==='POST');
+    await page.getByRole('button',{name:trial?'Confirm booking':'Hold my time and pay',exact:true}).click();
+    const booking=await result(await created,201);
+    if (!trial) {
+      await page.getByRole('button',{name:"I've paid",exact:true}).click();
+      await expect(page.getByText(/will check the payment and confirm/)).toBeVisible();
+      const id=await bookingId(owner,booking.booking_reference);
+      await result(await owner.call('POST','/merchants/me/bookings/'+id+'/payment/received',{received:true}));
+    } else await expect(page.getByText('Booking confirmed!',{exact:true})).toBeVisible();
+  }
   await page.goto(DASH + '/dashboard/classes/'+owner.batches[0].id+'/'+DAY);
   await expect(page.getByRole('link',{name:'Synthetic Student 1',exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Synthetic One-Time Student',exact:true})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Synthetic Trial Student',exact:true})).toBeVisible();
   await shot(page,'class-roster',true);
   await clock(page.request,'2030-01-07T05:01:00Z');
   await owner.login();
   await page.reload();
   await page.getByRole('button',{name:'Mark the rest present',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
-  await expect(page.getByText(/20 of 20 came/)).toBeVisible();
+  await expect(page.getByText(/22 of 22 came/)).toBeVisible();
+  await page.goto(DASH+'/dashboard/follow-up?tab=fees');
+  await expect(page.getByRole('heading',{name:'Synthetic Student 1',exact:true})).toBeVisible();
+  const plans=await result(await owner.call('GET','/merchants/me/plans'));
+  const student=plans.find(row=>row.person==='Synthetic Student 1');
+  expect(student.paid_till).toBe(DAY);
+  const privatePlan=await result(await owner.call('POST','/merchants/me/plans/'+student.id+'/link'));
+  await page.goto(privatePlan.url);
+  await page.getByRole('button',{name:'Pay ₹700',exact:true}).click();
+  await page.getByRole('button',{name:"I've paid",exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('will check your payment');
+  await page.goto(DASH+'/dashboard');
+  const attention=page.getByRole('region',{name:'Needs you'});
+  await attention.getByRole('button',{name:'Received',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(attention.getByRole('button',{name:'Received',exact:true})).toHaveCount(0);
+  await page.goto(privatePlan.url);
+  await expect(page.getByText(/Paid till 2030-02-/)).toBeVisible();
 });
 
 test('Stage 2 setup checklist and one request for storefront availability', async ({page}) => {
@@ -295,7 +333,7 @@ test('Stage 2 keeps the day offline and one booking survives a slow double submi
   await quick.getByRole('button',{name:'Synthetic service',exact:true}).click();
   await quick.getByRole('button',{name:'Pick a day',exact:true}).click();
   await quick.getByLabel('Date',{exact:true}).fill(DAY);
-  await quick.getByRole('button',{name:'11:00 AM',exact:true}).click();
+  await quick.getByRole('button',{name:/11:00 AM$/}).click();
   let release;
   const hold=new Promise(resolve=>{release=resolve;});
   await page.route(API+'/bookings/manual',async route=>{await hold; await route.continue();});
@@ -393,4 +431,180 @@ test('Stage 2 a repeat preview omits one conflict and cancels this and later vis
   await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Send message',exact:true}).click();
   await expect(page.getByRole('textbox',{name:'Message',exact:true})).toHaveValue(/Also cancelled:/);
   await shot(page,'repeat-cancellation-draft');
+});
+
+test('Stage 2 a ten-session plan is joined, paid, used and adjusted', async ({page}) => {
+  const owner = await createOwner(page.request, {advance:'25'});
+  const offer = await result(await owner.call('POST','/merchants/me/plan-offers',{
+    name:'Synthetic Ten Sessions', kind:'SESSIONS', price:'1500', sessions:10, valid_days:90,
+    service_ids:[owner.service.id],
+  }),201);
+  await page.goto(STORE+'/'+owner.merchant.slug+'/plans/'+offer.id);
+  await page.getByLabel('Full name',{exact:true}).fill('Synthetic Plan Buyer');
+  await page.getByLabel('Mobile number',{exact:true}).fill('9000000005');
+  await page.getByLabel('Start date',{exact:true}).fill(DAY);
+  await page.getByRole('button',{name:'Join',exact:true}).click();
+  await expect(page.getByRole('button',{name:"I've paid",exact:true})).toBeVisible();
+  await shot(page,'plan-join-payment');
+  await page.getByRole('button',{name:"I've paid",exact:true}).click();
+  await expect(page.getByText(/will check your payment/)).toBeVisible();
+  await page.getByRole('link',{name:'Save your private plan page',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Synthetic Ten Sessions',exact:true})).toBeVisible();
+  const privatePage = page.url();
+  await page.goto(DASH+'/dashboard');
+  const attention = page.getByRole('region',{name:'Needs you'});
+  await attention.getByRole('button',{name:'Received',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(attention.getByRole('button',{name:'Received',exact:true})).toHaveCount(0);
+  await page.goto(privatePage);
+  await expect(page.getByText(/10 sessions left/)).toBeVisible();
+  await shot(page,'active-private-plan');
+  await page.getByRole('link',{name:'Synthetic service',exact:true}).click();
+  await page.getByRole('button',{name:'10:00 AM',exact:true}).click();
+  await expect(page.getByText('Included in your plan',{exact:true})).toBeVisible();
+  const created=page.waitForResponse(r=>r.url()===API+'/bookings/initiate' && r.request().method()==='POST');
+  await page.getByRole('button',{name:'Confirm booking',exact:true}).click();
+  const booking=await result(await created,201);
+  await expect(page.getByText('Booking confirmed!',{exact:true})).toBeVisible();
+  await clock(page.request,'2030-01-07T05:00:00Z');
+  await page.clock.setFixedTime(new Date('2030-01-07T05:00:00Z'));
+  await owner.login();
+  const id=await bookingId(owner,booking.booking_reference);
+  await page.goto(DASH+'/dashboard/bookings/'+id);
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await page.getByRole('dialog',{name:'Finish visit'}).getByRole('button',{name:'Save',exact:true}).click();
+  await expect(page.getByText('Done',{exact:true})).toBeVisible();
+  await page.goto(privatePage);
+  await expect(page.getByText(/9 sessions left/)).toBeVisible();
+  const ownerBooking=await result(await owner.call('GET','/merchants/me/bookings/'+id));
+  expect(ownerBooking.source).toBe('PLAN');
+  expect(Boolean(ownerBooking.client_plan_id)).toBe(true);
+  await page.goto(DASH+'/dashboard/plans/'+ownerBooking.client_plan_id);
+  await page.getByRole('button',{name:'Add or take back a session',exact:true}).click();
+  const adjust=page.getByRole('dialog',{name:'Adjust sessions'});
+  await adjust.getByLabel('Change',{exact:true}).selectOption({label:'Take back one session'});
+  await adjust.getByLabel('Reason',{exact:true}).fill('Synthetic adjustment');
+  await shot(page,'plan-adjust-session');
+  await adjust.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(page.getByText(/8 sessions left/)).toBeVisible();
+  await page.goto(privatePage);
+  await expect(page.getByText(/8 sessions left/)).toBeVisible();
+});
+
+test('Stage 2 one room prevents two staff from booking the same time', async ({page}) => {
+  const owner = await createOwner(page.request);
+  const first = await result(await owner.call('POST','/staff',{name:'Synthetic First Staff'}),201);
+  const second = await result(await owner.call('POST','/staff',{name:'Synthetic Second Staff'}),201);
+  await result(await owner.call('PATCH','/services/'+owner.service.id,{staff_member_ids:[first.id,second.id]}));
+  await result(await owner.call('PATCH','/merchant/me',{station_limit:1,show_staff_to_customers:true}));
+  await book(owner,{staff_member_id:first.id,customer_name:'Synthetic First Room',start_time:'14:00'});
+  await page.goto(STORE+'/'+owner.merchant.slug+'/services/'+owner.service.id+'?date='+DAY);
+  await expect(page.getByRole('button',{name:'3:00 PM',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'2:00 PM',exact:true})).toHaveCount(0);
+  await page.clock.setFixedTime(new Date('2030-01-01T00:00:00Z'));
+  await page.goto(DASH+'/dashboard');
+  await page.getByRole('button',{name:'Quick add',exact:true}).first().click();
+  const quick=page.getByRole('dialog',{name:'Quick add'});
+  await quick.getByLabel('Phone or name').fill('9000000006');
+  await quick.getByLabel('Name',{exact:true}).fill('Synthetic Second Room');
+  await quick.getByRole('button',{name:'Synthetic service',exact:true}).click();
+  await quick.getByRole('button',{name:'Other time',exact:true}).click();
+  await quick.getByLabel('Date',{exact:true}).fill(DAY);
+  await fillTime(quick,'start','14:00');
+  await quick.getByRole('button',{name:'Add booking',exact:true}).click();
+  await expect(quick.getByRole('alert')).toContainText('All 1 places are taken at this time.');
+  await shot(page,'one-room-conflict');
+  const bookings=await result(await owner.call('GET','/merchants/me/bookings?period=all'));
+  expect(bookings.items.map(row=>row.customer_name)).toEqual(['Synthetic First Room']);
+});
+
+test('Stage 2 clinic drafts use neutral words and no private notes are requested', async ({page}) => {
+  const owner=await createOwner(page.request,{vertical:'BEAUTY_CLINIC'});
+  await book(owner,{booking_date:'2030-01-02',customer_name:'Synthetic Clinic Client',whatsapp_consent:true});
+  const follow=await book(owner,{customer_name:'Synthetic Clinic Client',whatsapp_consent:true});
+  const followId=await bookingId(owner,follow.booking_reference);
+  await page.goto(STORE+'/'+owner.merchant.slug+'/services/'+owner.service.id+'?date=2030-01-08');
+  await page.getByRole('button',{name:'10:00 AM',exact:true}).click();
+  await expect(page.getByLabel(/note/i)).toHaveCount(0);
+  const item=await result(await owner.call('GET','/merchants/me/bookings/'+followId));
+  await page.goto(DASH+'/dashboard/clients/'+item.customer_id);
+  await expect(page.getByRole('heading',{name:'Synthetic Clinic Client',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Add person',exact:true}).click();
+  await expect(page.getByLabel('Note',{exact:true})).toHaveCount(0);
+  await shot(page,'clinic-person-no-note');
+  await clock(page.request,'2030-01-06T04:00:00Z');
+  await owner.login();
+  await page.goto(DASH+'/dashboard/follow-up?tab=reminders');
+  await page.getByRole('listitem').filter({has:page.getByRole('heading',{name:'Synthetic Clinic Client',exact:true})})
+    .getByRole('button',{name:'Send',exact:true}).click();
+  const draft=page.getByRole('textbox',{name:'Message',exact:true});
+  await expect(draft).toHaveValue(/visit/i);
+  expect(await draft.inputValue()).not.toContain('Synthetic service');
+  await shot(page,'clinic-neutral-draft');
+});
+
+test('Stage 2 a new owner completes all eight setup steps', async ({page,context}) => {
+  const id=randomUUID().slice(0,8);
+  const email='synthetic-'+id+'@example.com';
+  const password=randomUUID()+randomUUID();
+  await page.goto(DASH+'/signup');
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password',{exact:true}).fill(password);
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  await expect(page.getByRole('heading',{name:/Step 2 of 4/})).toBeVisible();
+  await page.getByLabel('Business type',{exact:true}).selectOption('SALON');
+  await page.getByLabel('Business name',{exact:true}).fill('Synthetic Setup '+id);
+  await page.getByLabel('Owner name',{exact:true}).fill('Synthetic Owner');
+  await page.getByLabel('Business WhatsApp number (customers message this number)').fill('9000000001');
+  await page.getByLabel('City',{exact:true}).fill('Chennai');
+  await page.getByLabel('Booking link name').fill('synthetic-'+id);
+  await page.getByRole('button',{name:'Save business details',exact:true}).click();
+  await page.getByLabel('First service name').fill('Synthetic First Service');
+  await page.getByLabel('Do you personally provide services?').selectOption('yes');
+  await page.getByLabel('Price (₹)',{exact:true}).fill('100');
+  await page.getByRole('button',{name:'Save first service',exact:true}).click();
+  await page.getByRole('button',{name:'Finish setup',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Setup saved',exact:true})).toBeVisible();
+  const merchant=await result(await page.request.get(API+'/auth/me',{headers:{Origin:DASH}}));
+  const nonce=await result(await page.request.get(API+'/auth/csrf',{headers:{Origin:DASH}}));
+  const owner=await ownerSession(page.request,merchant,email,password,nonce.csrf_token);
+  await verifyAlertPhone(owner);
+  await page.goto(DASH+'/dashboard/setup');
+  await page.getByRole('button',{name:"I don't take advance payment",exact:true}).click();
+  await expect(page.getByRole('button',{name:"I don't take advance payment",exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:"I'm starting new",exact:true}).click();
+  await expect(page.getByRole('button',{name:"I'm starting new",exact:true})).toHaveCount(0);
+  await page.getByRole('link',{name:'Open Common questions',exact:true}).click();
+  for(const [index, question] of ['Where is it?','When do I arrive?','How do I pay?'].entries()){
+    await page.getByRole('button',{name:'Add question',exact:true}).click();
+    await page.getByLabel('Question',{exact:true}).nth(index).fill(question);
+    await page.getByLabel('Answer',{exact:true}).nth(index).fill('Synthetic answer '+(index+1));
+  }
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(page.getByRole('status')).toHaveText('Questions saved.');
+  await page.goto(DASH+'/dashboard/setup');
+  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:DASH});
+  await page.getByRole('button',{name:'Copy link',exact:true}).click();
+  await expect(page.getByText('Link copied: Done',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:"I've added typein to my phone",exact:true}).click();
+  await expect(page.getByText('typein added to the phone: Done',{exact:true})).toBeVisible();
+  const popup=page.waitForEvent('popup');
+  await page.getByRole('button',{name:'Test booking',exact:true}).click();
+  const store=await popup;
+  await providerRoutes(store);
+  await expect(store).toHaveURL(STORE+'/'+merchant.slug);
+  await store.goto(STORE+'/'+merchant.slug+'/services/'+owner.service.id+'?date='+DAY);
+  await store.getByRole('button',{name:'10:00 AM',exact:true}).click();
+  await store.getByLabel('Full name',{exact:true}).fill('Synthetic Setup Guest');
+  await store.getByLabel('Mobile number',{exact:true}).fill('9000000004');
+  await store.getByRole('button',{name:'Confirm booking',exact:true}).click();
+  await expect(store.getByText('Booking confirmed!',{exact:true})).toBeVisible();
+  await store.close();
+  await page.getByRole('button',{name:'Check for a new booking',exact:true}).click();
+  await expect(page.getByText('8 of 8',{exact:true})).toBeVisible();
+  await shot(page,'setup-complete');
+  await page.getByRole('button',{name:'Cancel this test booking',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByRole('status')).toHaveText('Test booking cancelled.');
+  await expect(page.getByText('8 of 8',{exact:true})).toBeVisible();
 });
