@@ -21,6 +21,10 @@ def overlaps(first, second):
 
 
 def conflicts(first, second):
+    if "BLOCK_HOURS" in {first.kind, second.kind}:
+        return first.kind == second.kind and any(
+            overlaps(left, right) for left in first.intervals for right in second.intervals
+        )
     shared = ("business" in first.resources or "business" in second.resources
               or bool(set(first.resources) & set(second.resources)))
     return shared and any(overlaps(a, b) for a in first.intervals for b in second.intervals)
@@ -31,6 +35,14 @@ async def exceptions_for(db, merchant_id, day):
         ScheduleException.merchant_id == merchant_id, ScheduleException.booking_date == day,
         ScheduleException.is_active.is_(True),
     ).order_by(ScheduleException.id)))
+
+
+def appointment_hours_blocked(exceptions, start, end):
+    window = interval(start, end)
+    return any(
+        item.kind == "BLOCK_HOURS" and any(overlaps(window, value) for value in item.intervals)
+        for item in exceptions
+    )
 
 
 def blocked(exceptions, start, end, *, staff_id=None):

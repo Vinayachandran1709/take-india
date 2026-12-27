@@ -6,7 +6,10 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class ExceptionDraft(BaseModel):
-    kind: Literal["CANCEL_SESSION", "CHANGE_SESSION", "EXTRA_SESSION", "BLOCK_DAY", "STAFF_OFF"]
+    kind: Literal[
+        "CANCEL_SESSION", "CHANGE_SESSION", "EXTRA_SESSION",
+        "BLOCK_DAY", "STAFF_OFF", "BLOCK_HOURS",
+    ]
     booking_date: date
     service_id: UUID | None = None
     batch_schedule_id: UUID | None = None
@@ -39,6 +42,11 @@ class ExceptionDraft(BaseModel):
             raise ValueError("Extra sessions need a class service, time and capacity")
         if self.kind == "STAFF_OFF" and self.staff_member_id is None:
             raise ValueError("Choose the staff member")
+        if self.kind == "BLOCK_HOURS" and (self.start_time is None or any((
+            self.service_id, self.batch_schedule_id, self.staff_member_id,
+            self.new_staff_member_id, self.max_capacity, self.replace_teacher,
+        ))):
+            raise ValueError("Closed hours need a start and end time for the whole business")
         if self.kind == "BLOCK_DAY" and any((self.service_id, self.batch_schedule_id,
                                              self.staff_member_id, self.start_time,
                                              self.new_staff_member_id, self.max_capacity,

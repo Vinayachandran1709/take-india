@@ -34,6 +34,8 @@ from app.services.availability_service import (
     occupied_demo_seats,
     occupying_booking,
     operating_hour_for,
+    station_bookings,
+    station_peak,
 )
 from app.services.booking_rules import (
     booking_rules,
@@ -47,6 +49,7 @@ from app.services.next_visits import next_visit_booked
 from app.services.payment_policy import amount_due_now, effective_advance_rule
 from app.services.plans import require_plan_covers
 from app.services.schedule_exceptions import (
+    appointment_hours_blocked,
     blocked,
     daily_sessions,
     exceptions_for,
@@ -191,6 +194,16 @@ async def appointment_resource(
 ) -> uuid.UUID | None:
     exceptions = await exceptions_for(db, merchant.id, booking_date)
     classes = await daily_sessions(db, merchant.id, booking_date, exceptions)
+    if appointment_hours_blocked(exceptions, start_time, end_time):
+        raise AppError("SLOT_UNAVAILABLE", "The business is closed at that time", 409)
+    limit = getattr(merchant, "station_limit", None)
+    if limit:
+        await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
+        active = await station_bookings(
+            db, merchant.id, booking_date, now_utc, exclude_booking_id=exclude_booking_id,
+        )
+        if station_peak(active, start_time, end_time, buffer_minutes) >= limit:
+            raise AppError("ROOM_FULL", f"All {limit} places are taken at this time.", 409)
     assigned_ids = list(
         await db.scalars(
             select(ServiceStaff.staff_member_id)
@@ -267,7 +280,7 @@ async def appointment_resource(
         )
         if locked_merchant is None:
             raise AppError("NOT_FOUND", "Service not found", 404)
-        if await has_overlap(
+        if not limit and await has_overlap(
             db,
             merchant_id=merchant.id,
             booking_date=booking_date,

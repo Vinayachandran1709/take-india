@@ -34,6 +34,7 @@ export type Merchant = {
   slot_interval_minutes?: number | null
   min_notice_minutes?: number | null
   buffer_minutes?: number | null
+  station_limit?: number | null
   public_booking_limit?: 3 | 5 | 10
   booking_window_days?: number | null
   upi_id: string | null

@@ -23,6 +23,7 @@ from app.models import (
 from app.models.enums import BookingMode, BookingStatus
 from app.services.booking_rules import appointments_overlap, booking_rules, booking_window_end
 from app.services.schedule_exceptions import (
+    appointment_hours_blocked,
     blocked,
     class_schedules,
     daily_sessions,
@@ -58,6 +59,36 @@ async def operating_hour_for(
 
 def local_datetime(day: date, value: time, timezone: str) -> datetime:
     return datetime.combine(day, value, tzinfo=ZoneInfo(timezone))
+
+
+async def station_bookings(db, merchant_id, day, now, *, exclude_booking_id=None):
+    """Read occupying appointments across all staff under the caller's merchant lock on writes."""
+    query = select(Booking).join(Service, and_(
+        Service.id == Booking.service_id, Service.merchant_id == Booking.merchant_id,
+    )).where(
+        Booking.merchant_id == merchant_id, Booking.booking_date == day,
+        Service.booking_mode == BookingMode.APPOINTMENT, occupying_booking(now),
+    )
+    if exclude_booking_id:
+        query = query.where(Booking.id != exclude_booking_id)
+    return list(await db.scalars(query))
+
+
+def station_peak(bookings, start, end, gap=0):
+    from app.services.schedule_exceptions import seconds
+
+    first, last = seconds(start), seconds(end) + gap * 60
+    boundary = []
+    for booking in bookings:
+        low = max(first, seconds(booking.start_time))
+        high = min(last, seconds(booking.end_time) + (booking.buffer_minutes or 0) * 60)
+        if low < high:
+            boundary.extend(((low, 1), (high, -1)))
+    peak, current = 0, 0
+    for _, change in sorted(boundary):
+        current += change
+        peak = max(peak, current)
+    return peak
 
 
 async def appointment_availability(
@@ -164,6 +195,10 @@ async def appointment_availability(
         ]
     slots: list[dict[str, Any]] = []
     duration = timedelta(minutes=minutes)
+    station_limit = getattr(merchant, "station_limit", None)
+    room_bookings = await station_bookings(
+        db, merchant.id, booking_date, now_utc, exclude_booking_id=exclude_booking_id,
+    ) if station_limit else []
     starts = []
     notice = now_utc + timedelta(minutes=rules.min_notice_minutes if customer else 0)
     interval = timedelta(minutes=rules.slot_interval_minutes)
@@ -177,7 +212,15 @@ async def appointment_availability(
     for slot_start in starts:
         slot_end = slot_start + duration
         if slot_start >= now_local:
-            if assigned_staff_ids:
+            whole_business_closed = appointment_hours_blocked(
+                exceptions, slot_start.time(), slot_end.time(),
+            )
+            room_full = bool(station_limit and station_peak(
+                room_bookings, slot_start.time(), slot_end.time(), gap,
+            ) >= station_limit)
+            if whole_business_closed or room_full:
+                available, available_staff = False, []
+            elif assigned_staff_ids:
                 available_staff = [
                     {"id": str(member.id), "name": member.name}
                     for member in staff
@@ -198,9 +241,11 @@ async def appointment_availability(
                 available = bool(available_staff)
             else:
                 available_staff = []
-                available = not blocked(exceptions, slot_start.time(), slot_end.time()) and not any(
+                available = not blocked(exceptions, slot_start.time(), slot_end.time()) and (
+                    bool(station_limit) or not any(
                     appointments_overlap(booking, slot_start.time(), slot_end.time(), gap)
                     for booking in merchant_resource_bookings
+                    )
                 )
             slots.append(
                 {
@@ -208,6 +253,8 @@ async def appointment_availability(
                     "end_time": slot_end.strftime("%H:%M"),
                     "available": available,
                     "available_staff": available_staff,
+                    **({"reason": f"All {station_limit} places are taken at this time."}
+                       if room_full else {}),
                 }
             )
     return slots

@@ -16,7 +16,9 @@ export function BookingRules({ merchant, onSaved }: {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const values = Object.fromEntries(Array.from(form, ([name, value]) => [name, Number(value)]))
+    const values = Object.fromEntries(Array.from(form, ([name, value]) => [
+      name, name === 'station_limit' && value === '' ? null : Number(value),
+    ]))
     setBusy(true); setMessage('')
     try {
       const { data } = await api.patch<Merchant>('/merchant/me', values)
@@ -41,6 +43,8 @@ export function BookingRules({ merchant, onSaved }: {
         </select></label>
         <p className="mt-1 text-sm">days ahead</p>
       </div>
+      <label>How many appointments can happen at the same time?<input name="station_limit" type="number"
+        min={1} max={50} defaultValue={merchant.station_limit ?? ''} placeholder="No limit"/></label>
       <label>Online bookings per phone in 24 hours<select name="public_booking_limit"
         defaultValue={merchant.public_booking_limit ?? 5}>
         {[3, 5, 10].map(value => <option key={value} value={value}>{value}</option>)}

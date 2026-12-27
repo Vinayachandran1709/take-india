@@ -83,6 +83,9 @@ async def plan_operation(db, merchant, operation, now):
     intervals = []
     if draft.kind == "BLOCK_DAY":
         resources, intervals = ["business"], [[0, 86400]]
+    elif draft.kind == "BLOCK_HOURS":
+        resources = ["business"]
+        intervals = [interval(draft.start_time, draft.end_time)]
     elif draft.kind == "STAFF_OFF":
         await scoped(db, StaffMember, draft.staff_member_id, merchant.id)
         resources = [f"staff:{draft.staff_member_id}"]
@@ -227,7 +230,12 @@ async def persist(db, *, commit=False):
         ) from exc
 
 
-def affects(plan, booking):
+def affects(plan, booking, service):
+    if plan.kind == "BLOCK_HOURS":
+        return service.booking_mode == BookingMode.APPOINTMENT and any(
+            overlaps(interval(booking.start_time, booking.end_time), value)
+            for value in plan.intervals
+        )
     if plan.kind == "BLOCK_DAY":
         return True
     if plan.kind == "STAFF_OFF":
@@ -270,12 +278,15 @@ async def affected_bookings(db, merchant, plan, old, operation, now, *, lock=Fal
         for booking, service in rows
         if local_datetime(booking.booking_date, booking.start_time, merchant.timezone) > now
         and any(
-            item.booking_date == booking.booking_date and affects(item, booking) for item in scopes
+            item.booking_date == booking.booking_date and affects(item, booking, service)
+            for item in scopes
         )
     ]
 
 
 async def keep_session(db, merchant, plan, operation, batch, affected, now):
+    if plan.kind == "BLOCK_HOURS":
+        return True
     if plan.kind != "CHANGE_SESSION" or batch is None:
         return False
     removing = operation.action == "remove"
@@ -469,13 +480,13 @@ async def confirm_exception(
         db.add(result)
     kept = await keep_session(db, merchant, plan, operation, batch, affected, now)
     for booking, _ in affected:
-        if kept:
+        if kept and plan.kind != "BLOCK_HOURS":
             booking.staff_member_id = (
                 plan.new_staff_member_id
                 if operation.action != "remove" and plan.replace_teacher
                 else batch.staff_member_id
             )
-        else:
+        elif not kept:
             cancel_booking(booking, now=now)
             await next_visit_cancelled(db, booking, merchant, now)
             await add_message_task(db, booking, "CANCELLED_BY_BUSINESS", now)

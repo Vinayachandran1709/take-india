@@ -129,6 +129,7 @@ class MerchantOut(ApiModel):
     upi_button_enabled: bool = False
     public_booking_limit: Literal[3, 5, 10] = 5
     review_url: str | None = None
+    station_limit: int | None = None
     slot_interval_minutes: int | None = 30
     min_notice_minutes: int | None = 60
     buffer_minutes: int | None = 0
@@ -222,6 +223,7 @@ class MerchantUpdate(ApiModel):
     upi_button_enabled: bool = False
     public_booking_limit: Literal[3, 5, 10] = 5
     review_url: str | None = Field(default=None, max_length=2048)
+    station_limit: int | None = Field(default=None, ge=1, le=50)
     slot_interval_minutes: Literal[15, 30, 60] = 30
     min_notice_minutes: Literal[0, 60, 120, 240, 720, 1440, 2880] = 60
     buffer_minutes: Literal[0, 5, 10, 15, 20, 30, 45, 60] = 0

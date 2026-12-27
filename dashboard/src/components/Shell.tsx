@@ -24,6 +24,7 @@ const links = {
   clients: { to: base + '/clients', label: 'Clients', icon: Users },
   more: { to: base + '/more', label: 'More', icon: Menu },
   services: { to: base + '/services', label: 'Services and staff', icon: Store },
+  blockTime: { to: base + '/block-time', label: 'Block time', icon: CalendarRange },
   timetable: { to: base + '/schedules', label: 'Class timetable', icon: CalendarRange },
   share: { to: base + '/share', label: 'Share', icon: LinkIcon },
   photos: { to: base + '/settings#photos', label: 'Photos', icon: Image },
@@ -54,7 +55,7 @@ export function MorePage() {
   const navigate = useNavigate()
   const hasClasses = q.data?.some(service => service.is_active && service.booking_mode === 'BATCH')
   const options = [
-    links.services, ...(hasClasses ? [links.timetable] : []), links.share,
+    links.services, ...(hasClasses ? [links.timetable] : []), links.blockTime, links.share,
     links.plans, links.followUp, links.questions, links.photos, links.settings, links.billing,
   ].filter(item => !session.merchant?.billing?.locked || item === links.billing)
   async function signOut() {
