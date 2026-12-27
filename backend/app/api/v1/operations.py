@@ -283,7 +283,9 @@ async def owner_booking_detail(row, merchant, db, now):
             Booking.merchant_id == merchant.id, Booking.series_id == booking.series_id,
             Booking.id != booking.id,
         ).order_by(Booking.booking_date, Booking.start_time, Booking.id).limit(23)))
-    client = await db.get(Customer, booking.customer_id)
+    client = await db.scalar(select(Customer).where(
+        Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
+    ))
     item.client_name = customer_name
     item.customer_id = booking.customer_id
     item.person_id = booking.person_id
@@ -1142,7 +1144,9 @@ async def change_booking_person(
         raise AppError("INVALID_STATE", "This booking's guest cannot be changed", 409)
     if bool(payload.person_id) == bool(payload.name):
         raise AppError("INVALID_PERSON", "Choose one person", 400)
-    customer = await db.get(Customer, booking.customer_id)
+    customer = await db.scalar(select(Customer).where(
+        Customer.id == booking.customer_id, Customer.merchant_id == merchant.id,
+    ))
     person = await resolve_person(
         db, merchant.id, customer, person_id=payload.person_id, name=payload.name or "",
     )

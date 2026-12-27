@@ -69,6 +69,7 @@ class PublicPlanJoin(ApiModel):
 
 class PlanDecision(ApiModel):
     action: Literal["RECEIVED", "NOT_RECEIVED", "ACTIVATE", "DECLINE"]
+    due_id: UUID | None = None
     payment: PlanReceipt | None = None
 
 

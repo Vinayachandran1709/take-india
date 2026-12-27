@@ -17,7 +17,7 @@ import { useDashboardQuery } from '../lib/useDashboardQuery'
 type ClassCard = { id: string; name: string; teacher: string | null; start_time: string;
   end_time: string; seats: number; capacity: number; unmarked: number | null }
 type Attention = { id: string; kind: 'payment' | 'plan_payment' | 'refund' | 'plan_request';
-  name: string; description: string; amount: string; day?: string; at?: string; reference?: string }
+  name: string; description: string; amount: string; day?: string; at?: string; reference?: string; due_id?: string }
 type Daily = { date: string; today: string; tomorrow: string; today_count: number; tomorrow_count: number;
   visits: OwnerBooking[]; classes: ClassCard[]; attention: Attention[]; attention_count: number;
   closed: { id: string; start_time: string | null; end_time: string | null }[];
@@ -69,13 +69,16 @@ export function TodayPage() {
   const daily = q.data
 
   async function payment(card: Attention, received: boolean) {
-    if (busy || !online || !(await confirm(received
+    const plan = card.kind === 'plan_payment'
+    if (busy || !online || (plan && !card.due_id) || !(await confirm(received
       ? 'I checked my bank or UPI app. The payment was received.'
-      : 'Payment not received. Cancel this booking?')).confirmed) return
-    const endpoint = '/merchants/me/bookings/' + card.id + '/payment/' + (received ? 'received' : 'not-received')
+      : plan ? 'Payment not received. Close this payment request?' : 'Payment not received. Cancel this booking?')).confirmed) return
+    const endpoint = plan ? '/merchants/me/plans/' + card.id + '/decision'
+      : '/merchants/me/bookings/' + card.id + '/payment/' + (received ? 'received' : 'not-received')
     setBusy(card.id); setError('')
     try {
-      await api.post(endpoint, received ? { received: true } : {})
+      await api.post(endpoint, plan ? { action: received ? 'RECEIVED' : 'NOT_RECEIVED', due_id: card.due_id }
+        : received ? { received: true } : {})
       setSaved(received ? 'Payment recorded.' : 'Payment marked not received.')
       q.reload()
     } catch (failure) { setError(errorMessage(failure)) }
@@ -117,7 +120,7 @@ export function TodayPage() {
             <p className="mt-2 font-bold">{item.name} · {rupees(item.amount)}</p>
             <p>{item.description}{item.at ? ' · ' + displayTime(item.at) : ''}</p>
             {item.reference && <p className="text-sm">UPI reference {item.reference}</p>}
-            {item.kind === 'payment' ? <div className="mt-3">
+            {item.kind === 'payment' || item.kind === 'plan_payment' ? <div className="mt-3">
               <p className="mb-2 text-sm">Check your bank or UPI app first.</p>
               <div className="grid grid-cols-2 gap-2">
                 <button className="primary" disabled={!online || !!busy} onClick={() => void payment(item,true)}>

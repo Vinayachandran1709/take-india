@@ -6,7 +6,7 @@ test('early-access transport remains separate from V1 with explicit acknowledgem
   await verifySeparateWaitlist(page);
 });
 
-const tabs = [['Today', 'Today'], ['Bookings', 'Bookings'], ['Clients', 'Customers'],
+const tabs = [['Today', 'Today'], ['Bookings', 'Bookings'], ['Clients', 'Clients'],
   ['Services and staff', 'Services & staff'], ['Settings', 'Business settings'], ['Billing', 'Your subscription']];
 async function openTab(page, name) {
   if (['Today','Bookings','Clients'].includes(name)) {
@@ -58,6 +58,7 @@ test('cold auth warm tabs deep links and delayed or failed revalidation keep usa
     if (new URL(route.request().url()).searchParams.get('period') === 'past') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'SYNTHETIC_UNAVAILABLE', message: 'Synthetic temporary failure' } }) });
     return route.continue();
   });
+  await page.getByRole('button',{name:'Search',exact:true}).click();
   await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('past');
   await expect(page.getByRole('alert').filter({ hasText: 'Synthetic temporary failure' })).toBeVisible();
   expect(await page.getByText(booking.booking_reference, { exact: false }).isVisible()).toBe(false);
@@ -69,7 +70,7 @@ test('cold auth warm tabs deep links and delayed or failed revalidation keep usa
   await expect(page.getByRole('heading', { name: 'Bookings', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Clients', exact: true }).click();
   await page.goBack(); await expect(page.getByRole('heading', { name: 'Bookings', exact: true })).toBeVisible();
-  await page.goForward(); await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
+  await page.goForward(); await expect(page.getByRole('heading', { name: 'Clients', exact: true })).toBeVisible();
   await page.keyboard.press('Tab');
   expect(await page.locator(':focus').count()).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -102,7 +103,8 @@ test('late GETs cannot undo mutations or expose another merchant after logout an
     await route.fulfill({ response });
   });
   await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await oldCaptured.done;
-  await page.getByRole('button', { name: 'Cancel booking', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button', { name: 'Cancel booking', exact: true }).click();
   await page.getByRole('button', { name: 'We need to cancel', exact: true }).click();
   await expect(page.getByRole('list').getByText('Cancelled', { exact: true })).toBeVisible();
   oldRead.release();
@@ -122,7 +124,8 @@ test('late GETs cannot undo mutations or expose another merchant after logout an
   try {
     const b = await createOwner(context.request);
     const second = await book(b);
-    await page.getByRole('button', { name: 'Sign out', exact: true }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
     expect(await page.getByText(first.booking_reference, { exact: false }).isVisible()).toBe(false);
     await signIn(page, b, false);

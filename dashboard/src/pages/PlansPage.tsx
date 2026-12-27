@@ -112,7 +112,8 @@ export function PlanPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const values = new FormData(event.currentTarget)
-    if (mode === 'PAY') void post('/decision', { action: 'RECEIVED', payment: { amount: values.get('amount'),
+    if (mode === 'PAY') void post('/decision', { action: 'RECEIVED', due_id: data?.due?.status === 'CLAIMED' ? data.due.id : undefined,
+      payment: { amount: values.get('amount'),
       method: values.get('method'), covers_till: values.get('covers_till') || null, request_id: values.get('request_id') } })
     if (mode === 'SESSIONS') void post('/sessions', { reason: values.get('reason'), change: Number(values.get('change')) })
     if (mode === 'END') {
@@ -135,7 +136,7 @@ export function PlanPage() {
       <h2>{data.due?.status === 'CLAIMED' ? 'Payment to check' : 'New plan request'}</h2>
       {data.due?.status === 'CLAIMED' ? <><p>Check your bank or UPI app first. {rupees(data.due.amount)}</p>
         <button className="primary" disabled={busy} onClick={() => { setPaymentId(crypto.randomUUID()); setMode('PAY') }}>Received</button>
-        <button className="secondary" disabled={busy} onClick={() => void post('/decision',{action:'NOT_RECEIVED'})}>Not received</button></> : <>
+        <button className="secondary" disabled={busy} onClick={() => void post('/decision',{action:'NOT_RECEIVED',due_id:data.due?.id})}>Not received</button></> : <>
         <button className="secondary" disabled={busy} onClick={() => void post('/decision',{action:'ACTIVATE'})}>Accept without payment</button>
         <button className="secondary" disabled={busy} onClick={() => void post('/decision',{action:'DECLINE'})}>Decline</button></>}</section>}
     <section className="panel"><h2>Payment history</h2>{data.entries.map(entry => <div className="my-2 flex flex-wrap items-center gap-3" key={entry.id}>

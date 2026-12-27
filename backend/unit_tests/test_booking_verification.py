@@ -100,8 +100,12 @@ async def test_replay_guard_locks_hash_before_lookup_and_rejects_before_booking(
             assert "pg_advisory_xact_lock" in str(query)
             calls.append("lock")
         async def scalar(self, query):
+            if "client_plans.request_id" in str(query):
+                assert next(iter(query.compile().params.values())).hex == "a" * 32
+                calls.append("plan")
+                return None
             assert "bookings.captcha_token_hash" in str(query)
-            calls.append("lookup")
+            calls.append("booking")
             return uuid4()
     payload = BookingInitiateRequest(service_id=uuid4(), customer_name="Synthetic Customer",
         customer_phone="9000000002", booking_date="2030-01-02", start_time="10:00")
@@ -109,7 +113,7 @@ async def test_replay_guard_locks_hash_before_lookup_and_rejects_before_booking(
         await confirmed_bookings.create_confirmed_booking(payload, "a" * 64, Database(),
             lambda: NOW, Response(), BackgroundTasks())
     assert result.value.code == "VERIFICATION_REQUIRED"
-    assert calls == ["lock", "lookup", "rollback"]
+    assert calls == ["lock", "booking", "plan", "rollback"]
     ddl = str(CreateTable(Booking.__table__).compile(dialect=postgresql.dialect()))
     assert "UNIQUE (captcha_token_hash)" in ddl
 

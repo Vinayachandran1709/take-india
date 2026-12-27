@@ -29,6 +29,9 @@ class FakeResult:
     def one_or_none(self):
         return self.row
 
+    def all(self):
+        return self.row
+
 
 class FakeDatabase:
     def __init__(self, booking, service, merchant, *, schedule=None, occupied_count=0):
@@ -38,12 +41,22 @@ class FakeDatabase:
         self.schedule = schedule
         self.occupied_count = occupied_count
         self.hours = SimpleNamespace(is_closed=False, open_time=time(9), close_time=time(18))
-        self.customer = SimpleNamespace(phone_number="+919876543210", full_name="A Customer")
+        self.customer = SimpleNamespace(
+            phone_number="+919876543210", full_name="A Customer",
+            messages_ok_at=booking.whatsapp_consent_at, messages_stopped_at=None,
+        )
         self.statements = []
         self.commits = 0
 
     async def execute(self, statement):
         self.statements.append(statement)
+        query = str(statement)
+        if "sum(bookings.seats)" in query:
+            assert self.merchant.id in statement.compile().params.values()
+            return FakeResult([(self.schedule.id, self.occupied_count)])
+        if "FROM plan_batches" in query:
+            assert self.merchant.id in statement.compile().params.values()
+            return FakeResult([])
         if self.booking is None:
             return FakeResult(None)
         return FakeResult((self.booking, self.service, self.merchant))
@@ -57,6 +70,8 @@ class FakeDatabase:
             return self.hours
         if "FROM customers" in query:
             return self.customer
+        if "FROM next_visits" in query:
+            return None
         return self.schedule
 
     async def scalars(self, statement):
@@ -119,6 +134,7 @@ def booking_data(*, mode=BookingMode.APPOINTMENT):
         batch_schedule_id=None,
         staff_member_id=None,
         whatsapp_consent_at=NOW,
+        person_id=None, client_plan_id=None, seats=1,
         hold_expires_at=None,
     )
     return token, booking, service, merchant
@@ -134,6 +150,11 @@ async def test_manage_get_exposes_only_booking_details_and_policy_flags():
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["referrer-policy"] == "no-referrer"
     assert response.json() == {
+        "person_name": None,
+        "attendee_names": [],
+        "plan_name": None,
+        "seats": 1,
+        "before_visit_note": None,
         "customer_cancellations_allowed": True,
         "refund_resolution": None,
         "total_amount": "0",

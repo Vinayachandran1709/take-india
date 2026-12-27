@@ -31,6 +31,7 @@ class AuthDatabase:
             business_type="SALON", owner_name="Synthetic Owner", phone_number="+919000000001",
             email="owner@example.com", password_hash=security.hash_password(self.password),
             timezone="Asia/Kolkata", is_active=True, auth_version=0, onboarding_status="complete",
+            monthly_report_email=True, public_booking_limit=5, setup_marks={},
             change_cutoff_hours=24, trial_ends_at=self.now + timedelta(days=30),
             subscription_status="trialing", cancel_at_period_end=False,
             created_at=self.now, updated_at=self.now)
@@ -117,6 +118,13 @@ class AuthDatabase:
             if getattr(item, column.name, None) is None and column.default is not None:
                 if column.default.is_scalar:
                     setattr(item, column.name, column.default.arg)
+        if isinstance(item, Merchant):
+            if item.monthly_report_email is None:
+                item.monthly_report_email = True
+            if item.public_booking_limit is None:
+                item.public_booking_limit = 5
+            if item.setup_marks is None:
+                item.setup_marks = {}
         if hasattr(item, "created_at") and item.created_at is None:
             item.created_at = self.now
         if hasattr(item, "updated_at") and item.updated_at is None:

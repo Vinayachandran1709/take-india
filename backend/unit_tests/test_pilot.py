@@ -83,7 +83,7 @@ def test_maps(url):
 @pytest.mark.parametrize(
     "capacity,start,keep", [(2, 10, True), (3, 10, True), (1, 10, False), (2, 11, False)]
 )
-def test_change_session(capacity, start, keep):
+async def test_change_session(capacity, start, keep, monkeypatch):
     plan = Row(
         kind="CHANGE_SESSION",
         start_time=start,
@@ -93,7 +93,17 @@ def test_change_session(capacity, start, keep):
     )
     batch = Row(id=1, start_time=10, end_time=12, max_capacity=2)
     booked = Row(batch_schedule_id=1, booking_date=NOW.date(), start_time=10, end_time=12)
-    assert keep_session(plan, Row(action="create"), batch, [(booked, None)] * 2) is keep
+    db, merchant = object(), Row(id=1)
+
+    async def occupied(session, merchant_id, schedules, day, now):
+        assert session is db and merchant_id == merchant.id
+        assert set(schedules) == {batch.id} and day == NOW.date() and now == NOW
+        return {batch.id: (2, 0)}
+
+    monkeypatch.setattr("app.api.v1.schedule_exceptions.class_seat_counts", occupied)
+    result = await keep_session(db, merchant, plan, Row(action="create"), batch,
+                                [(booked, None)] * 2, NOW)
+    assert result is keep
 
 
 def test_retain_requires_customer_and_disclosure():

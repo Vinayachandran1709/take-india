@@ -49,14 +49,12 @@ test('studio trial uses shared capacity and appears on the owner class roster', 
   const rosterPath = `/merchants/me/bookings?period=all&class_date=${DAY}&class_schedule_id=${owner.batches[0].id}`;
   const roster = await result(await owner.call('GET', rosterPath));
   expect(roster.items.map(item => item.is_demo)).toEqual([true]);
-  await page.goto(`${DASH}/dashboard/schedules`);
-  await page.getByText('Attendance roster', { exact: true }).click();
-  await page.getByLabel('Class date').fill(DAY);
+  await page.goto(`${DASH}/dashboard/classes/${owner.batches[0].id}/${DAY}`);
   const row = page.getByRole('listitem').filter({ hasText: 'Synthetic Trial' });
   await expect(row.getByText('Synthetic Trial', { exact: true })).toBeVisible();
   expect(roster.items[0].can_mark_attendance).toBe(false);
-  await expect(row.getByRole('button', { name: 'Attended', exact: true })).toHaveCount(0);
-  await expect(row.getByRole('button', { name: 'No-show', exact: true })).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Present', exact: true })).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Absent', exact: true })).toHaveCount(0);
   if (page.viewportSize().width < 500) {
     await page.setViewportSize({ width: 390, height: 844 });
     const shots = path.resolve('..', 'work', 'stage-1-screens');

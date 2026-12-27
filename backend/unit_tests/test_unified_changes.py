@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1 import operations
+from app.models import MoneyEntry
 from app.models.enums import BookingMode, BookingStatus
 from app.services.change_policy import cancel_booking, customer_permissions
 from unit_tests.test_owner_operations import Database, Result, client_for, synthetic
@@ -72,22 +73,32 @@ class OwnerDatabase(Database):
             title="Synthetic Service", booking_mode=BookingMode.APPOINTMENT, is_active=True,
         )
         self.added = []
-        self.lookup_failure = False
+        self.money_entries = []
+        self.fail_post_commit_lookup = False
 
     async def execute(self, query):
         self.queries.append(query)
-        result = Result([])
-        result.one_or_none = lambda: ((self.booking, self.service) if self.booking else None)
-        return result
+        sql = str(query)
+        if "FROM money_entries" in sql:
+            assert self.merchant.id in query.compile().params.values()
+            amounts = [entry.amount for entry in self.money_entries if not entry.voided_at]
+            return Result([(sum(amounts), len(amounts))])
+        return Result([(self.booking, self.service)] if self.booking else [])
 
     async def scalar(self, query):
-        if self.lookup_failure:
-            assert self.commits == 1
+        if self.fail_post_commit_lookup and self.commits:
             raise SQLAlchemyError("Synthetic lookup failure")
+        if "FROM money_entries" in str(query):
+            self.queries.append(query)
+            assert self.merchant.id in query.compile().params.values()
+            return self.money_entries[0] if self.money_entries else None
         return await super().scalar(query)
 
     def add(self, value):
-        self.added.append(value)
+        if isinstance(value, MoneyEntry):
+            self.money_entries.append(value)
+        else:
+            self.added.append(value)
 
 
 async def test_owner_cancel_makes_one_business_cancellation_draft():
@@ -104,9 +115,9 @@ async def test_owner_cancel_makes_one_business_cancellation_draft():
     assert db.merchant.id in db.queries[0].compile().params.values()
 
 
-async def test_owner_cancel_survives_notification_lookup_failure():
+async def test_owner_cancel_does_not_depend_on_a_post_commit_notification_lookup():
     db = OwnerDatabase()
-    db.lookup_failure = True
+    db.fail_post_commit_lookup = True
     async with client_for(db) as client:
         result = await client.post(f"/api/v1/merchants/me/bookings/{db.booking.id}/cancel")
     assert result.status_code == 200
@@ -157,6 +168,7 @@ async def test_owner_cancel_absent_booking_and_consent_are_safe():
     db = OwnerDatabase()
 
     db.booking.whatsapp_consent_at = None
+    db.customer.messages_ok_at = None
     async with client_for(db) as client:
         result = await client.post(f"/api/v1/merchants/me/bookings/{db.booking.id}/cancel")
         db.booking = None

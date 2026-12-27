@@ -109,14 +109,18 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     await expect(page.getByRole('heading', { name: 'Manage your booking', exact: true })).toBeVisible();
 
     await page.goto(`${DASH}/dashboard/bookings`);
-    await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('all');
+    await page.getByRole('button',{name:'Search',exact:true}).click();
+    await expect(page.getByRole('combobox',{name:'Dates',exact:true})).toHaveValue('all');
     const row = page.getByRole('listitem').filter({ has: page.getByText(customerBooking.booking_reference, { exact: false }) });
     if (mode === 'BATCH') {
-      await row.getByRole('button', { name: 'Payment received (₹25)', exact: true }).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
+      await row.getByRole('button',{name:'More',exact:true}).click();
+      await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button', { name: 'Payment received (₹25)', exact: true }).click();
+      await page.getByRole('dialog',{name:'I checked my bank or UPI app. The payment was received.'}).getByRole('button', { name: 'Continue', exact: true }).click();
+      await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Close',exact:true}).click();
       await expect(row.getByText('₹25 received', { exact: true })).toBeVisible();
     }
-    await row.getByRole('button', { name: 'Reschedule', exact: true }).click();
+    await row.getByRole('button',{name:'More',exact:true}).click();
+    await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button', { name: 'Reschedule', exact: true }).click();
     const change = page.getByRole('form', { name: 'Reschedule booking', exact: true });
     const newDate = mode === 'BATCH' ? '2030-01-14' : '2030-01-08';
     await change.getByLabel('New date', { exact: true }).fill(newDate);
@@ -133,35 +137,36 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
     const movedDate = mode === 'BATCH' ? /^Mon, 14 Jan, .* to / : /^Tue, 8 Jan, .* to /;
     await expect(page.locator('dd').filter({ hasText: movedDate })).toBeVisible();
     await page.goto(`${DASH}/dashboard/bookings`);
-    await page.getByRole('combobox', { name: 'Dates', exact: true }).selectOption('all');
-    const manual = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add booking', exact: true }) });
-    await manual.getByLabel('Service', { exact: true }).selectOption(owner.service.id);
-    await manual.getByLabel('Date', { exact: true }).fill(DAY);
-    await expect(manual.getByLabel('Available time', { exact: true })).toBeVisible();
-    await manual.getByLabel('Available time', { exact: true }).selectOption({ index: 1 });
-    await manual.getByLabel('Customer name', { exact: true }).fill('Synthetic Manual Customer');
-    await manual.getByLabel('Customer phone', { exact: true }).fill('9000000003');
-    await expect(manual.getByRole('checkbox', { name: 'The customer agreed that we can message them on WhatsApp about this booking.' })).not.toBeChecked();
+    await page.getByRole('button',{name:'Quick add',exact:true}).first().click();
+    const manual = page.getByRole('dialog',{name:'Quick add'});
+    await manual.getByRole('button',{name:owner.service.title,exact:true}).click();
+    await manual.getByRole('button',{name:'Pick a day',exact:true}).click();
+    await manual.getByLabel('Date',{exact:true}).fill(DAY);
+    await manual.getByRole('button',{name:/10:00 AM/}).first().click();
+    await manual.getByLabel('Phone or name',{exact:true}).fill('9000000003');
+    await manual.getByLabel('Name',{exact:true}).fill('Synthetic Manual Customer');
+    await expect(manual.getByRole('checkbox', { name: 'The customer agreed to WhatsApp messages about their bookings' })).not.toBeChecked();
     const manualCreated = page.waitForResponse(response => response.url() === `${API}/bookings/manual` && response.request().method() === 'POST');
     await manual.getByRole('button', { name: 'Add booking', exact: true }).click();
     const savedManual = await result(await manualCreated, 201);
-    const manualRow = page.getByRole('listitem').filter({ has: page.getByText(savedManual.booking_reference, { exact: false }) });
+    await manual.getByRole('link',{name:'Open booking',exact:true}).click();
+    const manualRow = page.getByRole('article').filter({ has: page.getByText(savedManual.booking_reference, { exact: false }) });
     await expect(manualRow).toBeVisible();
-    await expect(manualRow.getByRole('button', { name: 'Mark attended', exact: true })).toHaveCount(0);
-    await expect(manualRow.getByRole('button', { name: 'Mark no-show', exact: true })).toHaveCount(0);
+    await expect(manualRow.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0);
+    await expect(manualRow.getByRole('button', { name: "Didn't come", exact: true })).toHaveCount(0);
     if (mode === 'APPOINTMENT' && page.viewportSize().width < 500) {
       await page.setViewportSize({ width: 390, height: 844 });
       const shots = resolve('..', 'work', 'stage-1-screens');
       await mkdir(shots, { recursive: true });
       await page.screenshot({ path: resolve(shots, 'go-live-future-booking-card.png'), fullPage: true, scale: 'css' });
     }
-    if (mode === 'BATCH') await expect(manualRow.getByText('Demo', { exact: true })).toBeVisible();
+    if (mode === 'BATCH') await expect(manualRow.getByText('Free trial', { exact: true })).toBeVisible();
     await clock(owner.request, '2030-01-07T12:00:00+00:00');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await manualRow.getByRole('button', { name: 'Mark attended', exact: true }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
+    await manualRow.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.getByRole('dialog',{name:'Finish visit'}).getByRole('button', { name: 'Save', exact: true }).click();
     await expect(manualRow.getByText('Attended', { exact: true })).toBeVisible();
-    await page.getByRole('link', { name: 'Clients', exact: true }).click();
+    await page.goto(DASH + '/dashboard/clients');
     await expect(page.getByText(`Last visit: ${DAY}`, { exact: true })).toBeVisible();
     const csv = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export CSV', exact: true }).click();

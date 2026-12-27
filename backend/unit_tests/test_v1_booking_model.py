@@ -187,10 +187,10 @@ async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
 
     from app.services import quick_add
 
-    merchant = SimpleNamespace(id=uuid4())
+    merchant = SimpleNamespace(id=uuid4(), timezone="Asia/Kolkata")
     service_id = uuid4()
     booking = SimpleNamespace(
-        id=uuid4(),
+        id=uuid4(), merchant_id=merchant.id,
         booking_reference="TI-20300107-OWNERTEST1",
         booking_status=BookingStatus.CONFIRMED,
         payment_status=PaymentStatus.PENDING,
@@ -212,6 +212,10 @@ async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
 
         async def execute(self, _statement):
             pass
+
+        async def get(self, model, identifier):
+            assert model.__name__ == "Merchant" and identifier == merchant.id
+            return merchant
 
         async def commit(self):
             seen.append("commit")
@@ -272,6 +276,11 @@ async def test_v1_http_response_issues_a_hashed_management_token(monkeypatch):
 
         async def __aexit__(self, *_):
             return False
+
+        async def scalar(self, query):
+            assert "FROM customers" in str(query)
+            assert booking.merchant_id in query.compile().params.values()
+            return None
 
     async def override_db():
         yield Database()

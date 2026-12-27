@@ -119,8 +119,10 @@ test('refund and checkbox controls keep their labels beside them and show the up
   await capture390(page, 'stage-1-staging-services');
 
   await page.getByRole('link', { name: 'Bookings', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Add a booking', exact: true })).toBeVisible();
-  const consent = page.getByRole('checkbox', { name: 'The customer agreed that we can message them on WhatsApp about this booking.' });
+  await page.getByRole('button',{name:'Quick add',exact:true}).first().click();
+  await expect(page.getByRole('dialog',{name:'Quick add'})).toBeVisible();
+  const consent = page.getByRole('checkbox', { name: 'The customer agreed to WhatsApp messages about their bookings' });
+  await page.getByRole('dialog',{name:'Quick add'}).getByLabel('Phone or name').fill('9000000003');
   await expect(consent.locator('..')).toHaveCSS('display', 'flex');
   await capture390(page, 'stage-1-staging-add-booking');
 });
@@ -216,7 +218,8 @@ test('customer opens business WhatsApp and owner opens the draft without an auto
   await expect(page.getByRole('heading', { name: /Messages to send/ })).toHaveCount(0);
   await expect(page.getByText(/Delivered|Message sent/)).toHaveCount(0);
   await page.goto(DASH + '/dashboard/bookings/' + id);
-  await page.getByRole('button', { name: 'Send reminder', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button', { name: 'Send reminder', exact: true }).click();
   await expect(draft.getByRole('button', { name: 'Copy message', exact: true })).toBeVisible();
   await expect(draft.getByRole('button', { name: 'Not needed', exact: true })).toHaveCount(0);
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
@@ -324,9 +327,11 @@ test('owner can replace a private link and the earlier link stops working', asyn
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
     configurable: true, value: { writeText: value => { window.mockCopiedLink = value; return Promise.resolve(); } },
   }));
-  await page.getByRole('button', { name: 'Make a new link', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveAccessibleName('All old links for this booking will stop working. Continue?');
-  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button', { name: 'Make a new link', exact: true }).click();
+  const check = page.getByRole('dialog',{name:'All old links for this booking will stop working. Continue?'});
+  await expect(check).toBeVisible();
+  await check.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('New link copied. Old links no longer work.', { exact: true })).toBeVisible();
   const replacement = await page.evaluate(() => window.mockCopiedLink);
   await page.goto('/manage/' + original);
@@ -378,17 +383,25 @@ test('payment cards show the agreed wording for each payment and refund state', 
     if (!index) await login(page, detail);
     else await page.reload();
     for (const message of sample.text) await expect(page.getByText(message, { exact: true })).toBeVisible();
-    for (const button of sample.buttons ?? []) await expect(page.getByRole('button', { name: button, exact: true })).toBeVisible();
+    const secondary = new Set(['Customer does not want messages','Remaining ₹75 received','Money returned',
+      'Payment never arrived','Keep the money (customer accepted this rule)']);
+    for (const button of (sample.buttons ?? []).filter(value=>!secondary.has(value)))
+      await expect(page.getByRole('button', { name: button, exact: true })).toBeVisible();
+    await page.getByRole('button',{name:'More',exact:true}).click();
+    const actions = page.getByRole('dialog',{name:'More booking actions'});
+    for (const button of (sample.buttons ?? []).filter(value=>secondary.has(value)))
+      await expect(actions.getByRole('button', { name: button, exact: true })).toBeVisible();
     for (const button of sample.hide ?? []) await expect(page.getByRole('button', { name: button, exact: true })).toHaveCount(0);
     if (sample.name === 'claim-agreed-rule-verified') {
       await expect(page.getByText('Return ₹25 to the customer.', { exact: true })).toHaveCount(0);
     }
     await expect(page.getByText(/receipt unverified|offline refund review|Payment needs owner verification/)).toHaveCount(0);
     if (sample.name === 'duplicate-reference') {
-      await page.getByRole('button', { name: 'Customer does not want messages', exact: true }).click();
-      await expect(page.getByRole('dialog')).toHaveAccessibleName('Stop preparing WhatsApp messages for this client?');
-      await page.getByRole('dialog').getByRole('button', { name: 'Go back', exact: true }).click();
+      await actions.getByRole('button', { name: 'Customer does not want messages', exact: true }).click();
+      await expect(page.getByRole('dialog',{name:'Stop preparing WhatsApp messages for this client?'})).toBeVisible();
+      await page.getByRole('dialog',{name:'Stop preparing WhatsApp messages for this client?'}).getByRole('button', { name: 'Go back', exact: true }).click();
     }
+    await actions.getByRole('button',{name:'Close',exact:true}).click();
     await capture390(page, 'booking-card-' + sample.name);
   }
 });
@@ -424,7 +437,7 @@ test('both private views can move a legacy request inside a later time window', 
   await expect(page.getByText(/3:15 PM to 4:15 PM/)).toBeVisible();
 
   await login(page, '/dashboard/bookings/' + id);
-  await page.getByRole('button', { name: 'Reschedule', exact: true }).click();
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
   const form = page.getByRole('form', { name: 'Reschedule booking', exact: true });
   await form.getByRole('combobox', { name: 'Available time window', exact: true }).selectOption({ label: '2:00 PM–5:00 PM' });
   await fillTime(form, 'New start time', '16:15');

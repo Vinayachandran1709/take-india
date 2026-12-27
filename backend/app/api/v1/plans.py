@@ -416,17 +416,22 @@ async def decide_plan(
     clock: CurrentClock,
 ):
     plan = await owned_plan(db, merchant, plan_id)
-    due = await db.scalar(
-        select(PlanDue)
-        .where(
-            PlanDue.client_plan_id == plan.id,
-            PlanDue.merchant_id == merchant.id,
-            PlanDue.status == "CLAIMED",
-        )
-        .order_by(PlanDue.created_at.desc())
-        .limit(1)
-        .with_for_update()
+    dues = select(PlanDue).where(
+        PlanDue.client_plan_id == plan.id, PlanDue.merchant_id == merchant.id,
     )
+    if payload.due_id:
+        if payload.action not in {"RECEIVED", "NOT_RECEIVED"}:
+            raise AppError("INVALID_STATE", "Choose how to record this payment", 400)
+        due = await db.scalar(dues.where(PlanDue.id == payload.due_id).with_for_update())
+        if due is None:
+            raise AppError("NOT_FOUND", "Payment not found", 404)
+        if due.status == payload.action:
+            return {"status": plan.status}
+        if due.status != "CLAIMED":
+            raise AppError("INVALID_STATE", "This payment is no longer waiting for a check", 409)
+    else:
+        due = await db.scalar(dues.where(PlanDue.status == "CLAIMED")
+                              .order_by(PlanDue.created_at.desc()).limit(1).with_for_update())
     if payload.action in {"NOT_RECEIVED", "DECLINE"}:
         if due:
             due.status, due.closed_at = "NOT_RECEIVED", clock()

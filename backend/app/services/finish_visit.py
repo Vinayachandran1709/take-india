@@ -19,9 +19,15 @@ from app.services.money_entries import (
 )
 
 
+async def visit_customer(db, booking):
+    return await db.scalar(select(Customer).where(
+        Customer.id == booking.customer_id, Customer.merchant_id == booking.merchant_id,
+    ))
+
+
 async def update_last_visit(db, booking):
     await db.flush()
-    customer = await db.get(Customer, booking.customer_id)
+    customer = await visit_customer(db, booking)
     if customer is not None:
         customer.last_visit_date = await db.scalar(select(func.max(Booking.booking_date)).where(
             Booking.merchant_id == booking.merchant_id, Booking.customer_id == booking.customer_id,
@@ -114,7 +120,7 @@ async def finish_visit(db, merchant, booking, payload, now):
     if payload.attended:
         await save_next_visit(db, booking, payload.next_visit_on, now)
         if payload.offers_consent:
-            customer = await db.get(Customer, booking.customer_id)
+            customer = await visit_customer(db, booking)
             customer.offers_opt_in_at = now
             customer.offers_opt_in_version = "stage-2-owner"
             customer.offers_opt_out_at = None

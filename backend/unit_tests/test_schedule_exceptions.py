@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.api.v1 import schedule_exceptions as endpoints
-from app.models import BatchSchedule, Booking, ScheduleException, Service, StaffMember
+from app.models import BatchSchedule, Booking, NextVisit, ScheduleException, Service, StaffMember
 from app.models.enums import BookingMode, BookingStatus
 from app.schemas.exceptions import ExceptionDraft, ExceptionOperation
 from app.services.availability_service import get_availability
@@ -32,6 +32,7 @@ class ExceptionDatabase:
         self.booking.end_time = time(12)
         self.booking.staff_member_id = None
         self.booking.batch_schedule_id = self.batch.id
+        self.booking.seats = 1
         self.booking.advance_status, self.booking.refund_due = "CLAIMED", False
         self.bookings = [self.booking]
         self.teachers = {
@@ -57,6 +58,9 @@ class ExceptionDatabase:
             return next((item for key, item in self.teachers.items() if key in values), None)
         if entity is Booking:
             return uuid4() if self.appointment_conflict else None
+        if entity is NextVisit:
+            assert self.merchant.id in values
+            return None
         raise AssertionError("Unmocked scalar query")
 
     async def scalars(self, query):
@@ -70,9 +74,18 @@ class ExceptionDatabase:
 
     async def execute(self, query):
         self.queries.append(query)
-        if "count(" in str(query):
-            return Result([(self.batch.id, sum(
-                item.booking_status == BookingStatus.CONFIRMED for item in self.bookings))])
+        if "sum(bookings.seats)" in str(query):
+            params = query.compile().params.values()
+            assert self.merchant.id in params
+            schedules = next(value for value in params if isinstance(value, (set, list, tuple))
+                             and any(b.id in value for b in self.batches))
+            return Result([(schedule, sum(
+                item.seats for item in self.bookings if item.batch_schedule_id == schedule
+                and item.booking_status == BookingStatus.CONFIRMED
+            )) for schedule in schedules])
+        if "FROM plan_batches" in str(query):
+            assert self.merchant.id in query.compile().params.values()
+            return Result([])
         if query.column_descriptions[0]["entity"] is Booking:
             return Result([
                 (item, self.service) for item in sorted(self.bookings, key=lambda x: x.id)
@@ -85,6 +98,8 @@ class ExceptionDatabase:
             item.id = uuid4()
             self.records.append(item)
         elif isinstance(item, BatchSchedule):
+            if item.id is None:
+                item.id = uuid4()
             self.batches.append(item)
         else:
             raise AssertionError("Unmocked insert")
@@ -292,13 +307,23 @@ def test_staff_off_and_cancel_change_the_resolved_class_without_mutating_templat
 
 
 def test_resource_overlap_is_half_open_and_independent_resources_can_coexist():
-    first = SimpleNamespace(resources=["staff:synthetic-a"], intervals=[[36000, 39600]])
-    adjacent = SimpleNamespace(resources=first.resources, intervals=[[39600, 43200]])
-    different = SimpleNamespace(resources=["staff:synthetic-b"], intervals=first.intervals)
-    block = SimpleNamespace(resources=["business"], intervals=[[0, 86400]])
+    first = SimpleNamespace(
+        kind="STAFF_OFF", resources=["staff:synthetic-a"], intervals=[[36000, 39600]],
+    )
+    adjacent = SimpleNamespace(
+        kind="STAFF_OFF", resources=first.resources, intervals=[[39600, 43200]],
+    )
+    different = SimpleNamespace(
+        kind="STAFF_OFF", resources=["staff:synthetic-b"], intervals=first.intervals,
+    )
+    block = SimpleNamespace(kind="BLOCK_DAY", resources=["business"], intervals=[[0, 86400]])
     assert not conflicts(first, adjacent)
     assert not conflicts(first, different)
     assert conflicts(first, block)
+    hours = SimpleNamespace(kind="BLOCK_HOURS", resources=["business"],
+                            intervals=first.intervals)
+    assert not conflicts(first, hours)
+    assert conflicts(hours, hours)
 
 
 def test_invalid_extra_foreign_resource_fields_and_offset_times_are_rejected():

@@ -22,13 +22,18 @@ NOW = datetime(2030, 1, 6, 12, tzinfo=UTC)
 
 
 def synthetic():
-    merchant = SimpleNamespace(id=uuid4(), timezone="Asia/Kolkata", slug="synthetic-studio")
+    merchant = SimpleNamespace(
+        id=uuid4(), timezone="Asia/Kolkata", slug="synthetic-studio", review_url=None,
+    )
     booking = SimpleNamespace(
         id=uuid4(), merchant_id=merchant.id, customer_id=uuid4(), service_id=uuid4(),
         booking_reference="TI-SYNTHETIC-1", booking_date=date(2030, 1, 6),
         start_time=time(10), end_time=time(11), booking_status=BookingStatus.CONFIRMED,
         payment_status=PaymentStatus.PENDING, total_amount=Decimal("100"),
-        amount_paid=Decimal("0"), payment_review_required=False,
+        amount_paid=Decimal("0"), amount_to_pay=Decimal("0"), payment_review_required=False,
+        client_plan_id=None, person_id=None, series_id=None, staff_member_id=None,
+        appointment_items=None, original_total=None, payment_received_at=None,
+        balance_received_at=None, advance_status="PAY_AT_VENUE",
     )
     return merchant, booking
 
@@ -40,6 +45,10 @@ class Result:
 
     def one_or_none(self):
         return self.rows[0] if self.rows else None
+
+    def one(self):
+        assert len(self.rows) == 1
+        return self.rows[0]
 
     def all(self):
         return self.rows
@@ -64,6 +73,8 @@ class Database:
         self.customer = SimpleNamespace(
             id=booking.customer_id, full_name='=FORMULA,"line\nnext',
             phone_number="+919000000001", last_visit_date=None,
+            messages_ok_at=NOW, messages_stopped_at=None,
+            offers_opt_in_at=None, offers_opt_out_at=None,
         )
         self.queries = []
         self.commits = 0
@@ -77,19 +88,29 @@ class Database:
         if "max(" in sql:
             return self.booking.booking_date
         if "FROM customers" in sql:
+            assert self.merchant.id in query.compile().params.values()
             return self.customer
+        if "FROM next_visits" in sql or "services.repeat_after_days" in sql:
+            return None
         return self.booking
 
     async def execute(self, query):
         self.queries.append(query)
-        if "UPDATE customer_message_tasks" in str(query):
+        sql = str(query)
+        if "UPDATE customer_message_tasks" in sql:
             return Result([])
+        if "LEFT OUTER JOIN people" in sql:
+            assert self.merchant.id in query.compile().params.values()
+            return Result([(None, None, None)])
         if query.column_descriptions[0]["entity"].__name__ == "Customer":
             return Result([(self.customer, 3, None, 1, 1)])
         return Result([(self.booking, "Synthetic Service", "Synthetic Customer", "+919000000001")])
 
     async def scalars(self, query):
         self.queries.append(query)
+        if "FROM money_entries" in str(query):
+            assert self.merchant.id in query.compile().params.values()
+            return []
         return [self.customer]
 
     async def stream(self, query):
@@ -239,7 +260,7 @@ async def test_owner_booking_detail_requires_exact_tenant_and_booking():
     async with client_for(db) as client:
         url = f"/api/v1/merchants/me/bookings/{db.booking.id}"
         detail = await client.get(url)
-        sql = db.queries[-1].compile(dialect=postgresql.dialect())
+        sql = db.queries[0].compile(dialect=postgresql.dialect())
         assert "bookings.merchant_id" in str(sql) and "bookings.id =" in str(sql)
         assert db.merchant.id in sql.params.values() and db.booking.id in sql.params.values()
         # The tenant-scoped query returns no row for a foreign booking.

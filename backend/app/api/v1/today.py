@@ -3,6 +3,7 @@
 from datetime import date, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query, Response
@@ -56,6 +57,7 @@ class TodayAction(BaseModel):
     day: date | None = None
     at: time | None = None
     reference: str | None = None
+    due_id: UUID | None = None
 
 
 class ClosedTime(BaseModel):
@@ -150,6 +152,7 @@ async def attention_for_owner(db, merchant):
             id=str(plan.id), name=name if name == person else f"{name} · for {person}",
             description=plan.name, amount=due.amount if due is not None else plan.price,
             reference=due.txn_ref if due is not None else None,
+            due_id=due.id if due is not None else None,
         )))
     cards.sort(key=lambda item: (item[0], item[1].id))
     total = (booking_rows[0][-1] if booking_rows else 0) + (plan_rows[0][-1] if plan_rows else 0)

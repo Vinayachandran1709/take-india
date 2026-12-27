@@ -228,10 +228,12 @@ test('Stage 1 journey 6: owner applies both cancellation reasons', async ({ page
     const id = await bookingId(owner,booking.booking_reference);
     await receive(owner,id);
     await card(page,id);
-    await page.getByRole('button',{name:'Cancel booking',exact:true}).click();
+    await page.getByRole('button',{name:'More',exact:true}).click();
+    await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Cancel booking',exact:true}).click();
     await page.getByRole('button',{name:reason,exact:true}).click();
     await expect(page.getByText('Cancelled',{exact:true})).toBeVisible();
-    await expect(page.getByRole('button',{name:'Keep the money (customer accepted this rule)',exact:true})).toHaveCount(Number(allowed));
+    await page.getByRole('button',{name:'More',exact:true}).click();
+    await expect(page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Keep the money (customer accepted this rule)',exact:true})).toHaveCount(Number(allowed));
   }
 });
 
@@ -275,7 +277,7 @@ test('Stage 1 journey 9: owner can move a combined booking with hidden staff', a
   await result(await owner.call('PATCH','/merchant/me',{show_staff_to_customers:false}));
   const id = await bookingId(owner,booking.booking_reference);
   await card(page,id);
-  await page.getByRole('button',{name:'Reschedule',exact:true}).click();
+  await page.getByRole('button',{name:'Move',exact:true}).click();
   const choices = await result(await owner.call('GET','/merchants/me/bookings/' + id + '/available-slots?date=' + DAY));
   expect(choices.available_slots.find(slot=>slot.start_time==='10:00')).toMatchObject({available:true,end_time:'11:30'});
   expect(choices.available_slots.some(slot=>slot.available_staff.some(member=>member.name==='Synthetic Owner'))).toBe(true);
@@ -303,7 +305,8 @@ test('Stage 1 journey 11: reset invalidates old private links', async ({ page })
   const earlier = await result(await owner.call('POST','/merchants/me/bookings/' + id + '/manage-link'));
   await card(page,id);
   await allowCopy(page);
-  await page.getByRole('button',{name:'Make a new link',exact:true}).click();
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  await page.getByRole('dialog',{name:'More booking actions'}).getByRole('button',{name:'Make a new link',exact:true}).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('New link copied. Old links no longer work.',{exact:true})).toBeVisible();
   const fresh = await page.evaluate(()=>window.stage1Copy);

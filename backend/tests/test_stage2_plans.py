@@ -1,12 +1,14 @@
 """Exercise plan terms, owner billing and a private ₹0 booking locally."""
 
-from datetime import date
-from uuid import uuid4
+import asyncio
+from datetime import date, timedelta
+from decimal import Decimal
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 
 from app.api.dependencies import get_clock, get_current_merchant
-from app.models import Booking, Customer, MoneyEntry, Person
+from app.models import Booking, Customer, MoneyEntry, Person, PlanDue
 from app.services.plans import month_end
 from app.v1_main import app
 from tests.helpers import merchant, monday_hours, service
@@ -74,8 +76,14 @@ async def test_plan_purchase_and_private_booking_do_not_consume_money_twice(
         "booking_date": "2030-01-07",
         "start_time": "10:00",
     }
-    result = await v1_client.post("/api/v1/plans/book", json=booking)
-    assert result.status_code == 201, result.json()
+    contenders = await asyncio.gather(
+        v1_client.post("/api/v1/plans/book", json=booking),
+        v1_client.post("/api/v1/plans/book", json={**booking, "start_time": "12:00"}),
+    )
+    assert sorted(result.status_code for result in contenders) == [201, 409]
+    result = next(result for result in contenders if result.status_code == 201)
+    failure = next(result for result in contenders if result.status_code == 409)
+    assert failure.json()["error"]["code"] == "NO_SESSIONS"
     assert result.json()["amount_to_pay"] == "0.00"
     blocked = await v1_client.post(
         "/api/v1/plans/book", json={**booking, "start_time": "12:00"}
@@ -84,3 +92,61 @@ async def test_plan_purchase_and_private_booking_do_not_consume_money_twice(
     assert await db.scalar(select(func.count(MoneyEntry.id))) == 1
     saved = await db.scalar(select(Booking).where(Booking.merchant_id == owner.id))
     assert saved.source == "PLAN" and saved.client_plan_id is not None
+
+async def test_today_reviews_the_specific_plan_claim(v1_client, db, monkeypatch):
+    owner = await merchant(db)
+    other = await merchant(db, slug="plan-tenant-other", email="plan-tenant-other@example.invalid")
+    client = Customer(merchant_id=owner.id, full_name="Plan Client", phone_number="+919000000003")
+    db.add(client)
+    await db.flush()
+    person = Person(merchant_id=owner.id, customer_id=client.id, name="Plan Client")
+    db.add(person)
+    await db.commit()
+    active = owner
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: active)
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: NOW)
+    api = "/api/v1/merchants/me"
+    service_row = await service(db, owner.id, advance="0")
+    await db.commit()
+    offer = await v1_client.post(api + "/plan-offers", json={
+        "name": "Monthly plan", "kind": "MONTHLY", "price": "125", "months": 1,
+        "service_ids": [str(service_row.id)],
+    })
+    assert offer.status_code == 201
+    created = await v1_client.post(api + "/plans", json={
+        "offer_id": offer.json()["id"], "person_id": str(person.id), "starts_on": "2030-01-07",
+        "request_id": str(uuid4()),
+        "payment": {"amount": "125", "method": "UPI", "request_id": str(uuid4())},
+    })
+    assert created.status_code == 201
+    plan_id = UUID(created.json()["id"])
+    older = PlanDue(merchant_id=owner.id, client_plan_id=plan_id, amount=Decimal("125"),
+                    status="CLAIMED", reference="SYNTHETIC-OLDER", claimed_at=NOW)
+    newer = PlanDue(merchant_id=owner.id, client_plan_id=plan_id, amount=Decimal("125"),
+                    status="CLAIMED", reference="SYNTHETIC-NEWER",
+                    claimed_at=NOW + timedelta(minutes=1))
+    db.add_all([older, newer])
+    await db.commit()
+
+    card = (await v1_client.get(api + "/today")).json()["attention"][0]
+    assert card["kind"] == "plan_payment" and card["due_id"] == str(older.id)
+    decision = f"{api}/plans/{plan_id}/decision"
+    accepted = {"due_id": card["due_id"], "action": "RECEIVED"}
+    active = other
+    assert (await v1_client.post(decision, json=accepted)).status_code == 404
+    active = owner
+    assert (await v1_client.post(decision, json=accepted)).status_code == 200
+    assert (await v1_client.post(decision, json=accepted)).status_code == 200
+    opposite = await v1_client.post(decision, json={**accepted, "action": "NOT_RECEIVED"})
+    assert opposite.status_code == 409
+    await db.refresh(older)
+    await db.refresh(newer)
+    assert older.status == "RECEIVED" and newer.status == "CLAIMED"
+    assert (await v1_client.post(decision, json={
+        "due_id": str(newer.id), "action": "NOT_RECEIVED",
+    })).status_code == 200
+    await db.refresh(newer)
+    assert newer.status == "NOT_RECEIVED"
+    assert await db.scalar(select(func.count(MoneyEntry.id)).where(
+        MoneyEntry.merchant_id == owner.id, MoneyEntry.client_plan_id == plan_id,
+    )) == 2

@@ -29,7 +29,9 @@ async def supersede_message_tasks(db, booking, now):
 
 
 async def add_message_task(db, booking, kind, now):
-    customer = await db.get(Customer, booking.customer_id)
+    customer = await db.scalar(select(Customer).where(
+        Customer.id == booking.customer_id, Customer.merchant_id == booking.merchant_id,
+    ))
     if customer is None or not message_consent(customer):
         return
     await supersede_message_tasks(db, booking, now)

@@ -154,7 +154,8 @@ async def test_positive_advance_snapshots_payee_and_holds_exactly_fifteen_minute
     async def load(*args):
         return merchant, service
 
-    async def responses(*args):
+    async def responses(*args, require_all):
+        assert require_all is True
         return {}
 
     async def slot(*args, customer):
@@ -163,6 +164,11 @@ async def test_positive_advance_snapshots_payee_and_holds_exactly_fifteen_minute
 
     async def upsert(*args):
         return customer
+
+    async def person(db, merchant_id, client, *, person_id, name):
+        assert merchant_id == merchant.id and client is customer
+        assert person_id is None and name == "Synthetic"
+        return SimpleNamespace(id=uuid4())
 
     async def insert(db, values, *args):
         captured.update(values)
@@ -178,6 +184,7 @@ async def test_positive_advance_snapshots_payee_and_holds_exactly_fifteen_minute
         ("validate_responses", responses),
         ("appointment_values", slot),
         ("upsert_customer", upsert),
+        ("resolve_person", person),
         ("insert_booking_with_retry", insert),
     ):
         monkeypatch.setattr(booking_service, name, function)
@@ -230,6 +237,9 @@ async def test_owner_received_is_attested_idempotent_and_tenant_locked():
         assert (await client.post(url, json={"received": True})).status_code == 200
     assert db.commits == 1
     assert db.booking.amount_paid == Decimal("25")
+    assert [(row.amount, row.kind, row.method) for row in db.money_entries] == [
+        (Decimal("25"), "ADVANCE", "UPI"),
+    ]
     assert db.booking.payment_status == PaymentStatus.ADVANCE_PAID
     assert not db.booking.payment_review_required
     assert db.merchant.id in db.queries[0].compile().params.values()
@@ -309,6 +319,7 @@ async def test_late_unclaimed_receipt_is_once_keeps_capacity_closed_and_flags_re
     assert db.booking.refund_due is True
     assert db.commits == 1
     assert not db.added
+    assert [(row.amount, row.kind) for row in db.money_entries] == [(Decimal("25"), "ADVANCE")]
     assert "FOR UPDATE" in str(db.queries[0])
 
 
