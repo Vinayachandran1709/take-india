@@ -279,3 +279,113 @@ async def test_group_update_uses_real_date_old_time_and_new_time(v1_client, db, 
         })
         assert response.status_code == 200
         assert response.json() == {"text": text}
+
+
+
+async def test_only_owner_can_confirm_a_full_class_override(v1_client, db, monkeypatch):
+    _, offering, schedule, _, offer = await setup_class(v1_client, db, monkeypatch)
+    assert (await book_class(v1_client, offering, schedule)).status_code == 201
+    payload = {
+        "service_id": str(offering.id), "batch_schedule_id": str(schedule.id),
+        "booking_date": "2030-01-07", "customer_name": "Synthetic visitor",
+        "customer_phone": "9000000008",
+    }
+    for field in ("any_time", "over_capacity"):
+        public = await v1_client.post("/api/v1/bookings/initiate", json={**payload, field: True})
+        assert public.status_code == 400
+        request = await join(v1_client, offer, batch_ids=[str(schedule.id)], **{field: True})
+        assert request.status_code == 400 and request.json()["error"]["code"] == "VALIDATION_ERROR"
+    first = await v1_client.post("/api/v1/bookings/manual", json=payload)
+    assert first.status_code == 409
+    assert first.json()["error"]["message"] == "This class is full (1 of 1). Add anyway?"
+    saved = await v1_client.post("/api/v1/bookings/manual", json={**payload, "over_capacity": True})
+    assert saved.status_code == 201
+
+
+async def test_concurrent_class_seat_types_and_capacity_changes(v1_client, db, monkeypatch):
+    owner, service_row, schedule, now, offer = await setup_class(v1_client, db, monkeypatch)
+    schedule.max_capacity = 9
+    service_row.max_capacity = 9
+    service_row.demo_seats_per_session = 2
+    await db.commit()
+    claimed = await join(v1_client, offer, batch_ids=[str(schedule.id)])
+    assert claimed.status_code == 201
+    token = claimed.json()["token"]
+    checked = await v1_client.post(f"/api/v1/plans/{token}/payment-claim", json={})
+    assert checked.status_code == 200
+    enrolled = await join(v1_client, offer, batch_ids=[str(schedule.id)],
+                          customer_phone="9000000007")
+    assert enrolled.status_code == 201
+    plans = list(await db.scalars(select(ClientPlan).where(ClientPlan.merchant_id == owner.id)
+                                 .order_by(ClientPlan.created_at, ClientPlan.id)))
+    due_rows = list(await db.scalars(select(PlanDue).where(
+        PlanDue.merchant_id == owner.id, PlanDue.status == "AWAITING",
+    )))
+    monthly = next(plan for plan in plans if plan.id == due_rows[0].client_plan_id)
+    response = await v1_client.post(f"{OWNER}/plans/{monthly.id}/decision",
+                                    json={"action": "ACTIVATE"})
+    assert response.status_code == 200
+
+    async def available():
+        response = await v1_client.get(f"/api/v1/storefront/{owner.slug}/available-slots",
+                                       params={"service_id": str(service_row.id),
+                                               "date": "2030-01-07"})
+        assert response.status_code == 200
+        options = response.json()["available_slots"]
+        return next(row["remaining_capacity"] for row in options
+                    if row["batch_schedule_id"] == str(schedule.id))
+
+    assert await available() == 7
+    offering = {
+        "service_id": str(service_row.id), "booking_date": "2030-01-07",
+        "batch_schedule_id": str(schedule.id), "customer_name": "Synthetic visitor",
+    }
+    group = await v1_client.post("/api/v1/bookings/initiate", json={
+        **offering, "customer_phone": "9000000003", "seat_count": 3,
+        "attendee_names": ["Guest one", "Guest two", "Guest three"],
+    })
+    assert group.status_code == 201
+    assert (await book_class(v1_client, service_row, schedule)).status_code == 201
+    demo = await v1_client.post("/api/v1/bookings/initiate", json={
+        **offering, "customer_phone": "9000000004", "use_demo_seat": True,
+    })
+    assert demo.status_code == 201
+    assert await available() == 2
+    service_row.advance_token_amount = 10
+    service_row.payment_mode = "ADVANCE"
+    await db.commit()
+    waiting = await v1_client.post("/api/v1/bookings/initiate", json={
+        **offering, "customer_phone": "9000000005",
+    })
+    assert waiting.status_code == 201 and waiting.json()["booking_status"] == "PENDING_PAYMENT"
+    assert await available() == 1
+    now[0] += timedelta(minutes=15, seconds=1)
+    assert await available() == 2
+    operation = {"action": "create", "request_id": str(uuid4()), "draft": {
+        "kind": "CHANGE_SESSION", "booking_date": "2030-01-07",
+        "service_id": str(service_row.id), "batch_schedule_id": str(schedule.id),
+        "max_capacity": 10,
+    }}
+    preview = await v1_client.post(OWNER + "/schedule-exceptions/preview", json=operation)
+    assert preview.status_code == 200
+    changed = await v1_client.post(OWNER + "/schedule-exceptions/confirm", json={
+        "operation": operation, "preview_hash": preview.json()["preview_hash"],
+        "confirm_cancellations": True,
+    })
+    assert changed.status_code == 200
+    assert await available() == 3
+
+
+
+async def test_two_open_plan_payments_per_household(
+    v1_client, db, monkeypatch,
+):
+    _, _, path = await setup_offer(v1_client, db, monkeypatch)
+    first = await join(v1_client, path)
+    assert first.status_code == 201 and first.json()["payment"]["reference"].startswith("TP-")
+    second = await join(v1_client, path, for_other_name="Second local student")
+    assert second.status_code == 201
+    limited = await join(v1_client, path, for_other_name="Third local student")
+    assert limited.status_code == 409
+    assert limited.json()["error"]["code"] == "PLAN_PAYMENT_LIMIT"
+    assert len(list(await db.scalars(select(PlanDue.id)))) == 2

@@ -509,11 +509,12 @@ async def plan_draft(
         words = "1 session is left" if remaining == 1 else f"{remaining} sessions are left"
         text = f"Hi {first}, {words} in {plan_name} at {business}.\n\nRenew: {link}"
     elif payload.kind == "PLAN_READY":
+        duration = "1 session, use it" if remaining == 1 else f"{remaining} sessions, use them"
         summary = (
             f"Paid till {date_text(plan.paid_till, today)}."
             if plan.paid_till
             else (
-                f"{remaining} sessions, use them by {date_text(plan.ends_on, today)}."
+                f"{duration} by {date_text(plan.ends_on, today)}."
                 if plan.ends_on
                 else ""
             )

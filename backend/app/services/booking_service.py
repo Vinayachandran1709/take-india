@@ -458,7 +458,11 @@ async def batch_values(
     seats = getattr(payload, "seats" if owner else "seat_count", 1)
     if (counts[schedule.id][0] + seats > session.max_capacity
             and not (owner and getattr(payload, "over_capacity", False))):
-        raise AppError("BATCH_FULL", "This batch has reached capacity", 409)
+        occupied = counts[schedule.id][0]
+        message = (f"This class is full ({occupied} of {session.max_capacity}). Add anyway?"
+                   if owner else "This batch has reached capacity")
+        raise AppError("BATCH_FULL", message, 409,
+                       details={"taken": occupied, "capacity": session.max_capacity})
     if getattr(payload, "use_demo_seat", False):
         limit = getattr(service, "demo_seats_per_session", None)
         taken = await occupied_demo_seats(

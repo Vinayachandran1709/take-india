@@ -89,3 +89,7 @@ async def void_visit_money(db, booking, entry, now):
             value = entry.before[name]
             setattr(booking, name, datetime.fromisoformat(value) if value else None)
     await sync_booking_balance(db, booking)
+    if booking.amount_paid < ZERO:
+        raise AppError("INVALID_STATE", "This payment was already returned.", 409)
+    if booking.amount_paid > booking.total_amount:
+        raise AppError("INVALID_AMOUNT", "The total cannot be below the recorded payments.", 409)

@@ -15,7 +15,9 @@ from app.models import (
     MessageLog,
     MoneyEntry,
     Person,
+    PlanUse,
     ScheduleException,
+    Service,
 )
 from app.v1_main import app
 from tests.conftest import FIXED_NOW
@@ -267,3 +269,97 @@ async def test_monthly_draft_switches_to_late_and_private_link_expires_after_six
     assert (await v1_client.get(private)).status_code == 200
     now[0] += timedelta(seconds=1)
     assert (await v1_client.get(private)).status_code == 404
+
+
+
+async def test_cancelling_a_class_does_not_use_a_session_or_allow_marking(
+    v1_client, db, monkeypatch,
+):
+    from uuid import UUID
+
+    owner, _, now, path, booking = await session_fixture(v1_client, db, monkeypatch)
+    offering_id = UUID(booking["service_id"])
+    offering = await db.get(Service, offering_id)
+    offering.booking_mode = "BATCH"
+    offering.max_capacity = 4
+    class_day = BatchSchedule(
+        merchant_id=owner.id, service_id=offering_id, day_of_week=1,
+        start_time=time(13), end_time=time(14), max_capacity=4,
+    )
+    db.add(class_day)
+    await db.commit()
+    reserved = await v1_client.post("/api/v1/plans/book", json={
+        **booking, "start_time": None, "batch_schedule_id": str(class_day.id),
+    })
+    assert reserved.status_code == 201
+    visit = await db.scalar(select(Booking).where(Booking.merchant_id == owner.id))
+    operation = {"action": "create", "request_id": str(uuid4()), "draft": {
+        "kind": "CANCEL_SESSION", "booking_date": "2030-01-07", "service_id": str(offering_id),
+        "batch_schedule_id": str(class_day.id),
+    }}
+    preview = await v1_client.post(OWNER + "/schedule-exceptions/preview", json=operation)
+    assert preview.status_code == 200
+    closed = await v1_client.post(OWNER + "/schedule-exceptions/confirm", json={
+        "operation": operation, "preview_hash": preview.json()["preview_hash"],
+        "confirm_cancellations": True,
+    })
+    assert closed.status_code == 200
+    now[0] += timedelta(days=1, hours=8)
+    marks = await v1_client.post(f"{OWNER}/classes/{class_day.id}/2030-01-07/marks", json={
+        "changes": [{"kind": "booking", "id": str(visit.id), "status": "PRESENT"}],
+    })
+    assert marks.status_code in {404, 409}
+    await db.refresh(visit)
+    assert visit.booking_status == "CANCELLED"
+    assert (await v1_client.get(path)).json()["sessions_left"] == 1
+    assert await db.scalar(select(PlanUse.id).where(PlanUse.booking_id == visit.id)) is None
+
+
+
+async def test_ending_a_plan_preserves_the_chosen_visit_and_cancels_the_other(
+    v1_client, db, monkeypatch,
+):
+    owner, _, now, path, booking = await session_fixture(v1_client, db, monkeypatch)
+    paid = await v1_client.post(path + "/decision", json={
+        "action": "RECEIVED",
+        "payment": {"amount": "200", "method": "CASH", "request_id": str(uuid4())},
+    })
+    assert paid.status_code == 200
+    for start in ("10:00", "13:00"):
+        booked = await v1_client.post("/api/v1/plans/book", json={**booking, "start_time": start})
+        assert booked.status_code == 201
+    plan = await db.scalar(select(ClientPlan).where(ClientPlan.merchant_id == owner.id))
+    assert plan.sessions_total == 2 and plan.ends_on == date(2030, 2, 6)
+    visits = list(await db.scalars(select(Booking).where(
+        Booking.client_plan_id == plan.id,
+    ).order_by(Booking.start_time)))
+    refused = await v1_client.post(path + "/end", json={
+        "last_day": "2030-01-06", "keep": [], "cancel": [],
+    })
+    assert refused.status_code == 409
+    ended = await v1_client.post(path + "/end", json={
+        "last_day": "2030-01-06", "keep": [str(visits[0].id)], "cancel": [str(visits[1].id)],
+    })
+    assert ended.status_code == 200
+    for row in visits:
+        await db.refresh(row)
+    assert [row.booking_status for row in visits] == ["CONFIRMED", "CANCELLED"]
+    await db.refresh(plan)
+    assert plan.status == "ENDED" and plan.ended_at == now[0]
+
+
+async def test_client_export_includes_people_and_plans_and_escapes_text(v1_client, db, monkeypatch):
+    from csv import DictReader
+    from io import StringIO
+
+    _, customer, _, _, _ = await session_fixture(v1_client, db, monkeypatch)
+    person = await db.scalar(select(Person).where(Person.customer_id == customer.id))
+    person.name = "=Synthetic child"
+    await db.commit()
+    reply = await v1_client.get(OWNER + "/clients/export.csv")
+    assert reply.status_code == 200
+    rows = list(DictReader(StringIO(reply.text)))
+    assert len(rows) == 1
+    assert rows[0]["Person"] == "'=Synthetic child"
+    assert rows[0]["Plan"] == "Sample sessions"
+    assert rows[0]["Sessions left"] == "1" and rows[0]["Paid till"] == ""

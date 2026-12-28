@@ -740,15 +740,60 @@ test('Stage 2 old links to hidden and inactive plans lead back to the store', as
   const normal = await result(await owner.call('POST','/merchants/me/plan-offers',{
     ...fields,name:'Synthetic listed offer',show_on_store:true,is_active:true,
   }),201);
-  await page.goto(STORE+'/'+owner.slug+'/plans/'+normal.id);
+  await page.goto(STORE+'/'+owner.merchant.slug+'/plans/'+normal.id);
   await expect(page.getByRole('heading',{name:'Synthetic listed offer'})).toBeVisible();
   for (const state of [{show_on_store:false,is_active:true},{show_on_store:true,is_active:false}]) {
     await result(await owner.call('PUT','/merchants/me/plan-offers/'+normal.id,
       {...fields,...state,name:'Synthetic hidden offer'}));
-    await page.goto(STORE+'/'+owner.slug+'/plans/'+normal.id);
+    await page.goto(STORE+'/'+owner.merchant.slug+'/plans/'+normal.id);
     await expect(page.getByRole('heading',{name:'This plan is not available now.'})).toBeVisible();
-    await expect(page.getByRole('link',{name:'Back to the store'})).toHaveAttribute('href','/'+owner.slug);
+    await expect(page.getByRole('link',{name:'Back to the store'})).toHaveAttribute('href','/'+owner.merchant.slug);
     await expect(page.getByText('Synthetic hidden offer')).toHaveCount(0);
   }
   await shot(page,'retired-plan');
+});
+
+
+
+test('Stage 2 groups class days on the store and owner timetable', async ({page}) => {
+  const owner = await createOwner(page.request,{vertical:'YOGA_DANCE',mode:'BATCH',capacity:4});
+  const first = owner.batches[0];
+  for (const weekday of [3,5]) await result(await owner.call('POST',
+    '/services/'+owner.service.id+'/batch-schedules',{
+      day_of_week:weekday,start_time:'10:00',end_time:'11:00',
+      max_capacity:weekday===5?3:4,staff_member_id:first.staff_member_id,
+    }),201);
+  const offer=await result(await owner.call('POST','/merchants/me/plan-offers',{
+    kind:'MONTHLY',name:'Synthetic Saturday-and-Weekday Practice with a Longer Name',
+    price:'100000',months:1,show_on_store:true,is_active:true,service_ids:[owner.service.id],
+  }),201);
+  await page.goto(STORE+'/'+owner.merchant.slug+'/plans/'+offer.id);
+  const group=page.getByRole('checkbox',{name:/Mon, Wed, Fri.*10:00 AM.*3 seats left/});
+  await expect(group).toBeEnabled();
+  await expect(page.getByText('₹1,00,000',{exact:false})).toBeVisible();
+  await group.check();
+  const friday=page.getByRole('checkbox',{name:'Fri · 10:00 AM',exact:true});
+  await expect(friday).toBeChecked();
+  await friday.uncheck();
+  await expect(friday).not.toBeChecked();
+  await shot(page,'rc2-group-join');
+  if(page.viewportSize().width<500){
+    await page.addStyleTag({content:'html { font-size: 200%; overflow-wrap: anywhere; }'});
+    await page.setViewportSize({width:390,height:510});
+    const phone=page.getByRole('textbox',{name:'Mobile number',exact:true});
+    await phone.focus();
+    await expect(phone).toBeFocused();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.screenshot({path:resolve('..','work','stage-2-screens','rc2-group-join-large-text-short-viewport.png'),scale:'css'});
+  }
+  await owner.login();
+  await page.goto(DASH+'/dashboard/schedules');
+  await expect(page.getByRole('heading',{name:'Class timetable'})).toBeVisible();
+  await expect(page.getByText(/Mon, Wed, Fri.*10:00 AM/)).toHaveCount(1);
+  await shot(page,'rc2-group-timetable');
+  await page.getByRole('button',{name:'Edit group',exact:true}).click();
+  const sheet=page.getByRole('dialog',{name:'Edit group',exact:true});
+  await expect(sheet.getByLabel('Day',{exact:true})).toHaveCount(0);
+  await expect(sheet.getByText('Leave blank to keep each day’s capacity.')).toBeVisible();
+  await shot(page,'rc2-edit-group');
 });

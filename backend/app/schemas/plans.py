@@ -60,7 +60,16 @@ class PlanAssignment(ApiModel):
     over_capacity: bool = False
 
 
-class PublicPlanJoin(ApiModel):
+class PublicPlanInput(ApiModel):
+    @model_validator(mode="before")
+    @classmethod
+    def refuse_owner_options(cls, value):
+        if isinstance(value, dict) and value.keys() & {"any_time", "over_capacity"}:
+            raise ValueError("These options are available only to the business")
+        return value
+
+
+class PublicPlanJoin(PublicPlanInput):
     customer_name: str = Field(min_length=2, max_length=160)
     customer_phone: str
     for_other_name: str | None = Field(default=None, min_length=2, max_length=160)
@@ -91,7 +100,7 @@ class PlanEnd(ApiModel):
     cancel: list[UUID] = Field(default_factory=list, max_length=100)
 
 
-class PrivatePlanBooking(ApiModel):
+class PrivatePlanBooking(PublicPlanInput):
     token: SecretStr = Field(min_length=43, max_length=43)
     service_id: UUID
     booking_date: date

@@ -68,12 +68,13 @@ from app.services.customer_messages import (
     supersede_message_tasks,
     task_query,
 )
-from app.services.display import MONTHS, first_name, service_words, wa_link, when_text
+from app.services.display import date_text, first_name, service_words, wa_link, when_text
 from app.services.finish_visit import adjust_booking_session, finish_visit, undo_visit
 from app.services.money_entries import record_booking_money, visit_snapshot, void_visit_money
 from app.services.next_visits import again_url, next_visit_booked, next_visit_cancelled, store_url
 from app.services.payment_policy import can_retain
 from app.services.qr import qr_data_uri
+from app.services.quick_add import business_date
 from app.services.upi import effective_booking_status
 
 router = APIRouter(prefix="/merchants/me", tags=["owner operations"])
@@ -1119,13 +1120,15 @@ async def come_back_draft(db, merchant, booking, service, customer, kind, now):
             raise AppError("INVALID_STATE", "There is no next visit waiting", 409)
         reference = visit.id
         if is_clinic(merchant):
-            day = f"{visit.due_on.day} {MONTHS[visit.due_on.month - 1]}"
+            day = date_text(visit.due_on, business_date(merchant, now))
             start = f"Hi {first}, your follow-up visit at {business} is due around {day}."
             link = store_url(merchant)
         else:
             label = service_words(merchant, service.title)
             start = f"Hi {first}, it is time for your next {label} at {business}."
-            link = again_url(merchant, service.id, staff=visit.staff_member_id)
+            link = again_url(
+                merchant, service.id, staff=visit.staff_member_id, items=booking.appointment_items,
+            )
         draft = (
             f"{start}\n\nChoose a time: {link}\n\n"
             "Reply STOP if you do not want these reminders."

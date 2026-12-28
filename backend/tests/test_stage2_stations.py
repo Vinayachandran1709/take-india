@@ -71,3 +71,38 @@ async def test_one_station_blocks_concurrent_different_staff_but_hours_keep_book
         str(offering.id), start_time="15:00", any_time=True,
     ))
     assert rejected.status_code == 409
+
+
+
+async def test_no_staff_default_limit_series_overlap_and_move_exclude_own_visit(
+    v1_client, db, monkeypatch,
+):
+    owner = await merchant(db)
+    offering = await service(db, owner.id, advance="0")
+    db.add(monday_hours(owner.id))
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: NOW)
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    manual = "/api/v1/bookings/manual"
+    first = await v1_client.post(manual, json=booking_payload(
+        str(offering.id), start_time="10:00", customer_phone="9000000001",
+    ))
+    assert first.status_code == 201
+    overlaps = booking_payload(str(offering.id), start_time="10:30", customer_phone="9000000002")
+    assert (await v1_client.post(manual, json=overlaps)).status_code == 409
+    moved = await v1_client.post(
+        f"/api/v1/merchants/me/bookings/{first.json()['owner_booking_id']}/reschedule",
+        json={"new_booking_date": "2030-01-07", "new_start_time": "10:30", "customer_agreed": True},
+    )
+    assert moved.status_code == 200
+    rules = {"request_id": str(uuid4()), "weekdays": [0], "count": 2, "booking": overlaps}
+    preview = await v1_client.post("/api/v1/bookings/series/preview", json=rules)
+    assert preview.status_code == 200
+    assert preview.json()[0]["problem"] is not None
+    assert preview.json()[1]["problem"] is None
+    owner.station_limit = 2
+    await db.commit()
+    response = await v1_client.post(manual, json=overlaps)
+    assert response.status_code == 201
+    third = {**overlaps, "customer_phone": "9000000003"}
+    assert (await v1_client.post(manual, json=third)).status_code == 409
