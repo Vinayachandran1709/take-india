@@ -322,3 +322,37 @@ Use this checklist with [the approved runbook](STAGE_2_PROMPT.md). Complete a li
 | Move and cancel with a reason | Booking card → Move; More → Cancel booking | `e2e/full/stage-1-journeys.spec.mjs`, journeys 5–6 and 9 |
 | Copy private link and make a new link | Booking card → More → private booking link actions | `e2e/full/stage-1-journeys.spec.mjs`, journeys 11–12 |
 | Prepare a message, open the owner's WhatsApp, stop preparing messages | Follow up → Messages, and Booking card → More | `e2e/full/stage-1-journeys.spec.mjs`, journey 2; `backend/tests/test_stage2_consent.py` |
+
+## Stage 2 closeout
+
+Follow the [approved closeout](STAGE_2_CLOSEOUT_PROMPT.md). A line records a completed fix and its regression, or stays open.
+
+- [ ] Closeout 2.1 · Monthly payment calendar
+- [ ] Closeout 2.2 · Expired plan requests
+- [ ] Closeout 2.3 · Request seat rechecks and owner override
+- [ ] Closeout 2.4 · Class seats after attendance
+- [ ] Closeout 2.5 · Monthly capacity across dates
+- [ ] Closeout 2.6 · Plan booking alerts and drafts
+- [ ] Closeout 2.7 · Class marks in histories
+- [ ] Closeout 2.8 · Session reservation, void and retry
+- [ ] Closeout 2.9 · Import and household limit
+- [ ] Closeout 2.10 · Protect workshop creation
+- [ ] Closeout 2.11 · Dates and words
+- [ ] Closeout 3.1 · Plan-ready draft on receipt
+- [ ] Closeout 3.2 · Grouped store class choices
+- [ ] Closeout 3.3 · Grouped timetable
+- [ ] Closeout 3.4 · Grouped student move
+- [ ] Closeout 3.5 · Copyable schedule updates
+- [ ] Closeout 3.6 · Sessions-plan absence follow-up
+- [ ] Closeout 3.7 · Retired public offers
+- [ ] Closeout 4 · Remaining regression evidence
+- [ ] Closeout 5.1 · Final screen review
+- [ ] Closeout 5.2 · Final source and checklist review
+- [ ] Closeout 5.3 · Exact clean RC2 checks
+- [ ] Closeout 6.1 · Stage 2 follower read and branch push
+- [ ] Closeout 6.2 · All five staging deployments and schema
+- [ ] Closeout 6.3 · Salon advance and booking limit restoration
+- [ ] Closeout 6.4 · Five staging regression journeys
+- [ ] Closeout 6.5 · Switch off excess test people
+- [ ] Closeout 6.6 · Staging logs and Meta status
+- [ ] Closeout 6.7 · Retained fixtures and closeout report
