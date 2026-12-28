@@ -251,3 +251,31 @@ async def test_moving_into_full_class_leaves_student_in_current_class(
     choices = (await v1_client.get(base)).json()["batch_choices"]
     assert len({day["group"] for day in choices}) == 2
     assert {day["id"] for day in choices if day["dates"]} == {str(monday.id)}
+
+
+
+async def test_group_update_uses_real_date_old_time_and_new_time(v1_client, db, monkeypatch):
+    owner, offering, class_day, _, _ = await setup_class(v1_client, db, monkeypatch)
+    offering.title = "Beginner yoga"
+    entries = [
+        ("CHANGE_SESSION", class_day.id, time(19), time(20),
+         "Beginner yoga on Mon, 7 Jan moves from 1:00 PM to 7:00 PM."),
+        ("CANCEL_SESSION", class_day.id, None, None,
+         "Beginner yoga on Mon, 7 Jan, 1:00 PM is cancelled."),
+        ("BLOCK_DAY", None, None, None, f"{owner.business_name} is closed on Mon, 7 Jan."),
+        ("BLOCK_HOURS", None, time(14), time(16),
+         f"{owner.business_name} is closed on Mon, 7 Jan from 2:00 PM to 4:00 PM."),
+    ]
+    for kind, schedule, starts, ends, text in entries:
+        row = ScheduleException(
+            merchant_id=owner.id, booking_date=date(2030, 1, 7), kind=kind,
+            batch_schedule_id=schedule, start_time=starts, end_time=ends,
+            resources=[], intervals=[], request_id=uuid4(), request_hash="closeout-group",
+        )
+        db.add(row)
+        await db.commit()
+        response = await v1_client.get(OWNER + "/share/group", params={
+            "kind": kind, "exception_id": str(row.id),
+        })
+        assert response.status_code == 200
+        assert response.json() == {"text": text}

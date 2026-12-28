@@ -42,7 +42,8 @@ export function ScheduleExceptions({ closuresOnly = false }: { closuresOnly?: bo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [groupLink, setGroupLink] = useState('')
+  const [groupUpdate, setGroupUpdate] = useState<{id: string; kind: Kind}>()
+  const [groupText, setGroupText] = useState('')
   useEffect(() => {
     const controller = new AbortController()
     Promise.all([api.get<Service[]>(merchant?.settings_pin_set ? '/merchants/me/quick-services' : '/services', { signal: controller.signal }),
@@ -75,17 +76,30 @@ export function ScheduleExceptions({ closuresOnly = false }: { closuresOnly?: bo
   }
   async function confirm() {
     if (!preview || !attested || busy) return
-    setBusy(true); setError(''); setGroupLink('')
+    setBusy(true); setError(''); setGroupUpdate(undefined); setGroupText('')
     try {
       const { data } = await api.post<{ cancelled?: number; idempotent: boolean; exception?: { id: string } }>('/merchants/me/schedule-exceptions/confirm', { operation: preview.operation, preview_hash: preview.preview_hash, confirm_cancellations: true })
       setMessage(preview.keep_bookings ? 'Saved. Existing bookings were kept.' : data.idempotent ? 'This exact action was already saved.' : `Saved. ${data.cancelled ?? 0} booking(s) cancelled; notification attempts follow consent. Customers rebook normally.`)
       if (data.exception && preview.operation.action !== 'remove'
         && ['CHANGE_SESSION','CANCEL_SESSION','BLOCK_DAY','BLOCK_HOURS'].includes(preview.change.kind)) {
-        setGroupLink('/dashboard/share?change=' + data.exception.id + '#group')
+        setGroupUpdate({id: data.exception.id, kind: preview.change.kind})
       }
       setItems((await api.get<Item[]>('/merchants/me/schedule-exceptions')).data)
       setPreview(null); setAttested(false); setTarget(''); setDraft(empty)
     } catch (error) { setError(errorMessage(error)); setPreview(null); setAttested(false) }
+    finally { setBusy(false) }
+  }
+  async function copyGroupUpdate() {
+    if (!groupUpdate || busy) return
+    setBusy(true); setError('')
+    try {
+      const {data} = await api.get<{text: string}>('/merchants/me/share/group', {params: {
+        kind: groupUpdate.kind, exception_id: groupUpdate.id,
+      }})
+      setGroupText(data.text)
+      try { await navigator.clipboard.writeText(data.text); setMessage('Group update copied.') }
+      catch { setMessage('Select the group update below to copy it.') }
+    } catch (error) { setError(errorMessage(error)) }
     finally { setBusy(false) }
   }
   const sessionKind = ['CANCEL_SESSION', 'CHANGE_SESSION'].includes(draft.kind)
@@ -116,7 +130,10 @@ export function ScheduleExceptions({ closuresOnly = false }: { closuresOnly?: bo
     {preview && <section className="mt-5 rounded-xl border border-[#dce4df] p-4"><p className="mb-3 font-semibold">{preview.operation.action === 'remove' ? 'Remove' : 'Save'}: {labels[preview.change.kind]} · {displayDate(preview.change.booking_date)}{preview.change.start_time ? ` · ${displayTime(preview.change.start_time)}–${displayTime(preview.change.end_time ?? "")}` : ''}{preview.change.max_capacity ? ` · capacity ${preview.change.max_capacity}` : ''}{preview.change.replace_teacher ? ` · teacher: ${staff.find((member) => member.id === preview.change.new_staff_member_id)?.name ?? 'none assigned'}` : ''}</p>{!!preview.students && <p>{preview.students} students in this class.</p>}<h3 className="font-bold">{preview.change.kind === 'BLOCK_HOURS' ? (preview.affected.length === 1 ? 'This visit is still booked.' : 'These ' + preview.affected.length + ' visits are still booked.') : preview.affected.length + ' affected booking(s) will be ' + (preview.keep_bookings ? 'kept' : 'cancelled')}</h3>{!preview.keep_bookings && <p className="mt-2 text-sm">Check which payments arrived before returning money. Existing bookings won’t be moved or restored.</p>}<ul className="mt-3 space-y-2">{preview.affected.map((item) => <li key={item.id}>{item.reference} · {item.service} · {displayDate(item.date)} {displayTime(item.time)} · {item.advance_status.replaceAll('_',' ').toLowerCase()}
       {preview.change.kind === 'BLOCK_HOURS' && <Link className="ml-2 underline" to={'/dashboard/bookings/' + item.id}>Move or cancel</Link>}</li>)}</ul><label className="mt-4 flex items-start gap-2"><input type="checkbox" checked={attested} onChange={(event) => setAttested(event.target.checked)} disabled={busy} />I reviewed the impact on bookings and approve this exact schedule change.</label><button className="primary mt-4 w-full sm:w-auto" disabled={!attested || busy} onClick={() => void confirm()}>{busy ? 'Saving…' : 'Confirm reviewed change'}</button></section>}
     {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}{message && <p role="status" className="mt-4">{message}</p>}
-    {groupLink && <Link className="secondary mt-3" to={groupLink}>Prepare a WhatsApp group update</Link>}
+    {groupUpdate && <button type="button" className="secondary mt-3" disabled={busy}
+      onClick={() => void copyGroupUpdate()}>Copy update for your group</button>}
+    {groupText && <label className="mt-2 block">Group update<textarea readOnly rows={3}
+      value={groupText} onFocus={event => event.target.select()}/></label>}
     <h3 className="mt-6 font-bold">Active upcoming exceptions</h3>{visibleItems.length === 0 && <p className="mt-2 text-sm">No active upcoming exceptions.</p>}
     <ul className="mt-3 space-y-3">{visibleItems.map((item) => <li key={item.id} className="rounded-xl bg-[#f4f7f5] p-3"><p>{displayDate(item.draft.booking_date)} · {labels[item.draft.kind]}</p>{item.draft.reason && <p className="mt-1 text-sm">{item.draft.reason}</p>}<div className="mt-3 flex gap-2"><button className="secondary" disabled={busy} onClick={() => { setTarget(item.id); setDraft(item.draft); setPreview(null); setAttested(false); setError('') }}>Edit</button><button className="secondary" disabled={busy} onClick={() => void requestPreview({ request_id: crypto.randomUUID(), action: 'remove', target_id: item.id, draft: null })}>Preview removal</button></div></li>)}</ul>
   </section>

@@ -9,9 +9,9 @@ from sqlalchemy import select
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.core.exceptions import AppError
-from app.models import PlanOffer, ScheduleException, Service
+from app.models import BatchSchedule, PlanOffer, ScheduleException, Service
 from app.services.availability_service import get_availability
-from app.services.display import when_text
+from app.services.display import date_text
 from app.services.next_visits import store_url
 from app.services.quick_add import business_date
 from app.services.schedule_exceptions import daily_sessions
@@ -49,7 +49,7 @@ async def free_times(
         if day == today
         else "tomorrow"
         if day == today + timedelta(days=1)
-        else day.isoformat()
+        else date_text(day, today, weekday=True)
     )
     text = (
         f"Free {label} for {service.title}: {', '.join(times)}. Book here: {link}"
@@ -114,27 +114,28 @@ async def group_update(
         )
         if change is None:
             raise AppError("NOT_FOUND", "Choose a saved schedule change", 404)
-        title = (
-            await db.scalar(
-                select(Service.title).where(
-                    Service.merchant_id == merchant.id,
-                    Service.id == change.service_id,
+        day = date_text(change.booking_date, business_date(merchant, clock()), weekday=True)
+        if kind in {"CHANGE_SESSION", "CANCEL_SESSION"}:
+            row = (await db.execute(
+                select(BatchSchedule.start_time, Service.title).join(Service, (
+                    (Service.id == BatchSchedule.service_id)
+                    & (Service.merchant_id == BatchSchedule.merchant_id)
+                )).where(
+                    BatchSchedule.merchant_id == merchant.id,
+                    BatchSchedule.id == change.batch_schedule_id,
                 )
-            )
-            if change.service_id
-            else None
-        )
-        label = title or merchant.business_name
-        day = change.booking_date.isoformat()
-        if kind == "CHANGE_SESSION":
-            timing = (
-                when_text(change.booking_date, change.start_time)
-                if change.start_time
-                else day
-            )
-            text = f"{label} has changed on {timing}. Check the timetable for the latest details."
-        elif kind == "CANCEL_SESSION":
-            text = f"{label} on {day} is cancelled."
+            )).one_or_none()
+            if row is None:
+                raise AppError("NOT_FOUND", "Choose a saved class change", 404)
+            start, title = row
+            old_time = format_time(start.isoformat())
+            if kind == "CANCEL_SESSION":
+                text = f"{title} on {day}, {old_time} is cancelled."
+            elif change.start_time and change.start_time != start:
+                new_time = format_time(change.start_time.isoformat())
+                text = f"{title} on {day} moves from {old_time} to {new_time}."
+            else:
+                text = f"{title} on {day}, {old_time} has changed. Check the timetable."
         else:
             window = (
                 " from "
@@ -144,8 +145,8 @@ async def group_update(
                 if change.start_time
                 else ""
             )
-            text = f"{label} is closed on {day}{window}."
-    return {"text": f"{text}\n\n{store_url(merchant)}"}
+            text = f"{merchant.business_name} is closed on {day}{window}."
+    return {"text": text}
 
 
 @router.get("/choices")
