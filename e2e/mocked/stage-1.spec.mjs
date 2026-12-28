@@ -70,8 +70,11 @@ test('booking link survives sign in and unavailable bookings get a clear error',
   await page.getByRole('link', { name: 'Synthetic appointment', exact: true }).click();
   await page.getByRole('link', { name: '← All bookings' }).click();
   await expect(page.getByRole('heading', { name: 'Bookings', exact: true })).toBeVisible();
-  await expect(page.getByText(/TI-SYNTHETIC-1/)).toBeVisible();
+  const entry = page.getByRole('region',{name:'Selected day'}).getByRole('link',{name:/Synthetic Customer/});
+  await expect(entry).toHaveAttribute('href', '/dashboard/bookings/' + id);
   await capture390(page, 'bookings');
+  await entry.click();
+  await expect(page.getByText(/TI-SYNTHETIC-1/)).toBeVisible();
   await page.goto(DASH + '/dashboard/bookings/00000000-0000-4000-8000-000000000099');
   await expect(page.getByRole('alert')).toHaveText('This booking was not found in this account.');
 });

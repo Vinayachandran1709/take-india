@@ -1,6 +1,6 @@
 import { openDashboardPage } from '../dashboard-nav.mjs';
 import { test, expect, signIn } from './fixtures.mjs';
-import { API, DASH, STORE, createOwner, book, clock, control, verifySeparateWaitlist } from '../full/helpers.mjs';
+import { API, DASH, STORE, createOwner, book, bookingId, clock, control, verifySeparateWaitlist } from '../full/helpers.mjs';
 
 test('early-access transport remains separate from V1 with explicit acknowledgement and failures', async ({ page }) => {
   await verifySeparateWaitlist(page);
@@ -21,6 +21,8 @@ const metric = (info, name, value) => info.annotations.push({ type: 'typein-metr
 test('cold auth warm tabs deep links and delayed or failed revalidation keep usable correct views', async ({ page }, info) => {
   const owner = await createOwner(page.request);
   const booking = await book(owner);
+  const pathToBooking = '/dashboard/bookings/' + await bookingId(owner, booking.booking_reference);
+  const dayEntry = page.getByRole('region',{name:'Selected day'}).locator('a[href="' + pathToBooking + '"]');
   await clock(owner.request, '2030-01-07T00:00:00+00:00');
   const auth = barrier(), captured = barrier();
   await page.route(`${API}/auth/me`, async route => { const response = await route.fetch(); captured.release(); await auth.done; await route.fulfill({ response }); });
@@ -33,9 +35,9 @@ test('cold auth warm tabs deep links and delayed or failed revalidation keep usa
   const started = performance.now();
   await page.goto(`${DASH}/dashboard/bookings`); await captured.done;
   await expect(page.getByRole('status', { name: 'Checking sign-in', exact: true })).toBeVisible();
-  expect(await page.getByText(booking.booking_reference, { exact: false }).isVisible()).toBe(false);
+  await expect(dayEntry).toHaveCount(0);
   auth.release();
-  await expect(page.getByText(booking.booking_reference, { exact: false })).toBeVisible();
+  await expect(dayEntry).toBeVisible();
   metric(info, 'cold_ready_ms', performance.now() - started);
   await page.unroute(`${API}/auth/me`);
   for (const [name, heading] of tabs) {
@@ -43,7 +45,12 @@ test('cold auth warm tabs deep links and delayed or failed revalidation keep usa
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
   }
   // Warm remount uses actual cached responses, while all transport responses still come from the real API.
-  await page.route(`${API}/merchants/me/bookings?*`, async route => { await new Promise(resolve => setTimeout(resolve, 750)); await route.continue(); });
+  const delayedDay = url => url.href.startsWith(API + '/merchants/me/today?')
+    && url.searchParams.get('calendar_day') === 'true';
+  await page.route(delayedDay, async route => {
+    await new Promise(resolve => setTimeout(resolve, 750));
+    await route.continue();
+  });
   for (const [name, heading] of [...tabs].reverse()) {
     await openTab(page, name);
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
@@ -51,9 +58,9 @@ test('cold auth warm tabs deep links and delayed or failed revalidation keep usa
   }
   const warm = performance.now();
   await page.getByRole('link', { name: 'Bookings', exact: true }).click();
-  await expect(page.getByText(booking.booking_reference, { exact: false })).toBeVisible({ timeout: 500 });
+  await expect(dayEntry).toBeVisible({ timeout: 500 });
   metric(info, 'warm_content_ms', performance.now() - warm);
-  await page.unroute(`${API}/merchants/me/bookings?*`);
+  await page.unroute(delayedDay);
   await page.route(`${API}/merchants/me/bookings?*`, async route => {
     if (new URL(route.request().url()).searchParams.get('period') === 'past') return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'SYNTHETIC_UNAVAILABLE', message: 'Synthetic temporary failure' } }) });
     return route.continue();
@@ -93,6 +100,7 @@ test('late GETs cannot undo mutations or expose another merchant after logout an
   const first = await book(a);
   await clock(a.request, '2030-01-07T00:00:00+00:00');
   await page.goto(`${DASH}/dashboard/bookings`);
+  await page.getByRole('button',{name:'Search',exact:true}).click();
   await expect(page.getByText(first.booking_reference, { exact: false })).toBeVisible();
   let hold = true;
   const oldRead = barrier(), oldCaptured = barrier();
@@ -130,6 +138,7 @@ test('late GETs cannot undo mutations or expose another merchant after logout an
     expect(await page.getByText(first.booking_reference, { exact: false }).isVisible()).toBe(false);
     await signIn(page, b, false);
     await page.getByRole('link', { name: 'Bookings', exact: true }).click();
+    await page.getByRole('button',{name:'Search',exact:true}).click();
     await expect(page.getByText(second.booking_reference, { exact: false })).toBeVisible();
     stale.release(); await control(page.request, 'idle', {});
     await expect(page.getByText(second.booking_reference, { exact: false })).toBeVisible();

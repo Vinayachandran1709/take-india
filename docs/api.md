@@ -132,6 +132,10 @@ All paths below follow `/api/v1`. Owner routes use the existing session and merc
 | Area | Endpoints |
 | --- | --- |
 | Daily work | `GET /merchants/me/today`, `GET /merchants/me/calendar`, `GET /merchants/me/next-free` |
+
+The booking calendar calls `GET /merchants/me/today?calendar_day=true&date=YYYY-MM-DD`
+for its selected date. It uses the same visit and class list as Today. The ordinary
+Today call still accepts today or tomorrow and includes attention and follow-up counts.
 | Create and finish a visit | `POST /bookings/manual`, `POST /bookings/series/preview`, `POST /bookings/series`, `POST /merchants/me/bookings/{id}/finish`, `POST /merchants/me/bookings/{id}/attendance/undo`, `POST /merchants/me/bookings/{id}/money/{entry_id}/void` |
 | Class and follow up | `GET /merchants/me/classes/{schedule_id}/{day}`, `POST .../marks`, `POST /merchants/me/classes/workshops`, `GET /merchants/me/follow-up`, `PATCH /merchants/me/next-visits/{id}` |
 | Offers and plans | `GET, POST /merchants/me/plan-offers`, `PUT /merchants/me/plan-offers/{id}`, `GET, POST /merchants/me/plans`, `GET /merchants/me/plans/{id}`, `POST .../decision`, `POST .../link`, `POST .../end` |

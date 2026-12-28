@@ -15,9 +15,13 @@ async function openBookingFilters(page) {
   await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL('http://127.0.0.1:3517/dashboard');
-  const response = page.waitForResponse(row => new URL(row.url()).pathname === '/api/v1/merchants/me/bookings' && new URL(row.url()).searchParams.get('limit') === '25');
+  const response = page.waitForResponse(row => {
+    const url = new URL(row.url());
+    return url.pathname === '/api/v1/merchants/me/today' && url.searchParams.get('calendar_day') === 'true';
+  });
   await page.goto('http://127.0.0.1:3517/dashboard/bookings');
-  await response;
+  expect((await response).status()).toBe(200);
+  await expect(page.getByRole('region',{name:'Selected day'})).toBeVisible();
   const filtered = page.waitForResponse(row => {
     const url = new URL(row.url());
     return url.pathname === '/api/v1/merchants/me/bookings' && url.searchParams.has('search');

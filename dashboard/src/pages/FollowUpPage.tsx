@@ -27,6 +27,7 @@ export function FollowUpPage() {
   const [offset, setOffset] = useState(0)
   const [draft, setDraft] = useState<Item>()
   const [select, setSelected] = useState<Item>()
+  const [more, setMore] = useState<Item>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const online = useOnline()
@@ -61,24 +62,34 @@ export function FollowUpPage() {
         {tab !== 'not-seen' && <button className="primary" disabled={!online || busy} onClick={() => setDraft(item)}>Send</button>}
         {tab === 'messages' && <button className="secondary" disabled={!online || busy}
           onClick={() => void change('/message-tasks/' + item.id + '/status', { status: 'DISMISSED' })}>Not needed</button>}
-        {tab === 'next-visits' && <><button className="secondary" disabled={!online || !item.service_id} onClick={() => {
-          if (item.service_id) add?.({ client: { id: item.client_id, name: item.client_name, lastFour: item.phone.slice(-4), messagesOkay: false },
-            person: { id: item.who, name: item.name }, serviceId: item.service_id, staffId: item.staff_id, day: item.day })
-        }}>Book now</button>
-          <button className="secondary" disabled={!online || busy} onClick={() => setSelected(item)}>Change date</button>
-          <button className="secondary" disabled={!online || busy} onClick={async () => {
-            if ((await confirm('Close this next visit?')).confirmed) await change('/next-visits/' + item.id, { close: true }, true)
-          }}>Close</button></>}
-        {tab === 'fees' && <><Link className="secondary" to={'/dashboard/plans/' + item.id + '?payment=1'}>Payment received</Link>
-          <Link className="secondary" to={'/dashboard/plans/' + item.id}>Open</Link></>}
-        {tab === 'trials' && <><Link className="secondary" to={'/dashboard/plans?give=' + item.who}>Give a plan</Link>
-          <button className="secondary" disabled={!online || busy} onClick={() => void change('/trials/' + item.id + '/close', {})}>Not interested</button></>}
-        {tab === 'not-seen' && <><a className="primary" href={'https://wa.me/' + item.phone.replace(/\D/g, '')} target="_blank" rel="noreferrer">Chat</a>
-          <a className="secondary" href={'tel:' + item.phone}>Call</a><Link className="secondary" to={'/dashboard/clients/' + item.client_id}>Open</Link></>}
+        {tab === 'not-seen' && <a className="primary" href={'https://wa.me/' + item.phone.replace(/\D/g, '')}
+          target="_blank" rel="noreferrer">Chat</a>}
+        {!['messages','reminders'].includes(tab) && <button className="secondary"
+          onClick={() => setMore(item)}>More</button>}
       </div></li>)}</ul>
     {(offset > 0 || q.data?.has_more) && <nav aria-label="Follow-up pages" className="flex justify-between">
       <button className="secondary" disabled={offset === 0} onClick={() => setOffset(offset - 30)}>Previous</button>
       <button className="secondary" disabled={!q.data?.has_more} onClick={() => setOffset(offset + 30)}>Next</button></nav>}
+    {more && <Sheet title="More follow-up actions" onClose={() => setMore(undefined)}>
+      <div className="grid gap-2 py-3">
+        {tab === 'next-visits' && <><button className="secondary" disabled={!online || !more.service_id} onClick={() => {
+          setMore(undefined)
+          if (more.service_id) add?.({ client: { id: more.client_id, name: more.client_name, lastFour: more.phone.slice(-4), messagesOkay: false },
+            person: { id: more.who, name: more.name }, serviceId: more.service_id, staffId: more.staff_id, day: more.day })
+        }}>Book now</button>
+          <button className="secondary" disabled={!online || busy} onClick={() => { setMore(undefined); setSelected(more) }}>Change date</button>
+          <button className="secondary" disabled={!online || busy} onClick={async () => {
+            setMore(undefined)
+            if ((await confirm('Close this next visit?')).confirmed) await change('/next-visits/' + more.id, { close: true }, true)
+          }}>Close</button></>}
+        {tab === 'fees' && <><Link className="secondary" to={'/dashboard/plans/' + more.id + '?payment=1'}>Payment received</Link>
+          <Link className="secondary" to={'/dashboard/plans/' + more.id}>Open</Link></>}
+        {tab === 'trials' && <><Link className="secondary" to={'/dashboard/plans?give=' + more.who}>Give a plan</Link>
+          <button className="secondary" disabled={!online || busy} onClick={() => { setMore(undefined); void change('/trials/' + more.id + '/close', {}) }}>Not interested</button></>}
+        {tab === 'not-seen' && <><a className="secondary" href={'tel:' + more.phone}>Call</a>
+          <Link className="secondary" to={'/dashboard/clients/' + more.client_id}>Open</Link></>}
+      </div>
+    </Sheet>}
     {draft && <MessageSheet key={draft.id} id={draft.booking_id ?? draft.id} kind={draft.kind} name={draft.name}
       phone={draft.phone} plan={!draft.booking_id} onAdvance={() => next(draft)} onClose={() => {setDraft(undefined); q.reload()}}
       onTaskChanged={q.reload}/>}

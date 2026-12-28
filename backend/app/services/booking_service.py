@@ -624,6 +624,14 @@ async def initiate_booking(
             db, merchant, service, payload, now_utc
         )
 
+    plan = None
+    if requested_plan:
+        plan = await db.scalar(select(ClientPlan).where(
+            ClientPlan.id == requested_plan, ClientPlan.merchant_id == merchant.id,
+        ).with_for_update().execution_options(populate_existing=True))
+        if plan is None:
+            raise AppError("PLAN_UNAVAILABLE", "Choose an active plan for this person", 409)
+
     customer = await upsert_customer(db, merchant.id, payload.customer_name, payload.customer_phone)
     if payload.whatsapp_consent:
         customer.messages_ok_at = now_utc
@@ -642,12 +650,8 @@ async def initiate_booking(
                 and not manual and not payload.for_other_name):
             raise AppError("PET_NAME_REQUIRED", "Enter the pet's name", 400)
         person = await resolve_person(db, merchant.id, customer, person_id=person_id, name=name)
-    if requested_plan:
-        plan = await db.scalar(select(ClientPlan).where(
-            ClientPlan.id == requested_plan, ClientPlan.merchant_id == merchant.id,
-            ClientPlan.customer_id == customer.id, ClientPlan.person_id == person.id,
-        ).with_for_update())
-        if plan is None:
+    if plan is not None:
+        if plan.customer_id != customer.id or person is None or plan.person_id != person.id:
             raise AppError("PLAN_UNAVAILABLE", "Choose an active plan for this person", 409)
         await require_plan_covers(db, plan, merchant, payload, now_utc)
     is_demo = getattr(service, "is_free_demo", False) or use_demo_seat

@@ -513,7 +513,10 @@ test('Stage 2 a ten-session plan is joined, paid, used and adjusted', async ({pa
   await expect(page.getByText(/9 sessions left/)).toBeVisible();
   expect(Boolean(ownerBooking.client_plan_id)).toBe(true);
   await page.goto(DASH+'/dashboard/plans/'+ownerBooking.client_plan_id);
-  await page.getByRole('button',{name:'Add or take back a session',exact:true}).click();
+  await page.getByRole('main').getByRole('button',{name:'More',exact:true}).click();
+  const actions = page.getByRole('dialog',{name:'More plan actions'});
+  await shot(page,'plan-more-actions');
+  await actions.getByRole('button',{name:'Add or take back a session',exact:true}).click();
   const adjust=page.getByRole('dialog',{name:'Adjust sessions'});
   await adjust.getByRole('combobox',{name:/^Change\b/}).selectOption({label:'Take back one session'});
   await adjust.getByLabel('Reason',{exact:true}).fill('Synthetic adjustment');
@@ -686,7 +689,12 @@ test('Stage 2 owner navigation, calendars, plans, follow-up and share fit the sc
   for(const [route,heading,screenshot] of pages) {
     await page.goto(DASH+'/dashboard/'+route);
     await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
-    if (route==='schedules') await expect(page.getByRole('button',{name:'Add a weekly class',exact:true})).toBeEnabled();
+    if (route==='schedules') {
+      await expect(page.getByRole('button',{name:'Add a weekly class',exact:true})).toBeEnabled();
+      await expect(page.getByRole('link',{name:/Open class/}).first()).toBeVisible();
+    }
+    if (route==='follow-up') await expect(page.getByText('No messages to send.',{exact:true})).toBeVisible();
+    if (route==='bookings') await expect(page.getByRole('region',{name:'Selected day'}).getByText(/^No classes on/)).toBeVisible();
     if (route==='share') await expect(page.getByRole('heading',{name:'Update for your WhatsApp group',exact:true})).toBeVisible();
     await shot(page,screenshot);
     if (route==='bookings') {
@@ -712,6 +720,10 @@ test('Stage 2 owner navigation, calendars, plans, follow-up and share fit the sc
       await editor.getByRole('combobox',{name:/^Type\b/}).selectOption({label:'Sessions'});
       await expect(editor.getByLabel('Number of sessions',{exact:true})).toBeVisible();
       await shot(page,'plan-offer-sessions');
+      const save = editor.getByRole('button',{name:'Save',exact:true});
+      await save.scrollIntoViewIfNeeded();
+      await expect(save).toBeInViewport();
+      await shot(page,'plan-offer-save');
       await editor.getByRole('button',{name:'Close',exact:true}).click();
     }
   }

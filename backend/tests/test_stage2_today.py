@@ -64,7 +64,8 @@ async def test_calendar_counts_and_closed_hours_stay_inside_the_owner(v1_client,
     result = await v1_client.get(url, params={"from": "2030-01-06", "to": "2030-01-08"})
     assert result.status_code == 200 and result.headers["Cache-Control"] == "no-store"
     assert [day["visits"] for day in result.json()["days"]] == [0, 1, 0]
-    assert (await v1_client.get(url, params={"from": "2030-01-01", "to": "2030-03-01"})).status_code == 422
+    too_wide = await v1_client.get(url, params={"from": "2030-01-01", "to": "2030-03-01"})
+    assert too_wide.status_code == 422
     active = other
     other_result = await v1_client.get(url, params={"from": "2030-01-06", "to": "2030-01-08"})
     assert [day["visits"] for day in other_result.json()["days"]] == [0, 0, 0]

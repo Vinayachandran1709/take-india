@@ -67,7 +67,7 @@ test('Stage 2 calendar and detail keep auxiliary actions in More', async ({ page
   await expect(page.getByRole('region', {name:'Booking calendar'})).toBeVisible();
   await page.getByRole('button', {name:'Open month',exact:true}).click();
   await expect(page.getByRole('region', {name:'Booking calendar'}).getByRole('listitem')).toHaveCount(42);
-  await page.getByRole('link', {name:'Open booking',exact:true}).click();
+  await page.getByRole('region',{name:'Selected day'}).getByRole('link',{name:/Synthetic Customer/}).click();
   await expect(page.getByRole('heading', {name:'Money',exact:true})).toBeVisible();
   await expect(page.getByRole('button', {name:'Copy private link',exact:true})).toHaveCount(0);
   await page.getByRole('main').getByRole('button', {name:'More',exact:true}).click();

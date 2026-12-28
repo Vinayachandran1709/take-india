@@ -58,11 +58,13 @@ export function SharePage({ full = false }: { full?: boolean }) {
   }
   return <div className="space-y-4"><section className="panel mt-7"><h2>Share your booking page</h2>
     {share && <><label className="mt-4 block">Public booking link<input readOnly value={url} onFocus={event => event.target.select()}/></label>
-      <div className="mt-4 flex flex-wrap gap-3"><button className="secondary" onClick={() => void copy(url, 'Booking link copied.')}>Copy link</button>
-        <button className="secondary" onClick={() => void shareStore()}>Share</button>
-        <a className="secondary" download="booking-page-qr.png" href={share.qr_image}>Download QR PNG</a></div>
-      <img className="mt-4 h-48 w-48" src={share.qr_image} width={192} height={192} alt="QR code for your public booking page"/></>}
+      <div className="mt-4 flex flex-wrap gap-3"><button className="primary" onClick={() => void copy(url, 'Booking link copied.')}>Copy link</button>
+        <button className="secondary" onClick={() => void shareStore()}>Share</button></div></>}
   </section>
+  {share && <section className="panel"><h2>Booking page QR code</h2>
+    <img className="my-3 h-48 w-48" src={share.qr_image} width={192} height={192} alt="QR code for your public booking page"/>
+    <a className="secondary" download="booking-page-qr.png" href={share.qr_image}>Download QR PNG</a>
+  </section>}
   {full && share && <>
     <section className="panel"><h2>One service or plan</h2><label>Choose a service or plan<select value={serviceLink}
       onChange={event => setServiceLink(event.target.value)}><option value="">Choose</option>

@@ -310,7 +310,7 @@ async def join_plan(
     }
 
 
-async def plan_from_token(db, token, now, *, lock=False):
+async def plan_from_token(db, token, now, *, lock=False, lock_plan=True):
     from re import fullmatch
 
     if not fullmatch(r"[A-Za-z0-9_-]{43}", token):
@@ -334,13 +334,9 @@ async def plan_from_token(db, token, now, *, lock=False):
         raise AppError("NOT_FOUND", "Plan not found", 404)
     if lock:
         await tenant_lock(db, row[1])
-        row = (
-            await db.execute(
-                query.with_for_update(of=ClientPlan).execution_options(
-                    populate_existing=True,
-                )
-            )
-        ).one_or_none()
+        if lock_plan:
+            query = query.with_for_update(of=ClientPlan)
+        row = (await db.execute(query.execution_options(populate_existing=True))).one_or_none()
     if row is None:
         raise AppError("NOT_FOUND", "Plan not found", 404)
     plan, merchant = row
@@ -522,8 +518,9 @@ async def book_with_plan(
     response: Response,
 ):
     private_headers(response)
+    # The booking service locks the schedule before the plan.
     plan, merchant = await plan_from_token(
-        db, payload.token.get_secret_value(), clock(), lock=True
+        db, payload.token.get_secret_value(), clock(), lock=True, lock_plan=False
     )
     if billing_summary(merchant, clock())["locked"]:
         raise AppError(

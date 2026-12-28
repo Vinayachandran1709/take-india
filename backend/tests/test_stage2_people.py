@@ -67,6 +67,34 @@ async def test_family_keeps_saved_client_name_and_multiplies_class_amount(v1_cli
         Booking.merchant_id == owner.id, Booking.batch_schedule_id == schedule.id,
     )) == 3
 
+
+async def test_public_booking_does_not_tell_known_and_new_phones_apart(v1_client, db):
+    owner = await merchant(db)
+    lesson = await service(db, owner.id, mode=BookingMode.BATCH, capacity=3, advance="0")
+    saved = Customer(merchant_id=owner.id, full_name="Saved Client", phone_number="+919000000011")
+    session = BatchSchedule(
+        merchant_id=owner.id, service_id=lesson.id, day_of_week=1,
+        start_time=time(13), end_time=time(14), max_capacity=3,
+    )
+    db.add_all([saved, session, monday_hours(owner.id)])
+    await db.commit()
+    payload = booking_payload(str(lesson.id), start_time=None, batch_schedule_id=str(session.id))
+    answers = []
+    for phone in ("+919000000011", "+919000000022"):
+        response = await v1_client.post("/api/v1/bookings/initiate", json={
+            **payload, "customer_phone": phone, "customer_name": "Submitted Name",
+        })
+        assert response.status_code == 201
+        answers.append(response.json())
+    for field in ("booking_reference", "public_booking_token", "management_token", "server_now"):
+        for answer in answers:
+            answer.pop(field)
+    assert answers[0] == answers[1]
+    assert answers[0]["owner_booking_id"] is None
+    await db.refresh(saved)
+    assert saved.full_name == "Saved Client"
+
+
 async def test_only_two_claimed_advances_can_wait_for_the_same_client(v1_client, db, monkeypatch):
     owner = await merchant(db)
     owner.upi_id = "synthetic@upi"

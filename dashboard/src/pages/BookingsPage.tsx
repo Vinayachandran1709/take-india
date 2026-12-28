@@ -47,6 +47,7 @@ function CalendarGrid({ days, selected, choose, month = false }: {
         {!month && <span className="text-[13px]">{label}</span>}
         <span className="font-bold">{date.getUTCDate()}</span>
         <span className="text-[13px]">{day.visits}</span>
+        {day.closed && <span className="max-w-full text-[13px] [overflow-wrap:anywhere]">Closed</span>}
       </button></li>
     })}
   </ol>

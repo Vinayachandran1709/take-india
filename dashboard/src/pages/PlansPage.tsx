@@ -92,6 +92,7 @@ export function PlanPage() {
   const { planId } = useParams()
   const [query] = useSearchParams()
   const [send, setSend] = useState(false)
+  const [more, setMore] = useState(false)
   const [move, setMove] = useState(false)
   const plan = useDashboardQuery<OwnedPlan>('/merchants/me/plans/' + planId, undefined, Boolean(planId))
   const [mode, setMode] = useState<'PAY' | 'SESSIONS' | 'END' | undefined>(() => query.get('payment') === '1' ? 'PAY' : undefined)
@@ -135,9 +136,7 @@ export function PlanPage() {
         : data.sessions_left + ' sessions left · ' + data.free_to_book + ' free to book'}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {['ACTIVE','REQUESTED'].includes(data.status) && <button className="primary" onClick={() => { setPaymentId(crypto.randomUUID()); setMode('PAY') }}>Payment received</button>}
-        {data.status === 'ACTIVE' && data.kind === 'SESSIONS' && <button className="secondary" onClick={() => setMode('SESSIONS')}>Add or take back a session</button>}
-        {data.status === 'ACTIVE' && <button className="secondary" onClick={() => setMode('END')}>End plan</button>}
-        <button className="secondary" disabled={busy} onClick={() => void copyLink()}>Copy private plan link</button></div>
+        <button className="secondary" disabled={busy} onClick={() => setMore(true)}>More</button></div>
       {link && <label>Private plan link<input readOnly value={link}/></label>}</section>
     {(data.status === 'REQUESTED' || data.due?.status === 'CLAIMED') && <section className="panel">
       <h2>{data.due?.status === 'CLAIMED' ? 'Payment to check' : 'New plan request'}</h2>
@@ -154,7 +153,14 @@ export function PlanPage() {
     <section className="panel"><h2>Payment history</h2>{data.entries.map(entry => <div className="my-2 flex flex-wrap items-center gap-3" key={entry.id}>
       <p>{entry.received_on} · {rupees(entry.amount)} · {entry.method}</p>{entry.can_void && <button className="secondary" disabled={busy}
         onClick={async () => { if ((await confirm('Mark this payment as entered by mistake?')).confirmed) await post('/money/' + entry.id + '/void', {}) }}>Entered by mistake</button>}</div>)}</section>
-    {data.status === 'ACTIVE' && <button className="secondary" onClick={() => setSend(true)}>Send plan details</button>}
+    {more && <Sheet title="More plan actions" onClose={() => setMore(false)}><div className="grid gap-2 py-3">
+      {data.status === 'ACTIVE' && data.kind === 'SESSIONS' && <button className="secondary"
+        onClick={() => { setMore(false); setMode('SESSIONS') }}>Add or take back a session</button>}
+      {data.status === 'ACTIVE' && <button className="secondary" onClick={() => { setMore(false); setMode('END') }}>End plan</button>}
+      <button className="secondary" disabled={busy} onClick={() => { setMore(false); void copyLink() }}>Copy private plan link</button>
+      {data.status === 'ACTIVE' && <button className="secondary"
+        onClick={() => { setMore(false); setSend(true) }}>Send plan details</button>}
+    </div></Sheet>}
     {send && <MessageSheet plan name={data.person} id={data.id} kind="PLAN_READY"
       onClose={() => setSend(false)} onTaskChanged={() => undefined}/>}
     {error && !mode && <p role="alert">{error}</p>}
