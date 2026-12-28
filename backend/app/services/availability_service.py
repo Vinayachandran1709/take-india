@@ -321,6 +321,12 @@ async def appointment_availability(
     return slots
 
 
+def class_occupying_booking(now):
+    return or_(occupying_booking(now), Booking.booking_status.in_(
+        (BookingStatus.COMPLETED, BookingStatus.NO_SHOW),
+    ))
+
+
 async def class_seat_counts(
     db, merchant_id, schedules, day, now, *, exclude_booking_id=None, attendance=False,
     exclude_plan_id=None,
@@ -328,7 +334,7 @@ async def class_seat_counts(
     """One definition for occupied class seats, including monthly enrollments."""
     if not schedules:
         return {}
-    active = occupying_booking(now)
+    active = class_occupying_booking(now)
     booking_count = select(Booking.batch_schedule_id, func.sum(Booking.seats))
     unmarked = Booking.attendance_marked_at.is_(None)
     if attendance:
@@ -336,9 +342,6 @@ async def class_seat_counts(
             BookingGuest.booking_id, func.count().label("marked"),
         ).where(BookingGuest.merchant_id == merchant_id, BookingGuest.attendance.is_not(None)
                 ).group_by(BookingGuest.booking_id).subquery()
-        active = or_(active, Booking.booking_status.in_(
-            (BookingStatus.COMPLETED, BookingStatus.NO_SHOW),
-        ))
         booking_count = booking_count.add_columns(func.sum(case(
             (Booking.seats > 1, Booking.seats - func.coalesce(marked.c.marked, 0)),
             (unmarked, 1), else_=0,
