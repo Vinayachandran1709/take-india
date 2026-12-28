@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { JoinPlanForm } from "@/components/plan-client";
@@ -11,7 +12,13 @@ export default async function JoinPlanPage({ params }: PageProps<"/[slug]/plans/
   const { slug, offerId } = await params;
   const [store, plans] = await Promise.all([getStorefront(slug), getPlanOffers(slug)]);
   const offer = plans.find(item => item.id === offerId);
-  if (!store || !offer) notFound();
+  if (!store) notFound();
+  if (!offer) return <main className="mx-auto max-w-xl px-5 py-10">
+    <h1 className="text-2xl font-bold">This plan is not available now.</h1>
+    <Link className="mt-4 inline-block min-h-11 underline" href={"/" + encodeURIComponent(slug)}>
+      Back to the store
+    </Link>
+  </main>;
   const today = store.merchant.today ?? merchantToday(store.merchant.timezone);
   const limit = new Date(today + "T00:00:00Z");
   limit.setUTCDate(limit.getUTCDate() + 14);

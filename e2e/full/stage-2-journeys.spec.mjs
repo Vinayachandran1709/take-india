@@ -730,3 +730,25 @@ test('Stage 2 owner navigation, calendars, plans, follow-up and share fit the sc
     }
   }
 });
+
+
+test('Stage 2 old links to hidden and inactive plans lead back to the store', async ({page}) => {
+  const owner = await createOwner(page.request);
+  const fields = {
+    kind:'SESSIONS', price:'250', sessions:2, valid_days:30, service_ids:[owner.service.id],
+  };
+  const normal = await result(await owner.call('POST','/merchants/me/plan-offers',{
+    ...fields,name:'Synthetic listed offer',show_on_store:true,is_active:true,
+  }),201);
+  await page.goto(STORE+'/'+owner.slug+'/plans/'+normal.id);
+  await expect(page.getByRole('heading',{name:'Synthetic listed offer'})).toBeVisible();
+  for (const state of [{show_on_store:false,is_active:true},{show_on_store:true,is_active:false}]) {
+    await result(await owner.call('PUT','/merchants/me/plan-offers/'+normal.id,
+      {...fields,...state,name:'Synthetic hidden offer'}));
+    await page.goto(STORE+'/'+owner.slug+'/plans/'+normal.id);
+    await expect(page.getByRole('heading',{name:'This plan is not available now.'})).toBeVisible();
+    await expect(page.getByRole('link',{name:'Back to the store'})).toHaveAttribute('href','/'+owner.slug);
+    await expect(page.getByText('Synthetic hidden offer')).toHaveCount(0);
+  }
+  await shot(page,'retired-plan');
+});
