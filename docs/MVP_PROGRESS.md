@@ -315,3 +315,13 @@ Worktree typein-stage-1, branch codex/stage-2. Approved RC2 19683ac28e4ea5f36eac
 Both jobs passed their read-only dry runs with all counts zero. Their original commands and schedules are restored on exact RC2, with no pending release changes. The final check is the first normal cron execution of each restored job. Both Vercel production builds and the public aliases are on RC2. The public read-only smoke verified availability at 390 px and signed-out owner routes. There are no published plans in the existing store, so the plans section is correctly omitted. No form was submitted.
 
 Production now uses the RC2 source from codex/stage-2. Do not push that branch again without new founder approval. Use a new branch for later work. [Release evidence](../work/stage-2-evidence/stage-2-production-rc2.json).
+
+## 2026-12-29 00:44 IST | Stage 2 production verification complete
+
+Worktree typein-stage-1, branch codex/stage-2. Final checklist 338/338. RC2 19683ac28e4ea5f36eac4c6d811a542b331d38ff is live on all five production targets. Backup snap-damp-grass-ax8xpbho is confirmed. One guarded migration 07 to 08 preserved 1 merchant, 0 customers, 0 bookings, 0 captured-booking ledger entries and 0 messages. All D3 checks passed. The public readiness interruption was observed from 2026-12-28T18:10:20.598Z to 2026-12-28T18:12:20.179Z, 119.6 seconds.
+
+Both no-send dry runs passed. The owner-alert job's first scheduled delivery log is 2026-12-28T18:31:27.363Z (all counters zero), and the trial-reminder job's is 2026-12-28T19:12:42.580Z (all counters zero). Railway marked both schedules successful. Their existing normal commands and schedules remain restored. The owner-alert templates stay on v1 and owner-day WhatsApp stays off.
+
+The public pages, install files, signed-out owner routes, live class opening at 390 px and post-readiness CORS passed. The sole store had no public plan offers, so the section was omitted. The sole combined runtime check found zero scoped exception/privacy markers or post-ready Railway 5xx, and zero Vercel runtime error/fatal groups. Thirty old-API readiness warnings were confined to the expected schema handoff. Main, Stage 1 and staging Preview aliases are unchanged. Waitlist, landing, signup flag, GoDaddy, Razorpay and Meta were preserved. No production form was submitted and no WhatsApp message was sent by hand.
+
+Production now uses codex/stage-2 at the pinned release. Do not push this branch without fresh founder approval. Later work starts on a new branch. The founder still owns the production phone walkthrough. See [release evidence](../work/stage-2-evidence/stage-2-production-rc2.json).
