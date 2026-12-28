@@ -1,6 +1,7 @@
 """Reports only prepared follow-up work and never sends a customer message."""
 
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
@@ -71,5 +72,6 @@ async def test_draft_opened_date_stays_visible_without_counting_the_item(
     detail = response.json()
     assert detail["counts"]["next-visits"] == 0
     assert detail["has_more"] is False
-    assert [item["opened_on"] for item in detail["items"]] == ["2030-01-01"]
+    expected = (NOW - timedelta(hours=2)).astimezone(ZoneInfo(owner.timezone)).date()
+    assert [item["opened_on"] for item in detail["items"]] == [expected.isoformat()]
     assert (await v1_client.get(base + "/today")).json()["follow_up"]["next-visits"] == 0

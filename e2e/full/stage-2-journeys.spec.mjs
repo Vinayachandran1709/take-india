@@ -674,3 +674,30 @@ test('Stage 2 owner day and Quick add keep controls reachable with long text', a
   await quick.getByRole('button',{name:'Close',exact:true}).click();
   await expect(page.getByRole('button',{name:'Quick add',exact:true}).first()).toBeFocused();
 });
+
+test('Stage 2 owner navigation, calendars, plans, follow-up and share fit the screen', async ({page}) => {
+  await createOwner(page.request,{vertical:'YOGA_DANCE',mode:'BATCH'});
+  await page.clock.setFixedTime(new Date('2030-01-01T00:00:00Z'));
+  const pages = [
+    ['more','More','more-menu'], ['bookings','Classes','bookings-calendar'],
+    ['plans','Plans','plan-offers'], ['follow-up','Follow up','follow-up'],
+    ['schedules','Class timetable','class-timetable'], ['share','Share your booking page','share'],
+  ];
+  for(const [route,heading,screenshot] of pages) {
+    await page.goto(DASH+'/dashboard/'+route);
+    await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
+    if (route==='schedules') await expect(page.getByRole('button',{name:'Add a weekly class',exact:true})).toBeEnabled();
+    if (route==='share') await expect(page.getByRole('heading',{name:'Update for your WhatsApp group',exact:true})).toBeVisible();
+    await shot(page,screenshot);
+    if (route==='plans') {
+      await page.getByRole('button',{name:'Add plan',exact:true}).click();
+      const editor=page.getByRole('dialog',{name:'Add plan',exact:true});
+      await expect(editor.getByLabel('Months',{exact:true})).toBeVisible();
+      await shot(page,'plan-offer-monthly');
+      await editor.getByLabel('Type',{exact:true}).selectOption({label:'Sessions'});
+      await expect(editor.getByLabel('Number of sessions',{exact:true})).toBeVisible();
+      await shot(page,'plan-offer-sessions');
+      await editor.getByRole('button',{name:'Close',exact:true}).click();
+    }
+  }
+});
