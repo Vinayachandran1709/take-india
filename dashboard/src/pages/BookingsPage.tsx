@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { BookingCard } from '../components/BookingCard'
+import { DayTimeline, type OwnerDay } from '../components/DayTimeline'
 import { businessWords } from '../lib/business-types'
 import { bookingStatusLabels } from '../lib/booking-labels'
 import { useQuickAdd } from '../lib/quick-add'
@@ -45,7 +46,7 @@ function CalendarGrid({ days, selected, choose, month = false }: {
         onClick={() => choose(day.date)}>
         {!month && <span className="text-[13px]">{label}</span>}
         <span className="font-bold">{date.getUTCDate()}</span>
-        <span className="text-[13px]">{day.closed ? 'Closed' : day.visits}</span>
+        <span className="text-[13px]">{day.visits}</span>
       </button></li>
     })}
   </ol>
@@ -67,6 +68,7 @@ export function BookingsPage() {
   const [filter, setFilter] = useState(review || !!filterStatus)
   const [period, setPeriod] = useState('all')
   const [status, setStatus] = useState(review ? 'PAYMENT_UNDER_REVIEW' : filterStatus ?? '')
+  const [searchDate, setSearchDate] = useState(initialDate)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [needsVerification, setNeedsVerification] = useState(false)
@@ -82,11 +84,13 @@ export function BookingsPage() {
   const calendar = useDashboardQuery<Calendar>('/merchants/me/calendar', { from:first, to:shift(first,month ? 41 : 6) })
   const axis = calendar.data?.days ?? Array.from({length: month ? 42 : 7}, (_,i) =>
     ({date:shift(first, i), visits:0,closed:false}))
+  const daily = useDashboardQuery<OwnerDay>('/merchants/me/today', {
+    date: selected, calendar_day: true, offset,
+  }, !filter && !!bootstrap.data)
   const { data: page, loading, error: queryError, reload } = useDashboardQuery<OwnerBookingPage>('/merchants/me/bookings',
-    { period: filter ? period : 'all', date: !filter || initialDate ? selected : undefined,
-      booking_status: filter && status ? status : undefined, search: filter ? query : undefined,
-      offset, limit: 25, needs_verification: filter && needsVerification, refund_due: filter && refundOnly },
-    !!bootstrap.data)
+    { period, date: searchDate || undefined, booking_status: status || undefined, search: query,
+      offset, limit: 25, needs_verification: needsVerification, refund_due: refundOnly },
+    filter && !!bootstrap.data)
   const actions = useBookingCardActions(reload)
   const error = actions.error || queryError || calendar.error || bootstrap.error
 
@@ -95,7 +99,6 @@ export function BookingsPage() {
     setBase('')
     setFilter(false)
     setOffset(0)
-    setMonth(false)
   }
   function move(delta: number) {
     if (!month) {setBase(shift(first, delta * 7)); return}
@@ -138,16 +141,36 @@ export function BookingsPage() {
         onChange={event => { setNeedsVerification(event.target.checked); setOffset(0) }}/>Needs verification</label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={refundOnly}
         onChange={event => { setRefundOnly(event.target.checked); setOffset(0) }}/>Refund review due</label>
-    </form> : <section className="panel mt-4" aria-label="Booking calendar">{calendarPanel}</section>}
-    {month && !filter && <div className="mt-2 text-sm">Choose a day to return to the week.</div>}
-    {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
-    {loading && <div role="status" aria-label="Loading bookings" className="panel mt-6 h-48 animate-pulse" />}
-    {!loading && !error && page?.items.length === 0 && <div className="panel mt-6">
-      <p>{filter ? 'No ' + words.bookings.toLowerCase() + ' match these filters.' : 'No ' + words.bookings.toLowerCase() + ' on ' + dayFormat.format(utc(selected)) + '.'}</p>
-      {!filter && <button className="primary mt-3" onClick={() => quickAdd?.()}>Add a booking</button>}
+    </form> : <div className={'mt-4 grid gap-4 ' + (month ? 'lg:grid-cols-2 lg:items-start' : '')}>
+      <section className="panel min-w-0" aria-label="Booking calendar">{calendarPanel}</section>
+      <section className="min-w-0 space-y-3" aria-label="Selected day">
+        <h2 className="font-bold">{dayFormat.format(utc(selected))}</h2>
+        {daily.error && <p role="alert">{daily.error}</p>}
+        {!daily.data && !daily.error && <p role="status">Loading bookings…</p>}
+        {daily.data && <>
+          {!daily.data.total && !daily.data.closed.length && <div className="panel">
+            <p>No {words.bookings.toLowerCase()} on {dayFormat.format(utc(selected))}.</p>
+            <button className="primary mt-3" onClick={() => quickAdd?.({ day: selected })}>Add a booking</button>
+          </div>}
+          <DayTimeline day={daily.data} reload={daily.reload}/>
+          {!!daily.data.cancelled && <button className="secondary" onClick={() => {
+            setStatus('CANCELLED'); setPeriod('all'); setSearchDate(selected); setSearch(''); setQuery('')
+            setNeedsVerification(false); setRefundOnly(false); setOffset(0); setFilter(true)
+          }}>{daily.data.cancelled} cancelled</button>}
+          {daily.data.total > 50 && <nav className="flex justify-between gap-3" aria-label="Day bookings pages">
+            <button className="secondary" disabled={!offset} onClick={() => setOffset(offset - 50)}>Previous</button>
+            <button className="secondary" disabled={offset + 50 >= daily.data.total}
+              onClick={() => setOffset(offset + 50)}>Next</button>
+          </nav>}
+        </>}
+      </section>
     </div>}
-    {page && page.items.length > 0 && <>
-      {!filter && <h2 className="mt-5 font-bold">{dayFormat.format(utc(selected))}</h2>}
+    {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
+    {filter && loading && <div role="status" aria-label="Loading bookings" className="panel mt-6 h-48 animate-pulse" />}
+    {filter && !loading && !error && page?.items.length === 0 && <div className="panel mt-6">
+      <p>No {words.bookings.toLowerCase()} match these filters.</p>
+    </div>}
+    {filter && page && page.items.length > 0 && <>
       <ol className="mt-4 space-y-4">{page.items.map(booking => <li key={booking.id}>
         <BookingCard booking={booking} actions={actions} compact/>
       </li>)}</ol>

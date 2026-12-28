@@ -33,6 +33,12 @@ async def test_finished_visits_stay_in_today_and_are_tenant_scoped(v1_client, db
     completed = await v1_client.get(url)
     assert completed.json()["visits"][0]["booking_status"] == "COMPLETED"
     assert (await v1_client.get(url, params={"date": "2030-01-09"})).status_code == 422
+    calendar_day = await v1_client.get(
+        url, params={"date": "2030-01-09", "calendar_day": "true"},
+    )
+    assert calendar_day.status_code == 200 and calendar_day.headers["Cache-Control"] == "no-store"
+    assert calendar_day.json()["date"] == "2030-01-09"
+    assert calendar_day.json()["attention"] == [] and calendar_day.json()["follow_up"] == {}
     assert (await v1_client.get(url, params={"date": "2030-01-08"})).json()["visits"] == []
 
     active = other

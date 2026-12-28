@@ -676,7 +676,7 @@ test('Stage 2 owner day and Quick add keep controls reachable with long text', a
 });
 
 test('Stage 2 owner navigation, calendars, plans, follow-up and share fit the screen', async ({page}) => {
-  await createOwner(page.request,{vertical:'YOGA_DANCE',mode:'BATCH'});
+  const owner = await createOwner(page.request,{vertical:'YOGA_DANCE',mode:'BATCH'});
   await page.clock.setFixedTime(new Date('2030-01-01T00:00:00Z'));
   const pages = [
     ['more','More','more-menu'], ['bookings','Classes','bookings-calendar'],
@@ -689,6 +689,21 @@ test('Stage 2 owner navigation, calendars, plans, follow-up and share fit the sc
     if (route==='schedules') await expect(page.getByRole('button',{name:'Add a weekly class',exact:true})).toBeEnabled();
     if (route==='share') await expect(page.getByRole('heading',{name:'Update for your WhatsApp group',exact:true})).toBeVisible();
     await shot(page,screenshot);
+    if (route==='bookings') {
+      const calendar = page.getByRole('region',{name:'Booking calendar'});
+      await calendar.getByRole('button',{name:'Open month'}).click();
+      await calendar.getByRole('button',{name:/Monday, 7 January 2030, /}).click();
+      const selected = page.getByRole('region',{name:'Selected day'});
+      const classLink = selected.getByRole('link',{name:/Synthetic service/});
+      await expect(classLink).toHaveAttribute('href','/dashboard/classes/'+owner.batches[0].id+'/'+DAY);
+      await expect(classLink).toContainText('0 of 2 seats');
+      if (page.viewportSize().width >= 1024) {
+        expect((await selected.boundingBox()).x).toBeGreaterThan((await calendar.boundingBox()).x);
+      }
+      await shot(page,'bookings-month-class',true);
+      await classLink.click();
+      await expect(page).toHaveURL(DASH+'/dashboard/classes/'+owner.batches[0].id+'/'+DAY);
+    }
     if (route==='plans') {
       await page.getByRole('button',{name:'Add plan',exact:true}).click();
       const editor=page.getByRole('dialog',{name:'Add plan',exact:true});

@@ -4,7 +4,7 @@ export type QuickAddSeed = {
   client?: { id: string; name: string; lastFour: string; messagesOkay: boolean }
   person?: { id: string; name: string }
   people?: { id: string; name: string }[]
-  serviceId: string
+  serviceId?: string
   day?: string
   staffId?: string | null
   batchId?: string

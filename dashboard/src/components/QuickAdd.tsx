@@ -41,7 +41,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   const [typeName, setTypeName] = useState(false)
   const [client, setClient] = useState<Client | undefined>(() => seed?.client ? {
     id: seed.client.id, name: seed.client.name, last_four: seed.client.lastFour,
-    last_visit: null, last_service: null, last_service_id: seed.serviceId,
+    last_visit: null, last_service: null, last_service_id: seed.serviceId ?? null,
     people: seed.people ?? (seed.person ? [seed.person] : []), plans: [], messages_ok: seed.client.messagesOkay,
   } : undefined)
   const [matches, setMatches] = useState<Client[]>([])

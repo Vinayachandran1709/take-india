@@ -165,13 +165,14 @@ async def owner_today(
     day: Annotated[date | None, Query(alias="date")] = None,
     offset: Annotated[int, Query(ge=0, le=5000)] = 0,
     attention_offset: Annotated[int | None, Query(ge=0, le=5000)] = None,
+    calendar_day: bool = False,
 ):
     response.headers["Cache-Control"] = "no-store"
     now = require_aware_utc(clock())
     today = now.astimezone(ZoneInfo(merchant.timezone)).date()
     tomorrow = today + timedelta(days=1)
     day = day or today
-    if day not in (today, tomorrow):
+    if not calendar_day and day not in (today, tomorrow):
         raise AppError("INVALID_DATE", "Choose today or tomorrow", 422)
     count_rows = await db.execute(select(
         Booking.booking_date, func.count(Booking.id),
@@ -206,9 +207,11 @@ async def owner_today(
         [(v.start_time, str(v.id), v) for v in visits] + [(c.start_time, c.id, c) for c in classes],
         key=lambda item: (item[0], item[1]),
     )[offset:offset + PAGE_SIZE]
-    attention, attention_count = await attention_for_owner(
-        db, merchant, attention_offset or 0, 3 if attention_offset is None else 25,
-    )
+    attention, attention_count = [], 0
+    if not calendar_day:
+        attention, attention_count = await attention_for_owner(
+            db, merchant, attention_offset or 0, 3 if attention_offset is None else 25,
+        )
     return TodayResponse(
         date=day, today=today, tomorrow=tomorrow, today_count=booking_counts.get(today, 0),
         tomorrow_count=booking_counts.get(tomorrow, 0),
@@ -219,5 +222,5 @@ async def owner_today(
         closed=[ClosedTime(id=str(x.id), start_time=x.start_time, end_time=x.end_time)
                 for x in exceptions if x.kind in {"BLOCK_DAY", "BLOCK_HOURS"}],
         show_staff=sum(active for _, _, active in staff_rows) > 1,
-        follow_up=await follow_counts(db, merchant, now),
+        follow_up={} if calendar_day else await follow_counts(db, merchant, now),
     )
