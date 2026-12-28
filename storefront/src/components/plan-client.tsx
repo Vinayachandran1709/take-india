@@ -102,6 +102,6 @@ export function PrivatePlanPanel({ initial, token }: { initial: PrivatePlan; tok
         href={"/plan/" + token + "/book/" + service.id} key={service.id}>{service.title}</Link>)}</section>}
     {([{label: "Upcoming", visits: initial.upcoming}, {label: "History", visits: initial.history}]).map(({label, visits}) =>
       <section key={label}><h2 className="text-lg font-bold">{label}</h2>{visits.length ? <ul>{visits.map((visit, index) =>
-        <li key={index}>{whenText(visit.date, visit.start_time)} · {visit.service} · {visit.status === "COMPLETED" ? "Came" : visit.status === "NO_SHOW" ? "Didn’t come" : "Booked"}</li>)}</ul> : <p>No visits yet.</p>}</section>)}
+        <li key={index}>{whenText(visit.date, visit.start_time)} · {visit.service} · {["COMPLETED", "CAME"].includes(visit.status) ? "Came" : ["NO_SHOW", "DID_NOT_COME"].includes(visit.status) ? "Didn’t come" : "Booked"}</li>)}</ul> : <p>No visits yet.</p>}</section>)}
   </div>;
 }

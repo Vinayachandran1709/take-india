@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, literal, or_, select
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.api.v1.follow_up import distinct_items
@@ -29,6 +29,7 @@ from app.models import (
 )
 from app.services.client_import import COLUMNS, FILE_MAX, build_preview, read_upload, write_import
 from app.services.consents import message_consent, offers_consent, stop_client_messages
+from app.services.plans import class_attendance_history
 from app.services.quick_add import business_date
 
 router = APIRouter(prefix="/merchants/me/clients", tags=["owner clients"])
@@ -418,12 +419,20 @@ async def client_profile(
         )
     )
     future_rows = await db.scalars(up.order_by(Booking.booking_date, Booking.start_time).limit(20))
-    past_rows = await db.scalars(
-        past.order_by(Booking.booking_date.desc(), Booking.start_time.desc())
-        .offset(offset)
-        .limit(20)
+    past_visits = past.with_only_columns(
+        Booking.id, Booking.booking_date.label("date"), Booking.start_time.label("time"),
+        Booking.service_title.label("title"), cast(Booking.booking_status, String).label("status"),
+        literal(True).label("booking"),
     )
-    past_count = await db.scalar(select(func.count()).select_from(past.subquery()))
+    class_visits = class_attendance_history(merchant.id).where(
+        ClientPlan.customer_id == client_id,
+    ).add_columns(literal(False).label("booking"))
+    history = past_visits.union_all(class_visits).subquery()
+    past_rows = (await db.execute(
+        select(history).order_by(history.c.date.desc(), history.c.time.desc(), history.c.id)
+        .offset(offset).limit(20)
+    )).mappings()
+    past_count = await db.scalar(select(func.count()).select_from(history))
     active_visit = (
         await db.execute(
             select(NextVisit.id, NextVisit.due_on)
@@ -492,7 +501,7 @@ async def client_profile(
         "plans": plans,
         "past_count": past_count,
         "upcoming": [viewing(row) for row in future_rows],
-        "past": [viewing(row) for row in past_rows],
+        "past": [dict(row) for row in past_rows],
         "next_visit": {"id": active_visit.id, "date": active_visit.due_on}
         if active_visit
         else None,

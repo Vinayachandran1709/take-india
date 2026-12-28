@@ -52,6 +52,7 @@ from app.services.owner_alerts import (
 from app.services.plans import (
     add_batches,
     check_request_seats,
+    class_attendance_history,
     create_plan_link,
     lock_request_batches,
     open_due,
@@ -390,6 +391,17 @@ async def show_private_plan(
             }
             for visit in found
         ]
+    marks = class_attendance_history(merchant.id).where(ClientPlan.id == plan.id).subquery()
+    rows = await db.execute(
+        select(marks).order_by(marks.c.date.desc(), marks.c.time.desc(), marks.c.id).limit(10)
+    )
+    data["history"] = sorted(
+        data["history"] + [
+            {"date": row.date, "start_time": row.time, "status": row.status, "service": row.title}
+            for row in rows
+        ],
+        key=lambda row: (row["date"], row["start_time"]), reverse=True,
+    )[:10]
     data["upcoming"] = sorted(
         data["upcoming"] + sessions,
         key=lambda row: (row["date"], row["start_time"]),

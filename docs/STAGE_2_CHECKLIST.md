@@ -333,7 +333,7 @@ Follow the [approved closeout](STAGE_2_CLOSEOUT_PROMPT.md). A line records a com
 - [x] Closeout 2.4 · Class seats after attendance · availability_service.class_occupying_booking is used for every class count; PostgreSQL test_marked_class_booking_still_counts_as_occupied.
 - [x] Closeout 2.5 · Monthly capacity across dates · plans.check_monthly_seats uses bounded grouped queries and skips closed occurrences. PostgreSQL test_monthly_request_uses_next_running_class and test_later_booked_occurrence_blocks_monthly_enrolment.
 - [x] Closeout 2.6 · Plan booking alerts and drafts · public_plans.book_with_plan queues normal owner alert and consent-gated confirmation after booking; Quick add retains its normal consent-gated CONFIRMED path. PostgreSQL test_plan_booking_prepares_consent_only_customer_draft_and_owner_alert.
-- [ ] Closeout 2.7 · Class marks in histories
+- [x] Closeout 2.7 · Class marks in histories · plans.class_attendance_history feeds both private plan and client past visits with tenant-scoped, ordered histories; test_monthly_history_is_private_and_shown_in_client_history.
 - [ ] Closeout 2.8 · Session reservation, void and retry
 - [ ] Closeout 2.9 · Import and household limit
 - [ ] Closeout 2.10 · Protect workshop creation

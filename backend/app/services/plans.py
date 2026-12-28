@@ -5,13 +5,14 @@ from datetime import date, timedelta
 from uuid import uuid5
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token
 from app.models import (
     BatchSchedule,
     Booking,
+    ClassMark,
     ClientPlan,
     ClientPlanService,
     MoneyEntry,
@@ -21,6 +22,7 @@ from app.models import (
     PlanOfferService,
     PlanUse,
     ScheduleException,
+    Service,
 )
 from app.services.availability_service import class_capacity_calendar
 from app.services.booking_rules import booking_window_end
@@ -311,6 +313,23 @@ async def require_plan_covers(db, plan, merchant, booking, now, *, exclude_booki
             raise AppError(
                 "NO_SESSIONS", "This plan has no sessions available for that date", 409
             )
+
+
+def class_attendance_history(merchant_id):
+    return select(
+        ClassMark.id,
+        ClassMark.class_date.label("date"),
+        BatchSchedule.start_time.label("time"),
+        Service.title.label("title"),
+        case((ClassMark.status == "PRESENT", "CAME"), else_="DID_NOT_COME").label("status"),
+    ).join(ClientPlan, and_(
+        ClientPlan.id == ClassMark.client_plan_id, ClientPlan.merchant_id == ClassMark.merchant_id,
+    )).join(BatchSchedule, and_(
+        BatchSchedule.id == ClassMark.batch_schedule_id,
+        BatchSchedule.merchant_id == ClassMark.merchant_id,
+    )).join(Service, and_(
+        Service.id == BatchSchedule.service_id, Service.merchant_id == ClassMark.merchant_id,
+    )).where(ClassMark.merchant_id == merchant_id, ClientPlan.kind == "MONTHLY")
 
 
 def create_plan_link(db, plan):

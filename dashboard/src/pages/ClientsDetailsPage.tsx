@@ -10,7 +10,7 @@ import { useQuickAdd } from '../lib/quick-add'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 type Person = { id: string; name: string; active: boolean; note?: string }
-type Visit = { id: string; date: string; time: string; title: string | null; status: string }
+type Visit = { id: string; date: string; time: string; title: string | null; status: string; booking?: boolean }
 type Client = {
   id: string; name: string; phone: string; notes_allowed: boolean; people: Person[];
   message_allowed: boolean; offers_allowed: boolean; permission_since: string | null; offers_since: string | null;
@@ -18,7 +18,7 @@ type Client = {
   plans: { id:string; name:string; paid_till: string | null; sessions_left: number | null }[];
   upcoming: Visit[]; past: Visit[]; money: { date: string; amount: string; kind: string }[];
 }
-const states: Record<string,string> = { CONFIRMED:'Confirmed', PAYMENT_UNDER_REVIEW:'Payment to check', COMPLETED:'Done', CANCELLED:'Cancelled', NO_SHOW:'Did not come', PENDING:'Waiting' }
+const states: Record<string,string> = { CONFIRMED:'Confirmed', PAYMENT_UNDER_REVIEW:'Payment to check', COMPLETED:'Done', CANCELLED:'Cancelled', NO_SHOW:'Did not come', PENDING:'Waiting', CAME:'Came', DID_NOT_COME:'Didn’t come' }
 const kinds: Record<string,string> = { ADVANCE:'Advance', VISIT:'Visit', PLAN:'Plan', REFUND:'Refund' }
 
 function dateLabel(day: string) {
@@ -26,7 +26,8 @@ function dateLabel(day: string) {
 }
 
 function VisitList({ entries }: { entries: Visit[] }) {
-  return entries.length ? <ul className="divide-y">{entries.map(row => <li className="py-2" key={row.id}><Link className="underline" to={'/dashboard/bookings/' + row.id}>{row.title ?? 'Visit'}</Link>
+  return entries.length ? <ul className="divide-y">{entries.map(row => <li className="py-2" key={row.id}>{row.booking === false ? <span>{row.title ?? 'Class'}</span> :
+      <Link className="underline" to={'/dashboard/bookings/' + row.id}>{row.title ?? 'Visit'}</Link>}
     <p className="text-sm">{dateLabel(row.date)} · {row.time.slice(0,5)} · {states[row.status] ?? 'Waiting'}</p></li>)}</ul>
     : <p>No visits to show.</p>
 }
