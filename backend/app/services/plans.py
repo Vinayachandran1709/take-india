@@ -27,11 +27,11 @@ from app.services.schedule_exceptions import exceptions_for, resolve_session
 
 def month_end(starts_on, months, paid_till=None):
     first = paid_till + timedelta(days=1) if paid_till else starts_on
+    original_day = min(starts_on.day, monthrange(first.year, first.month)[1])
+    anchor = starts_on.day if first.day == original_day else first.day
     year, month = divmod(first.year * 12 + first.month - 1 + months, 12)
     month += 1
-    return date(year, month, min(starts_on.day, monthrange(year, month)[1])) - timedelta(
-        days=1
-    )
+    return date(year, month, min(anchor, monthrange(year, month)[1])) - timedelta(days=1)
 
 
 def covers_till(plan):

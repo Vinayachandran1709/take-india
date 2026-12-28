@@ -178,3 +178,50 @@ async def test_today_reviews_the_specific_plan_claim(v1_client, db, monkeypatch)
     assert await db.scalar(select(func.count(MoneyEntry.id)).where(
         MoneyEntry.merchant_id == owner.id, MoneyEntry.client_plan_id == plan_id,
     )) == 2
+
+async def test_imported_monthly_receipt_override_renewal_and_void(v1_client, db, monkeypatch):
+    from app.models import ClientPlan
+
+    owner = await merchant(db)
+    client = Customer(
+        merchant_id=owner.id, full_name="Monthly Client", phone_number="+919000000003",
+    )
+    db.add(client)
+    await db.flush()
+    person = Person(merchant_id=owner.id, customer_id=client.id, name="Monthly Client")
+    db.add(person)
+    await db.flush()
+    plan = ClientPlan(
+        merchant_id=owner.id, customer_id=client.id, person_id=person.id,
+        name="Monthly plan", kind="MONTHLY", months=1, price=Decimal("125"),
+        source="IMPORT", status="ACTIVE", starts_on=date(2026, 12, 28),
+        paid_till=date(2026, 12, 31),
+    )
+    db.add(plan)
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    now = [NOW]
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: now[0])
+    path = f"/api/v1/merchants/me/plans/{plan.id}"
+
+    async def receive(expected, override=None):
+        now[0] += timedelta(minutes=1)
+        payment = {"amount": "125", "method": "CASH", "request_id": str(uuid4())}
+        if override:
+            payment["covers_till"] = override
+        reply = await v1_client.post(path + "/decision", json={
+            "action": "RECEIVED", "payment": payment,
+        })
+        assert reply.status_code == 200
+        await db.refresh(plan)
+        assert plan.paid_till == date.fromisoformat(expected)
+
+    await receive("2027-01-31")
+    await receive("2027-02-09", "2027-02-09")
+    await receive("2027-03-09")
+    receipt = await db.scalar(select(MoneyEntry).where(MoneyEntry.client_plan_id == plan.id)
+                              .order_by(MoneyEntry.created_at.desc()).limit(1))
+    response = await v1_client.post(f"{path}/money/{receipt.id}/void")
+    assert response.status_code == 200
+    await db.refresh(plan)
+    assert plan.paid_till == date(2027, 2, 9)
