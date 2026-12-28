@@ -180,3 +180,31 @@ async def test_next_visit_checks_due_dates_and_only_lists_one_row_per_person(
     assert rescheduled.status_code == 200
     listing = (await v1_client.get(base + "/follow-up?tab=next-visits")).json()
     assert listing["counts"]["next-visits"] == 0 and listing["items"] == []
+
+
+
+async def test_completed_recent_trial_is_listed_once_and_can_be_dismissed(
+    v1_client, db, monkeypatch,
+):
+    owner, booking = await fixture(db)
+    person = Person(
+        merchant_id=owner.id, customer_id=booking.customer_id, name="Local trial student",
+    )
+    db.add(person)
+    await db.flush()
+    booking.person_id = person.id
+    booking.booking_status = "COMPLETED"
+    booking.is_demo = True
+    booking.total_amount = 0
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: NOW)
+    base = "/api/v1/merchants/me"
+    before = (await v1_client.get(base + "/follow-up?tab=trials")).json()
+    assert before["counts"]["trials"] == 1
+    assert [row["booking_id"] for row in before["items"]] == [str(booking.id)]
+    for _ in range(2):
+        reply = await v1_client.post(base + f"/trials/{booking.id}/close")
+        assert reply.status_code == 200
+    listing = (await v1_client.get(base + "/follow-up?tab=trials")).json()
+    assert listing["counts"]["trials"] == 0 and listing["items"] == []

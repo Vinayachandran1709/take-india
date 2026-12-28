@@ -62,7 +62,9 @@ for (const mode of ['APPOINTMENT', 'BATCH']) {
       const schedule = page.waitForResponse(response => response.url().endsWith(`/services/${service.id}/batch-schedules`) && response.request().method() === 'POST');
       await page.getByRole('button', { name: 'Add schedule', exact: true }).click();
       expect((await schedule).status()).toBe(201);
-      await expect(page.getByText('Capacity 3 · 0 students · Synthetic Browser Teacher', { exact: true })).toBeVisible();
+      const weekly = page.getByRole('button', { name: 'Edit schedule', exact: true }).locator('xpath=ancestor::section[1]');
+      await expect(weekly.getByText('3 seats · 0 students', { exact: true })).toBeVisible();
+      await expect(weekly.getByText('Synthetic Browser Teacher', { exact: true })).toBeVisible();
       // Existing edit control turns a paid class into a server-enforced free demo.
       await openDashboardPage(page, 'Services and staff');
       const demoCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: owner.service.title, exact: true }) });

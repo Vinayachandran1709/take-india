@@ -436,7 +436,7 @@ test('Stage 2 a repeat preview omits one conflict and cancels this and later vis
   await quick.getByLabel('How many visits',{exact:true}).fill('10');
   await quick.getByRole('checkbox',{name:/The customer agreed to WhatsApp messages/}).check();
   await quick.getByRole('button',{name:'Preview dates',exact:true}).click();
-  const conflict=quick.getByRole('checkbox',{name:/2030-01-11/});
+  const conflict=quick.getByRole('checkbox',{name:/^Fri,? 11 Jan(?: 2030)? ·/});
   await expect(conflict).not.toBeChecked();
   await expect(quick.getByRole('listitem')).toHaveCount(10);
   await shot(page,'repeat-preview');
