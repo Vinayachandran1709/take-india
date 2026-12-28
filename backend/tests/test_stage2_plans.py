@@ -103,7 +103,7 @@ async def test_plan_purchase_and_private_booking_do_not_consume_money_twice(
     assert failure.json()["error"]["code"] == "NO_SESSIONS"
     assert result.json()["amount_to_pay"] == "0.00"
     blocked = await v1_client.post(
-        "/api/v1/plans/book", json={**booking, "start_time": "12:00"}
+        "/api/v1/plans/book", json={**booking, "start_time": "16:00"}
     )
     assert blocked.status_code == 409 and blocked.json()["error"]["code"] == "NO_SESSIONS"
     assert await db.scalar(select(func.count(MoneyEntry.id))) == 1

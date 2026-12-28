@@ -515,7 +515,7 @@ test('Stage 2 a ten-session plan is joined, paid, used and adjusted', async ({pa
   await page.goto(DASH+'/dashboard/plans/'+ownerBooking.client_plan_id);
   await page.getByRole('button',{name:'Add or take back a session',exact:true}).click();
   const adjust=page.getByRole('dialog',{name:'Adjust sessions'});
-  await adjust.getByLabel('Change',{exact:true}).selectOption({label:'Take back one session'});
+  await adjust.getByRole('combobox',{name:/^Change\b/}).selectOption({label:'Take back one session'});
   await adjust.getByLabel('Reason',{exact:true}).fill('Synthetic adjustment');
   await shot(page,'plan-adjust-session');
   await adjust.getByRole('button',{name:'Save',exact:true}).click();
@@ -692,9 +692,9 @@ test('Stage 2 owner navigation, calendars, plans, follow-up and share fit the sc
     if (route==='plans') {
       await page.getByRole('button',{name:'Add plan',exact:true}).click();
       const editor=page.getByRole('dialog',{name:'Add plan',exact:true});
-      await expect(editor.getByLabel('Months',{exact:true})).toBeVisible();
+      await expect(editor.getByRole('combobox',{name:/^Months\b/})).toBeVisible();
       await shot(page,'plan-offer-monthly');
-      await editor.getByLabel('Type',{exact:true}).selectOption({label:'Sessions'});
+      await editor.getByRole('combobox',{name:/^Type\b/}).selectOption({label:'Sessions'});
       await expect(editor.getByLabel('Number of sessions',{exact:true})).toBeVisible();
       await shot(page,'plan-offer-sessions');
       await editor.getByRole('button',{name:'Close',exact:true}).click();
