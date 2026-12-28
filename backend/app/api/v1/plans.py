@@ -247,7 +247,8 @@ async def assign_plan(
         request_id=payload.request_id,
     )
     await add_batches(
-        db, merchant, plan, services, payload.batch_ids, payload.starts_on, clock()
+        db, merchant, plan, services, payload.batch_ids, payload.starts_on, clock(),
+        over_capacity=payload.over_capacity,
     )
     if payload.payment:
         await receive_plan_money(db, plan, merchant, payload.payment, clock())

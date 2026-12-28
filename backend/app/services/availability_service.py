@@ -327,6 +327,48 @@ def class_occupying_booking(now):
     ))
 
 
+def monthly_enrolment_active(merchant_id, now, day):
+    hold = select(PlanDue.id).where(
+        PlanDue.merchant_id == merchant_id, PlanDue.client_plan_id == ClientPlan.id,
+        or_(PlanDue.status == "CLAIMED",
+            and_(PlanDue.status == "AWAITING", PlanDue.expires_at > now)),
+    ).correlate(ClientPlan).exists()
+    return or_(
+        ClientPlan.status == "ACTIVE",
+        and_(ClientPlan.status == "ENDED", ClientPlan.ends_on >= day),
+        and_(ClientPlan.status == "REQUESTED", hold),
+    )
+
+
+async def class_capacity_calendar(db, merchant_id, schedules, days, now, *, exclude_plan_id):
+    start, end = min(days), max(days)
+    rows = await db.execute(select(
+        Booking.batch_schedule_id, Booking.booking_date,
+        func.coalesce(func.sum(Booking.seats).filter(class_occupying_booking(now)), 0),
+    ).where(
+        Booking.merchant_id == merchant_id, Booking.batch_schedule_id.in_(schedules),
+        Booking.booking_date.between(start, end),
+    ).group_by(Booking.batch_schedule_id, Booking.booking_date))
+    booked = {(schedule, day): int(seats) for schedule, day, seats in rows}
+    rows = await db.execute(select(
+        PlanBatch.batch_schedule_id, PlanBatch.from_date, PlanBatch.to_date,
+        ClientPlan.id, ClientPlan.status, ClientPlan.ends_on,
+    ).join(ClientPlan, and_(
+        ClientPlan.id == PlanBatch.client_plan_id, ClientPlan.merchant_id == PlanBatch.merchant_id,
+    )).where(
+        PlanBatch.merchant_id == merchant_id, PlanBatch.batch_schedule_id.in_(schedules),
+        PlanBatch.from_date <= end, or_(PlanBatch.to_date.is_(None), PlanBatch.to_date >= start),
+        ClientPlan.id != exclude_plan_id, ClientPlan.kind == "MONTHLY",
+        monthly_enrolment_active(merchant_id, now, start),
+    ))
+    enrolments = defaultdict(list)
+    for schedule, begins, ends, plan_id, status, plan_end in rows:
+        if status == "ENDED" and plan_end is not None:
+            ends = min(ends or plan_end, plan_end)
+        enrolments[schedule].append((begins, ends, plan_id))
+    return booked, enrolments
+
+
 async def class_seat_counts(
     db, merchant_id, schedules, day, now, *, exclude_booking_id=None, attendance=False,
     exclude_plan_id=None,
@@ -357,11 +399,6 @@ async def class_seat_counts(
         booking_count = booking_count.where(Booking.id != exclude_booking_id)
     bookings = (await db.execute(booking_count.group_by(Booking.batch_schedule_id))).all()
 
-    hold = select(PlanDue.id).where(
-        PlanDue.merchant_id == merchant_id, PlanDue.client_plan_id == ClientPlan.id,
-        or_(PlanDue.status == "CLAIMED",
-            and_(PlanDue.status == "AWAITING", PlanDue.expires_at > now)),
-    ).correlate(ClientPlan).exists()
     students = select(
         PlanBatch.batch_schedule_id, func.count(func.distinct(ClientPlan.id)),
     ).join(ClientPlan, and_(
@@ -379,9 +416,7 @@ async def class_seat_counts(
         PlanBatch.merchant_id == merchant_id, PlanBatch.batch_schedule_id.in_(schedules),
         PlanBatch.from_date <= day, or_(PlanBatch.to_date.is_(None), PlanBatch.to_date >= day),
         ClientPlan.kind == "MONTHLY",
-        or_(ClientPlan.status == "ACTIVE",
-            and_(ClientPlan.status == "ENDED", ClientPlan.ends_on >= day),
-            and_(ClientPlan.status == "REQUESTED", hold)),
+        monthly_enrolment_active(merchant_id, now, day),
     )
     if exclude_plan_id is not None:
         students = students.where(ClientPlan.id != exclude_plan_id)

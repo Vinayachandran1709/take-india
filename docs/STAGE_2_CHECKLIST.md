@@ -331,7 +331,7 @@ Follow the [approved closeout](STAGE_2_CLOSEOUT_PROMPT.md). A line records a com
 - [x] Closeout 2.2 · Expired plan requests · public_plans.join_plan, plans.replace_expired_requests and Today. PostgreSQL test_expired_upi_request_is_hidden_and_replaced_atomically and test_owner_request_without_upi_stays_open.
 - [x] Closeout 2.3 · Request seat rechecks and owner override · public_plans.open_plan_due and owner plans.decide_plan recheck class seats under tenant/schedule locks; PostgreSQL full-expired-request tests cover refusal and owner override.
 - [x] Closeout 2.4 · Class seats after attendance · availability_service.class_occupying_booking is used for every class count; PostgreSQL test_marked_class_booking_still_counts_as_occupied.
-- [ ] Closeout 2.5 · Monthly capacity across dates
+- [x] Closeout 2.5 · Monthly capacity across dates · plans.check_monthly_seats uses bounded grouped queries and skips closed occurrences. PostgreSQL test_monthly_request_uses_next_running_class and test_later_booked_occurrence_blocks_monthly_enrolment.
 - [ ] Closeout 2.6 · Plan booking alerts and drafts
 - [ ] Closeout 2.7 · Class marks in histories
 - [ ] Closeout 2.8 · Session reservation, void and retry

@@ -57,6 +57,7 @@ class PlanAssignment(ApiModel):
     request_id: UUID
     batch_ids: list[UUID] = Field(default_factory=list, max_length=28)
     payment: PlanReceipt | None = None
+    over_capacity: bool = False
 
 
 class PublicPlanJoin(ApiModel):

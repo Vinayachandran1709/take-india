@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { api, errorMessage } from '../lib/api'
+import axios from 'axios'
+import { api, errorMessage, type ApiError } from '../lib/api'
+import { useConfirm } from '../lib/confirm'
 import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import { Sheet } from './Sheet'
@@ -36,6 +38,7 @@ export function GivePlanSheet({ person, name, onClose, onSaved }: {
 }) {
   const { merchant } = useSession()
   const offers = useDashboardQuery<Offer[]>(merchant?.settings_pin_set ? '/merchants/me/quick-plan-offers' : '/merchants/me/plan-offers')
+  const confirm = useConfirm()
   const [offer, setOffer] = useState('')
   const [paid, setPaid] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -48,11 +51,17 @@ export function GivePlanSheet({ person, name, onClose, onSaved }: {
     const values = new FormData(event.currentTarget)
     setBusy(true); setError('')
     try {
-      const { data } = await api.post<{ id: string }>('/merchants/me/plans', {
+      const payload = {
         offer_id: offer, person_id: person, request_id: requestId, starts_on: values.get('start'),
         batch_ids: values.getAll('batch'), payment: paid ? { amount: values.get('amount'), method: values.get('method') } : null,
-      })
-      onSaved(data.id)
+      }
+      const path = '/merchants/me/plans'
+      try { onSaved((await api.post<{id: string}>(path, payload)).data.id) }
+      catch (error) {
+        if (!axios.isAxiosError<ApiError>(error) || error.response?.data?.error?.code !== 'BATCH_FULL') throw error
+        if (!(await confirm(errorMessage(error))).confirmed) return
+        onSaved((await api.post<{id: string}>(path, {...payload, over_capacity: true})).data.id)
+      }
     } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
   }
   return <Sheet title={name ? 'Give a plan to ' + name : 'Give a plan'} onClose={onClose}>

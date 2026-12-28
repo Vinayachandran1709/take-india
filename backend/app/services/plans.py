@@ -20,9 +20,11 @@ from app.models import (
     PlanLink,
     PlanOfferService,
     PlanUse,
+    ScheduleException,
 )
-from app.services.availability_service import class_seat_counts
-from app.services.schedule_exceptions import exceptions_for, resolve_session
+from app.services.availability_service import class_capacity_calendar
+from app.services.booking_rules import booking_window_end
+from app.services.schedule_exceptions import resolve_session
 
 
 def month_end(starts_on, months, paid_till=None):
@@ -87,7 +89,9 @@ async def snapshot_plan(db, offer, person, starts_on, source, request_id=None):
     return plan, services
 
 
-async def add_batches(db, merchant, plan, service_ids, batch_ids, start, now):
+async def add_batches(
+    db, merchant, plan, service_ids, batch_ids, start, now, *, over_capacity=False,
+):
     if not batch_ids:
         return
     if len(set(batch_ids)) != len(batch_ids):
@@ -110,12 +114,10 @@ async def add_batches(db, merchant, plan, service_ids, batch_ids, start, now):
     )
     if len(schedules) != len(batch_ids):
         raise AppError("INVALID_BATCH", "Choose active classes covered by the plan", 400)
+    await check_monthly_seats(
+        db, merchant, plan, schedules, start, now, over_capacity=over_capacity,
+    )
     for item in schedules:
-        first = start + timedelta(days=(item.day_of_week - (start.weekday() + 1) % 7) % 7)
-        session = resolve_session(item, first, await exceptions_for(db, merchant.id, first))
-        seat_counts = await class_seat_counts(db, merchant.id, [item.id], first, now)
-        if session is None or seat_counts[item.id][0] >= session.max_capacity:
-            raise AppError("BATCH_FULL", "This class has no seat available", 409)
         db.add(
             PlanBatch(
                 merchant_id=merchant.id,
@@ -140,25 +142,59 @@ async def lock_request_batches(db, merchant_id, plan_id):
 
 
 async def check_request_seats(db, merchant, plan, schedules, now, *, public=False):
+    await check_monthly_seats(db, merchant, plan, schedules, plan.starts_on, now, public=public)
+
+
+async def check_monthly_seats(
+    db, merchant, plan, schedules, start, now, *, public=False, over_capacity=False,
+):
+    from collections import defaultdict
+
     today = now.astimezone(ZoneInfo(merchant.timezone)).date()
-    start = max(today, plan.starts_on)
+    start = max(today, start)
+    end = max(booking_window_end(merchant, now), start + timedelta(days=6))
+    exceptions = defaultdict(list)
+    for row in await db.scalars(select(ScheduleException).where(
+        ScheduleException.merchant_id == merchant.id, ScheduleException.is_active.is_(True),
+        ScheduleException.booking_date.between(start, end),
+    ).order_by(ScheduleException.id)):
+        exceptions[row.booking_date].append(row)
+
+    booked, enrolments = await class_capacity_calendar(
+        db, merchant.id, [item.id for item in schedules], (start, end), now,
+        exclude_plan_id=plan.id,
+    )
+    full = []
     for item in schedules:
-        day = start + timedelta(days=(item.day_of_week - (start.weekday() + 1) % 7) % 7)
-        session = resolve_session(item, day, await exceptions_for(db, merchant.id, day))
-        if session is None or not item.is_active:
+        if not item.is_active:
             raise AppError("INVALID_BATCH", "Please choose another class.", 409)
-        counts = await class_seat_counts(
-            db, merchant.id, [item.id], day, now, exclude_plan_id=plan.id,
-        )
-        taken = counts[item.id][0]
-        if taken >= session.max_capacity:
-            raise AppError(
-                "BATCH_FULL",
-                "This class is full now. Please choose another class." if public else
-                f"This class is full ({taken} of {session.max_capacity}). Add anyway?",
-                409,
-                None if public else {"day": day, "taken": taken, "capacity": session.max_capacity},
-            )
+        day = start + timedelta(days=(item.day_of_week - (start.weekday() + 1) % 7) % 7)
+        found = False
+        while day <= end:
+            session = resolve_session(item, day, exceptions[day])
+            key = (item.id, day)
+            if session and (not found or key in booked):
+                taken = booked.get(key, 0) + len({
+                    plan_id for begins, ends, plan_id in enrolments[item.id]
+                    if begins <= day and (ends is None or day <= ends)
+                })
+                if taken >= session.max_capacity:
+                    full.append((day, taken, session.max_capacity, not found))
+                found = True
+            day += timedelta(days=7)
+        if not found:
+            raise AppError("INVALID_BATCH", "Please choose another class.", 409)
+    if not full or over_capacity:
+        return
+    day, taken, capacity, first = min(full)
+    if public:
+        message = "This class is full now. Please choose another class."
+    elif first:
+        message = f"This class is full ({taken} of {capacity}). Add anyway?"
+    else:
+        label = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[day.weekday()]
+        message = f"{label}, {day.day} {day:%b} is full ({taken} of {capacity}). Add anyway?"
+    raise AppError("BATCH_FULL", message, 409, {"day": day, "taken": taken, "capacity": capacity})
 
 
 def activate_without_payment(plan):
