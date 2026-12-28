@@ -1,11 +1,14 @@
 """Reports only prepared follow-up work and never sends a customer message."""
 
 from datetime import timedelta
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
 from app.api.dependencies import get_clock, get_current_merchant
+from app.core.config import get_settings
 from app.models import ClientMessage, Customer, NextVisit, Person, Service
 from app.v1_main import app
 from tests.test_stage1_owner_alerts import NOW, fixture
@@ -75,3 +78,68 @@ async def test_draft_opened_date_stays_visible_without_counting_the_item(
     expected = (NOW - timedelta(hours=2)).astimezone(ZoneInfo(owner.timezone)).date()
     assert [item["opened_on"] for item in detail["items"]] == [expected.isoformat()]
     assert (await v1_client.get(base + "/today")).json()["follow_up"]["next-visits"] == 0
+
+
+
+async def test_comeback_drafts_exact_text_and_repeat_options(v1_client, db, monkeypatch):
+    owner, booking = await fixture(db)
+    owner.review_url = "https://example.test/reviews"
+    service = await db.get(Service, booking.service_id)
+    service.title = "Synthetic haircut"
+    customer = await db.get(Customer, booking.customer_id)
+    customer.offers_opt_in_at = NOW
+    person = Person(merchant_id=owner.id, customer_id=booking.customer_id, name="Sample child")
+    db.add(person)
+    await db.flush()
+    booking.person_id = person.id
+    booking.booking_status = "COMPLETED"
+    booking.is_demo = True
+    variant, addon = str(uuid4()), str(uuid4())
+    booking.appointment_items = [
+        {"kind": "service", "option_id": variant},
+        {"kind": "add_on", "option_id": addon},
+    ]
+    visit = NextVisit(
+        merchant_id=owner.id, customer_id=customer.id, person_id=person.id,
+        service_id=service.id, from_booking_id=booking.id,
+        due_on=NOW.date() + timedelta(days=2), status="WAITING",
+    )
+    db.add(visit)
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: NOW)
+    path = f"/api/v1/merchants/me/bookings/{booking.id}/message-preview"
+    store = f"{get_settings().public_storefront_url.rstrip('/')}/{owner.slug}"
+    prefix = f"Hi Sample, it is time for your next Synthetic haircut at {owner.business_name}."
+    next_url = f"{store}/services/{service.id}?again=1&variant={variant}&addon={addon}"
+    cases = {
+        "NEXT_VISIT": (
+            f"{prefix}\n\nChoose a time: {next_url}\n\n"
+            "Reply STOP if you do not want these reminders."
+        ),
+        "TRIAL_FOLLOW_UP": (
+            f"Hi Sample, thank you for coming to the trial at {owner.business_name}.\n\n"
+            f"See plans and join: {store}#plans\n\nReply STOP if you do not want these messages."
+        ),
+        "REVIEW": (
+            f"Hi Sample, thank you for visiting {owner.business_name}. "
+            f"Would you share a quick Google review?\n\n{owner.review_url}"
+        ),
+    }
+    for kind, expected in cases.items():
+        draft = await v1_client.post(path, json={"kind": kind})
+        assert draft.status_code == 200, kind
+        assert draft.json()["text"] == expected
+        assert parse_qs(urlsplit(draft.json()["whatsapp_url"]).query)["text"] == [expected]
+    review_view = await v1_client.get("/api/v1/merchants/me/follow-up?tab=next-visits")
+    assert review_view.json()["counts"]["next-visits"] == 0
+    assert len(review_view.json()["items"]) == 1
+    assert review_view.json()["items"][0]["opened_on"] == NOW.date().isoformat()
+    owner.business_vertical = "BEAUTY_CLINIC"
+    await db.commit()
+    clinic = await v1_client.post(path, json={"kind": "NEXT_VISIT"})
+    assert clinic.status_code == 200
+    assert clinic.json()["text"] == (
+        f"Hi Sample, your follow-up visit at {owner.business_name} is due around 9 Jan.\n\n"
+        f"Choose a time: {store}\n\nReply STOP if you do not want these reminders."
+    )

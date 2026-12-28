@@ -200,3 +200,70 @@ async def test_session_student_not_seen_requires_prior_attendance_and_recent_ope
     ))
     await db.commit()
     assert (await v1_client.get(path)).json()["items"] == []
+
+
+
+async def test_plan_drafts_exact_text_for_one_session_and_another_person(
+    v1_client, db, monkeypatch,
+):
+    owner, customer, _, path, _ = await session_fixture(v1_client, db, monkeypatch)
+    household = await db.scalar(select(Person).where(Person.customer_id == customer.id))
+    household.name = "Sample child"
+    await db.commit()
+    drafts = {
+        "SESSIONS_LEFT": (
+            "Hi Local, 1 session is left in Sample sessions for Sample child "
+            f"at {owner.business_name}.",
+            "Renew: ",
+        ),
+        "PLAN_READY": (
+            f"Hi Local, Sample sessions for Sample child at {owner.business_name} is active. "
+            "1 session, use it by 6 Feb.",
+            "See your plan: ",
+        ),
+    }
+    for kind, (opening, label) in drafts.items():
+        draft = await v1_client.post(path + "/message-preview", json={"kind": kind})
+        assert draft.status_code == 200, kind
+        head, tail = draft.json()["text"].split("\n\n")
+        assert head == opening
+        assert tail.startswith(label) and "/plan/" in tail
+        assert len(tail.rsplit("/plan/", 1)[1]) == 43
+
+
+async def test_monthly_draft_switches_to_late_and_private_link_expires_after_sixty_days(
+    v1_client, db, monkeypatch,
+):
+    from tests.test_stage2_closeout_requests import setup_offer
+
+    owner, now, offer = await setup_offer(v1_client, db, monkeypatch)
+    joined = await join(v1_client, offer, whatsapp_consent=True)
+    assert joined.status_code == 201
+    plan = await db.scalar(select(ClientPlan).where(ClientPlan.merchant_id == owner.id))
+    path = f"{OWNER}/plans/{plan.id}"
+    paid = await v1_client.post(path + "/decision", json={
+        "action": "RECEIVED", "payment": {
+            "amount": "500", "method": "CASH", "covers_till": "2030-01-12",
+            "request_id": str(uuid4()),
+        },
+    })
+    assert paid.status_code == 200
+    for when, instant in (("is", FIXED_NOW), ("was", FIXED_NOW + timedelta(days=8))):
+        now[0] = instant
+        draft = await v1_client.post(path + "/message-preview", json={"kind": "FEE_DUE"})
+        assert draft.status_code == 200
+        head, tail = draft.json()["text"].split("\n\n")
+        assert head == (
+            f"Hi Local, the fee for Local monthly plan at {owner.business_name} "
+            f"{when} due on 13 Jan: ₹500."
+        )
+        assert tail.startswith("See and pay: ") and len(tail.rsplit("/plan/", 1)[1]) == 43
+    saved = await v1_client.post(path + "/end", json={
+        "last_day": "2030-01-14", "keep": [], "cancel": [],
+    })
+    assert saved.status_code == 200
+    private = "/api/v1/plans/" + joined.json()["token"]
+    now[0] += timedelta(days=60)
+    assert (await v1_client.get(private)).status_code == 200
+    now[0] += timedelta(seconds=1)
+    assert (await v1_client.get(private)).status_code == 404
