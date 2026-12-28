@@ -1,7 +1,7 @@
 """Owner plan offers and decisions, scoped to the current business."""
 
 from datetime import timedelta
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from fastapi import APIRouter, Response
 from sqlalchemy import delete, func, or_, select, update
@@ -29,6 +29,7 @@ from app.schemas.plans import (
     PlanAssignment,
     PlanDecision,
     PlanEnd,
+    PlanOfferCreate,
     PlanOfferInput,
     PlanReceipt,
     SessionAdjustment,
@@ -125,8 +126,15 @@ async def list_offers(merchant: CurrentMerchant, db: DatabaseSession, response: 
     return await offer_details(db, merchant.id)
 
 
-async def save_offer(db, merchant, payload, *, offer_id=None):
+async def save_offer(db, merchant, payload, *, offer_id=None, request_id=None):
     await tenant_lock(db, merchant)
+    new_id = uuid5(merchant.id, str(request_id)) if request_id else None
+    if new_id is not None:
+        prior = await db.scalar(select(PlanOffer.id).where(
+            PlanOffer.merchant_id == merchant.id, PlanOffer.id == new_id,
+        ))
+        if prior is not None:
+            return {"id": prior}
     services = list(
         await db.scalars(
             select(Service.id).where(
@@ -138,7 +146,7 @@ async def save_offer(db, merchant, payload, *, offer_id=None):
     )
     if len(services) != len(payload.service_ids):
         raise AppError("INVALID_SERVICE", "Choose active services from this business", 400)
-    values = payload.model_dump(exclude={"service_ids"})
+    values = payload.model_dump(exclude={"service_ids", "request_id"})
     if offer_id:
         offer = await db.scalar(
             select(PlanOffer).where(
@@ -162,6 +170,8 @@ async def save_offer(db, merchant, payload, *, offer_id=None):
                 PlanOffer.merchant_id == merchant.id,
             )
         )
+        if new_id is not None:
+            values["id"] = new_id
         offer = PlanOffer(merchant_id=merchant.id, sort_order=(order or 0) + 1, **values)
         db.add(offer)
         await db.flush()
@@ -179,9 +189,9 @@ async def save_offer(db, merchant, payload, *, offer_id=None):
 
 @router.post("/plan-offers", status_code=201)
 async def create_offer(
-    payload: PlanOfferInput, merchant: CurrentMerchant, db: DatabaseSession
+    payload: PlanOfferCreate, merchant: CurrentMerchant, db: DatabaseSession
 ):
-    return await save_offer(db, merchant, payload)
+    return await save_offer(db, merchant, payload, request_id=payload.request_id)
 
 
 @router.put("/plan-offers/{offer_id}")

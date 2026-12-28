@@ -17,8 +17,9 @@ const tabs = [
 ] as const
 type Tab = typeof tabs[number][0]
 type Item = { id: string; booking_id?: string; client_id: string; who: string; service_id?: string; staff_id?: string;
-  phone: string; name: string; client_name: string; detail: string; kind: MessageKind; day?: string }
-type View = { counts: Record<Tab, number>; items: Item[] }
+  phone: string; name: string; client_name: string; detail: string; kind: MessageKind; day?: string; opened_on?: string }
+type View = { counts: Record<Tab, number>; items: Item[]; has_more?: boolean }
+const shortDate = new Intl.DateTimeFormat('en-IN', {day:'numeric', month:'short', timeZone:'UTC'})
 
 export function FollowUpPage() {
   const [query, setQuery] = useSearchParams()
@@ -43,7 +44,7 @@ export function FollowUpPage() {
   }
   function next(item: Item) {
     const index = items.findIndex(row => row.id === item.id)
-    setDraft(items[index + 1]); q.reload()
+    setDraft(items.slice(index + 1).find(row => !row.opened_on)); q.reload()
   }
   return <div className="mx-auto max-w-4xl space-y-4"><h1>Follow up</h1>
     <nav aria-label="Follow-up lists" className="flex flex-wrap gap-2">{tabs.map(([key, label]) =>
@@ -55,6 +56,7 @@ export function FollowUpPage() {
     {!items.length && !q.loading && !q.error && <p>{tabs.find(item => item[0] === tab)?.[2]}</p>}
     <ul className="space-y-3">{items.map(item => <li className="panel" key={item.id}>
       <h2>{item.name}</h2><p>{item.detail}{item.day && ' · ' + item.day}</p>
+      {item.opened_on && <p>Opened on {shortDate.format(new Date(item.opened_on + 'T00:00:00Z'))}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {tab !== 'not-seen' && <button className="primary" disabled={!online || busy} onClick={() => setDraft(item)}>Send</button>}
         {tab === 'messages' && <button className="secondary" disabled={!online || busy}
@@ -74,9 +76,9 @@ export function FollowUpPage() {
         {tab === 'not-seen' && <><a className="primary" href={'https://wa.me/' + item.phone.replace(/\D/g, '')} target="_blank" rel="noreferrer">Chat</a>
           <a className="secondary" href={'tel:' + item.phone}>Call</a><Link className="secondary" to={'/dashboard/clients/' + item.client_id}>Open</Link></>}
       </div></li>)}</ul>
-    {(q.data?.counts[tab] ?? 0) > 30 && <nav aria-label="Follow-up pages" className="flex justify-between">
+    {(offset > 0 || q.data?.has_more) && <nav aria-label="Follow-up pages" className="flex justify-between">
       <button className="secondary" disabled={offset === 0} onClick={() => setOffset(offset - 30)}>Previous</button>
-      <button className="secondary" disabled={offset + 30 >= (q.data?.counts[tab] ?? 0)} onClick={() => setOffset(offset + 30)}>Next</button></nav>}
+      <button className="secondary" disabled={!q.data?.has_more} onClick={() => setOffset(offset + 30)}>Next</button></nav>}
     {draft && <MessageSheet key={draft.id} id={draft.booking_id ?? draft.id} kind={draft.kind} name={draft.name}
       phone={draft.phone} plan={!draft.booking_id} onAdvance={() => next(draft)} onClose={() => {setDraft(undefined); q.reload()}}
       onTaskChanged={q.reload}/>}

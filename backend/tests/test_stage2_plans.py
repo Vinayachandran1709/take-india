@@ -54,18 +54,22 @@ async def test_plan_purchase_and_private_booking_do_not_consume_money_twice(
     monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
     monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: NOW)
     api = "/api/v1/merchants/me"
-    offer = await v1_client.post(
-        api + "/plan-offers",
-        json={
-            "name": "Sample sessions",
-            "kind": "SESSIONS",
-            "price": "329.50",
-            "sessions": 1,
-            "valid_days": 30,
-            "service_ids": [str(offering.id)],
-        },
-    )
-    assert offer.status_code == 201, offer.json()
+    offered = {
+        "name": "Sample sessions",
+        "kind": "SESSIONS",
+        "price": "329.50",
+        "sessions": 1,
+        "valid_days": 30,
+        "service_ids": [str(offering.id)],
+        "request_id": str(uuid4()),
+    }
+    candidates = await asyncio.gather(*(
+        v1_client.post(api + "/plan-offers", json=offered) for _ in range(2)
+    ))
+    offer = candidates[0]
+    assert all(row.status_code == 201 for row in candidates)
+    assert candidates[1].json() == offer.json()
+    assert len((await v1_client.get(api + "/plan-offers")).json()) == 1
     payload = {
         "offer_id": offer.json()["id"],
         "person_id": str(person.id),

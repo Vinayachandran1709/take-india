@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
-from sqlalchemy import and_, case, func, literal, or_, select
+from sqlalchemy import Date, and_, case, func, literal, or_, select
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.api.v1.plans import owned_plan
@@ -35,21 +35,22 @@ Tab = Literal["messages", "reminders", "next-visits", "fees", "trials", "not-see
 TABS = ("messages", "reminders", "next-visits", "fees", "trials", "not-seen")
 
 
-def recently_opened(merchant, kind, reference, now):
+def opened_on(merchant, kind, reference, now):
     return (
-        select(ClientMessage.id)
+        select(func.timezone(merchant.timezone, func.max(ClientMessage.opened_at)).cast(Date))
         .where(
             ClientMessage.merchant_id == merchant.id,
             ClientMessage.kind == kind,
             ClientMessage.ref_id == reference,
             ClientMessage.opened_at > now - timedelta(days=7),
         )
-        .exists()
+        .scalar_subquery()
     )
 
 
-def booking_items(merchant, tab, day, now):
+def booking_items(merchant, tab, day, now, keep_opened):
     kind = "REMINDER" if tab == "reminders" else "TRIAL_FOLLOW_UP"
+    opened = opened_on(merchant, kind, Booking.id, now)
     query = (
         select(
             Booking.id.label("id"),
@@ -65,6 +66,7 @@ def booking_items(merchant, tab, day, now):
             literal(kind).label("kind"),
             Booking.booking_date.label("day"),
             Booking.start_time.label("at"),
+            opened.label("opened_on"),
         )
         .join(
             Customer,
@@ -75,7 +77,7 @@ def booking_items(merchant, tab, day, now):
         )
         .where(
             Booking.merchant_id == merchant.id,
-            ~recently_opened(merchant, kind, Booking.id, now),
+            *([] if keep_opened and tab == "trials" else [opened.is_(None)]),
         )
     )
     if tab == "reminders":
@@ -114,7 +116,7 @@ def booking_items(merchant, tab, day, now):
     )
 
 
-def fee_items(merchant, day, now, tab):
+def fee_items(merchant, day, now, tab, keep_opened):
     remaining = ClientPlan.sessions_total - func.coalesce(
         select(func.sum(PlanUse.sessions))
         .where(
@@ -126,6 +128,8 @@ def fee_items(merchant, day, now, tab):
         0,
     )
     kind = case((ClientPlan.kind == "MONTHLY", "FEE_DUE"), else_="SESSIONS_LEFT")
+    opened = (opened_on(merchant, kind, ClientPlan.id, now)
+              if tab == "fees" else literal(None, type_=Date))
     query = (
         select(
             ClientPlan.id.label("id"),
@@ -143,6 +147,7 @@ def fee_items(merchant, day, now, tab):
                 ClientPlan.paid_till, ClientPlan.ends_on, ClientPlan.starts_on
             ).label("day"),
             literal(None).label("at"),
+            opened.label("opened_on"),
         )
         .join(
             Person, and_(Person.id == ClientPlan.person_id, Person.merchant_id == merchant.id)
@@ -155,7 +160,7 @@ def fee_items(merchant, day, now, tab):
     )
     if tab == "fees":
         return query.where(
-            ~recently_opened(merchant, kind, ClientPlan.id, now),
+            *([] if keep_opened else [opened.is_(None)]),
             or_(
                 and_(
                     ClientPlan.kind == "MONTHLY",
@@ -193,7 +198,8 @@ def fee_items(merchant, day, now, tab):
     )
 
 
-def next_items(merchant, day, now):
+def next_items(merchant, day, now, keep_opened):
+    opened = opened_on(merchant, "NEXT_VISIT", NextVisit.id, now)
     return (
         select(
             NextVisit.id.label("id"),
@@ -209,6 +215,7 @@ def next_items(merchant, day, now):
             literal("NEXT_VISIT").label("kind"),
             NextVisit.due_on.label("day"),
             literal(None).label("at"),
+            opened.label("opened_on"),
         )
         .join(
             Person, and_(Person.id == NextVisit.person_id, Person.merchant_id == merchant.id)
@@ -225,12 +232,12 @@ def next_items(merchant, day, now):
             NextVisit.merchant_id == merchant.id,
             NextVisit.status == "WAITING",
             NextVisit.due_on <= day + timedelta(days=3),
-            ~recently_opened(merchant, "NEXT_VISIT", NextVisit.id, now),
+            *([] if keep_opened else [opened.is_(None)]),
         )
     )
 
 
-def follow_source(merchant, tab, now):
+def follow_source(merchant, tab, now, keep_opened):
     day = business_date(merchant, now)
     if tab == "messages":
         base = task_query(merchant, now)
@@ -248,20 +255,21 @@ def follow_source(merchant, tab, now):
             CustomerMessageTask.kind.label("kind"),
             Booking.booking_date.label("day"),
             Booking.start_time.label("at"),
+            literal(None, type_=Date).label("opened_on"),
         )
     if tab in {"fees", "not-seen"}:
-        return fee_items(merchant, day, now, tab)
+        return fee_items(merchant, day, now, tab, keep_opened)
     if tab == "next-visits":
-        return next_items(merchant, day, now)
-    return booking_items(merchant, tab, day, now)
+        return next_items(merchant, day, now, keep_opened)
+    return booking_items(merchant, tab, day, now, keep_opened)
 
 
-def distinct_items(merchant, tab, now):
-    rows = follow_source(merchant, tab, now).subquery()
+def distinct_items(merchant, tab, now, *, keep_opened=False):
+    rows = follow_source(merchant, tab, now, keep_opened).subquery()
     return (
         select(rows)
         .distinct(rows.c.who)
-        .order_by(rows.c.who, rows.c.day, rows.c.id)
+        .order_by(rows.c.who, rows.c.opened_on.is_not(None), rows.c.day, rows.c.id)
         .subquery()
     )
 
@@ -291,18 +299,19 @@ async def list_followup(
 ):
     response.headers["Cache-Control"] = "no-store"
     now = clock()
-    rows = distinct_items(merchant, tab, now)
+    rows = distinct_items(merchant, tab, now, keep_opened=True)
     found = (
         (
             await db.execute(
                 select(rows)
                 .order_by(
+                    rows.c.opened_on.is_not(None),
                     rows.c.day,
                     rows.c.at,
                     rows.c.name,
                 )
                 .offset(offset)
-                .limit(30)
+                .limit(31)
             )
         )
         .mappings()
@@ -310,7 +319,8 @@ async def list_followup(
     )
     return {
         "counts": await follow_counts(db, merchant, now),
-        "items": [dict(row) for row in found],
+        "items": [dict(row) for row in found[:30]],
+        "has_more": len(found) > 30,
     }
 
 

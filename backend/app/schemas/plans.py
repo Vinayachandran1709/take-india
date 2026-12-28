@@ -39,6 +39,10 @@ class PlanOfferInput(ApiModel):
         return self
 
 
+class PlanOfferCreate(PlanOfferInput):
+    request_id: UUID | None = None
+
+
 class PlanReceipt(ApiModel):
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     method: METHOD

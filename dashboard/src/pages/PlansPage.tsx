@@ -51,6 +51,7 @@ export function PlansPage() {
 function OfferSheet({ offer, onClose, onSaved }: { offer?: Offer; onClose: () => void; onSaved: () => void }) {
   const services = useDashboardQuery<Service[]>('/services')
   const [kind, setKind] = useState<Offer['kind']>(offer?.kind ?? 'MONTHLY')
+  const [requestId] = useState(() => crypto.randomUUID())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -64,7 +65,7 @@ function OfferSheet({ offer, onClose, onSaved }: { offer?: Offer; onClose: () =>
       is_active: values.has('active'), service_ids: values.getAll('services') }
     try {
       if (offer) await api.put('/merchants/me/plan-offers/' + offer.id, payload)
-      else await api.post('/merchants/me/plan-offers', payload)
+      else await api.post('/merchants/me/plan-offers', {...payload, request_id:requestId})
       onSaved()
     } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
   }
