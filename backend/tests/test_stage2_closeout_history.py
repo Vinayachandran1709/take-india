@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from uuid import uuid4
 
 import pytest
@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.api.dependencies import get_clock, get_current_merchant
 from app.models import (
+    BatchSchedule,
     Booking,
     ClassMark,
     ClientPlan,
@@ -14,6 +15,7 @@ from app.models import (
     MessageLog,
     MoneyEntry,
     Person,
+    ScheduleException,
 )
 from app.v1_main import app
 from tests.conftest import FIXED_NOW
@@ -163,3 +165,38 @@ async def test_paid_plan_prepares_a_ready_message_only_with_consent(
     else:
         assert preview.status_code == 409
         assert preview.json()["error"]["code"] == "NO_CONSENT"
+
+
+
+async def test_session_student_not_seen_requires_prior_attendance_and_recent_open_class(
+    v1_client, db, monkeypatch,
+):
+    owner, _, now, _, booking = await session_fixture(v1_client, db, monkeypatch)
+    from uuid import UUID
+
+    batch = BatchSchedule(
+        merchant_id=owner.id, service_id=UUID(booking["service_id"]), day_of_week=1,
+        start_time=time(12), end_time=time(13), max_capacity=3,
+    )
+    db.add(batch)
+    await db.commit()
+    created = await v1_client.post("/api/v1/plans/book", json=booking)
+    assert created.status_code == 201
+    row = await db.scalar(select(Booking).where(Booking.merchant_id == owner.id))
+    row.batch_schedule_id = batch.id
+    row.booking_status = "COMPLETED"
+    row.attendance_marked_at = FIXED_NOW + timedelta(days=1, hours=7)
+    await db.commit()
+    now[0] += timedelta(days=9)
+    path = OWNER + "/follow-up?tab=not-seen"
+    observed = await v1_client.get(path)
+    assert observed.status_code == 200
+    assert observed.json()["counts"]["not-seen"] == 1
+    assert len(observed.json()["items"]) == 1
+    db.add(ScheduleException(
+        merchant_id=owner.id, booking_date=date(2030, 1, 14),
+        kind="CANCEL_SESSION", batch_schedule_id=batch.id,
+        resources=[], intervals=[], request_id=uuid4(), request_hash="closeout-not-seen",
+    ))
+    await db.commit()
+    assert (await v1_client.get(path)).json()["items"] == []

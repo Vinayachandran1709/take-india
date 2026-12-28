@@ -1,5 +1,6 @@
 """One queue of work for the owner; customer messages are prepared text only."""
 
+from collections import defaultdict
 from datetime import date, timedelta
 from typing import Literal
 from uuid import UUID
@@ -13,22 +14,27 @@ from app.api.v1.plans import owned_plan
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.models import (
+    BatchSchedule,
     Booking,
     ClassMark,
     ClientMessage,
     ClientPlan,
+    ClientPlanService,
     Customer,
     CustomerMessageTask,
     NextVisit,
     Person,
     PlanUse,
+    ScheduleException,
     Service,
 )
+from app.services.availability_service import local_datetime
 from app.services.consents import message_consent
 from app.services.customer_messages import task_query
-from app.services.display import MONTHS, first_name, rupee_text, wa_link
+from app.services.display import date_text, first_name, rupee_text, wa_link
 from app.services.plans import create_plan_link, plan_capacity
 from app.services.quick_add import business_date
+from app.services.schedule_exceptions import resolve_session
 
 router = APIRouter(prefix="/merchants/me", tags=["follow up"])
 Tab = Literal["messages", "reminders", "next-visits", "fees", "trials", "not-seen"]
@@ -116,7 +122,7 @@ def booking_items(merchant, tab, day, now, keep_opened):
     )
 
 
-def fee_items(merchant, day, now, tab, keep_opened):
+def fee_items(merchant, day, now, tab, keep_opened, held_services):
     remaining = ClientPlan.sessions_total - func.coalesce(
         select(func.sum(PlanUse.sessions))
         .where(
@@ -192,10 +198,61 @@ def fee_items(merchant, day, now, tab, keep_opened):
         )
         .exists()
     )
-    return query.where(
-        class_held,
-        func.coalesce(last_present, ClientPlan.starts_on) < day - timedelta(days=7),
+    covered = select(ClientPlanService.service_id).where(
+        ClientPlanService.merchant_id == merchant.id,
+        ClientPlanService.client_plan_id == ClientPlan.id,
+    ).correlate(ClientPlan)
+    last_session = select(func.max(Booking.booking_date)).where(
+        Booking.merchant_id == merchant.id,
+        Booking.person_id == ClientPlan.person_id, Booking.customer_id == ClientPlan.customer_id,
+        Booking.batch_schedule_id.is_not(None), Booking.attendance_marked_at.is_not(None),
+        Booking.booking_status == "COMPLETED",
+        Booking.service_id.in_(covered),
+    ).correlate(ClientPlan).scalar_subquery()
+    threshold = day - timedelta(days=7)
+    return query.where(or_(
+        and_(ClientPlan.kind == "MONTHLY", class_held,
+             func.coalesce(last_present, ClientPlan.starts_on) < threshold),
+        and_(ClientPlan.kind == "SESSIONS", ClientPlan.ends_on >= day, last_session < threshold,
+             covered.where(ClientPlanService.service_id.in_(held_services)).exists()),
+    ))
+
+
+async def recently_held_session_services(db, merchant, now):
+    today = business_date(merchant, now)
+    week_start = today - timedelta(days=7)
+    services = select(ClientPlanService.service_id).join(ClientPlan, and_(
+        ClientPlan.id == ClientPlanService.client_plan_id,
+        ClientPlan.merchant_id == ClientPlanService.merchant_id,
+    )).where(
+        ClientPlanService.merchant_id == merchant.id, ClientPlan.kind == "SESSIONS",
+        ClientPlan.status == "ACTIVE", ClientPlan.ends_on >= today,
     )
+    schedules = list(await db.scalars(select(BatchSchedule).where(
+        BatchSchedule.merchant_id == merchant.id, BatchSchedule.is_active.is_(True),
+        BatchSchedule.service_id.in_(services),
+        or_(BatchSchedule.one_off_date.is_(None),
+            BatchSchedule.one_off_date.between(week_start, today)),
+    )))
+    if not schedules:
+        return set()
+    exceptions = defaultdict(list)
+    for row in await db.scalars(select(ScheduleException).where(
+        ScheduleException.merchant_id == merchant.id,
+        ScheduleException.booking_date.between(week_start, today),
+        ScheduleException.is_active.is_(True),
+    )):
+        exceptions[row.booking_date].append(row)
+    held = set()
+    for offset in range(8):
+        day = week_start + timedelta(days=offset)
+        for batch in schedules:
+            if batch.service_id in held:
+                continue
+            session = resolve_session(batch, day, exceptions[day])
+            if session and local_datetime(day, session.start_time, merchant.timezone) <= now:
+                held.add(batch.service_id)
+    return held
 
 
 def next_items(merchant, day, now, keep_opened):
@@ -237,7 +294,7 @@ def next_items(merchant, day, now, keep_opened):
     )
 
 
-def follow_source(merchant, tab, now, keep_opened):
+def follow_source(merchant, tab, now, keep_opened, held_services):
     day = business_date(merchant, now)
     if tab == "messages":
         base = task_query(merchant, now)
@@ -258,14 +315,14 @@ def follow_source(merchant, tab, now, keep_opened):
             literal(None, type_=Date).label("opened_on"),
         )
     if tab in {"fees", "not-seen"}:
-        return fee_items(merchant, day, now, tab, keep_opened)
+        return fee_items(merchant, day, now, tab, keep_opened, held_services)
     if tab == "next-visits":
         return next_items(merchant, day, now, keep_opened)
     return booking_items(merchant, tab, day, now, keep_opened)
 
 
-def distinct_items(merchant, tab, now, *, keep_opened=False):
-    rows = follow_source(merchant, tab, now, keep_opened).subquery()
+def distinct_items(merchant, tab, now, *, keep_opened=False, held_services=()):
+    rows = follow_source(merchant, tab, now, keep_opened, held_services).subquery()
     return (
         select(rows)
         .distinct(rows.c.who)
@@ -274,10 +331,12 @@ def distinct_items(merchant, tab, now, *, keep_opened=False):
     )
 
 
-async def follow_counts(db, merchant, now):
+async def follow_counts(db, merchant, now, *, held_services=None):
+    if held_services is None:
+        held_services = await recently_held_session_services(db, merchant, now)
     statements = {
         tab: select(func.count())
-        .select_from(distinct_items(merchant, tab, now))
+        .select_from(distinct_items(merchant, tab, now, held_services=held_services))
         .scalar_subquery()
         for tab in TABS
     }
@@ -299,7 +358,8 @@ async def list_followup(
 ):
     response.headers["Cache-Control"] = "no-store"
     now = clock()
-    rows = distinct_items(merchant, tab, now, keep_opened=True)
+    held_services = await recently_held_session_services(db, merchant, now)
+    rows = distinct_items(merchant, tab, now, keep_opened=True, held_services=held_services)
     found = (
         (
             await db.execute(
@@ -318,7 +378,7 @@ async def list_followup(
         .all()
     )
     return {
-        "counts": await follow_counts(db, merchant, now),
+        "counts": await follow_counts(db, merchant, now, held_services=held_services),
         "items": [dict(row) for row in found[:30]],
         "has_more": len(found) > 30,
     }
@@ -404,10 +464,6 @@ class PlanDraft(BaseModel):
     kind: Literal["FEE_DUE", "SESSIONS_LEFT", "PLAN_READY"]
 
 
-def short_date(day):
-    return f"{day.day} {MONTHS[day.month - 1]}"
-
-
 @router.post("/plans/{plan_id}/message-preview")
 async def plan_draft(
     plan_id: UUID,
@@ -439,12 +495,14 @@ async def plan_draft(
     first = first_name(customer.full_name)
     business = merchant.business_name
     now = clock()
+    today = business_date(merchant, now)
     remaining, _ = await plan_capacity(db, plan, merchant, now)
     if payload.kind == "FEE_DUE" and plan.kind == "MONTHLY":
         day = plan.paid_till + timedelta(days=1) if plan.paid_till else plan.starts_on
         when = "was" if day < business_date(merchant, now) else "is"
         text = (
-            f"Hi {first}, the fee for {plan_name} at {business} {when} due on {short_date(day)}: "
+            f"Hi {first}, the fee for {plan_name} at {business} {when} due "
+            f"on {date_text(day, today)}: "
             f"{rupee_text(plan.price)}.\n\nSee and pay: {link}"
         )
     elif payload.kind == "SESSIONS_LEFT" and remaining is not None:
@@ -452,10 +510,10 @@ async def plan_draft(
         text = f"Hi {first}, {words} in {plan_name} at {business}.\n\nRenew: {link}"
     elif payload.kind == "PLAN_READY":
         summary = (
-            f"Paid till {short_date(plan.paid_till)}."
+            f"Paid till {date_text(plan.paid_till, today)}."
             if plan.paid_till
             else (
-                f"{remaining} sessions, use them by {short_date(plan.ends_on)}."
+                f"{remaining} sessions, use them by {date_text(plan.ends_on, today)}."
                 if plan.ends_on
                 else ""
             )

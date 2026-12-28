@@ -343,7 +343,7 @@ Follow the [approved closeout](STAGE_2_CLOSEOUT_PROMPT.md). A line records a com
 - [x] Closeout 3.3 · Grouped timetable · SchedulesPage groups matching days and retains individual editors. update_batch_schedule validates the whole group and saves it atomically; PostgreSQL test_group_edit_changes_all_days_and_one_day_can_still_be_edited.
 - [x] Closeout 3.4 · Grouped student move · MoveClassGroups groups days and the move API refuses full targets before commit. PostgreSQL test_moving_into_full_class_leaves_student_in_current_class and the existing marked-history move journey.
 - [x] Closeout 3.5 · Copyable schedule updates · share.group_update uses real scoped values; ScheduleExceptions provides Copy update for your group. PostgreSQL test_group_update_uses_real_date_old_time_and_new_time.
-- [ ] Closeout 3.6 · Sessions-plan absence follow-up
+- [x] Closeout 3.6 · Sessions-plan absence follow-up · follow_up includes Sessions students with prior class attendance and a real, uncancelled covered occurrence in the last week. PostgreSQL test_session_student_not_seen_requires_prior_attendance_and_recent_open_class.
 - [ ] Closeout 3.7 · Retired public offers
 - [ ] Closeout 4 · Remaining regression evidence
 - [ ] Closeout 5.1 · Final screen review
