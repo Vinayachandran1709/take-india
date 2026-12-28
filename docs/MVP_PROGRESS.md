@@ -307,3 +307,11 @@ Checklist 326/338. Staging journeys and cleanup are complete. Eight production i
 ## 2026-12-28 23:34 IST | Stage 2 production approval and Part A
 
 Worktree typein-stage-1, branch codex/stage-2. The founder explicitly wrote GO LIVE and reported the real-phone keyboard test passed. The Stage 2 production prompt was saved and all 261 existing D/E entries were paired with an RC2 source and a named test or staging result. Reviewed the unnumbered requirements and repaired E7.rule.4. No release-blocking defect was identified in the review. Uppercase labels in the plan receipt method menu are a follow-up. Staging and source stay at 19683ac28e4ea5f36eac4c6d811a542b331d38ff. Next is production preflight, including a names-only database-setting continuity check. No production change at this checkpoint.
+
+## 2026-12-28 23:54 IST | Stage 2 RC2 production live, scheduled proof pending
+
+Worktree typein-stage-1, branch codex/stage-2. Approved RC2 19683ac28e4ea5f36eac4c6d811a542b331d38ff now serves the production API, dashboard and storefront. Confirmed Neon snapshot snap-damp-grass-ax8xpbho. The single 49-statement 07-to-08 transaction preserved 1 business, 0 customers, 0 bookings, 0 payments and 0 message records. D3 checks were clean. The first failed readiness sample was 18:10:20.598 UTC, and RC2 became publicly ready at 18:12:20.179 UTC.
+
+Both jobs passed their read-only dry runs with all counts zero. Their original commands and schedules are restored on exact RC2, with no pending release changes. The final check is the first normal cron execution of each restored job. Both Vercel production builds and the public aliases are on RC2. The public read-only smoke verified availability at 390 px and signed-out owner routes. There are no published plans in the existing store, so the plans section is correctly omitted. No form was submitted.
+
+Production now uses the RC2 source from codex/stage-2. Do not push that branch again without new founder approval. Use a new branch for later work. [Release evidence](../work/stage-2-evidence/stage-2-production-rc2.json).
