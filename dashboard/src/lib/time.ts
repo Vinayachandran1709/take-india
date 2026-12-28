@@ -17,3 +17,23 @@ export function whenText(day: string, start: string): string {
   const month = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' }).format(date)
   return [weekday, date.getUTCDate() + ' ' + month, displayTime(start)].join(', ')
 }
+
+export function displayDate(value: string, timeZone = 'Asia/Kolkata', weekday = false): string {
+  const calendarDay = /^\d{4}-\d{2}-\d{2}$/.test(value)
+  const date = new Date(calendarDay ? value + 'T12:00:00Z' : value)
+  const zone = calendarDay ? 'UTC' : timeZone
+  const yearAt = (day: Date, tz: string) => new Intl.DateTimeFormat('en-IN', {year: 'numeric', timeZone: tz}).format(day)
+  const year = yearAt(date, zone) === yearAt(new Date(), timeZone) ? undefined : 'numeric'
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric', month: 'short', year, weekday: weekday ? 'short' : undefined, timeZone: zone,
+  }).format(date)
+}
+
+const planLabels: Record<string, string> = {
+  ACTIVE: 'Active', REQUESTED: 'Waiting', ENDED: 'Ended', DECLINED: 'Declined',
+  AWAITING: 'Waiting', CLAIMED: 'Payment to check', RECEIVED: 'Received',
+}
+export function planStatus(value: string): string { return planLabels[value] ?? 'Waiting' }
+
+const moneyLabels: Record<string, string> = {CASH: 'Cash', UPI: 'UPI', CARD: 'Card', OTHER: 'Other'}
+export function paymentMethod(value: string): string { return moneyLabels[value] ?? 'Other' }

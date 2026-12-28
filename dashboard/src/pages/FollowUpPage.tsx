@@ -8,6 +8,7 @@ import { useConfirm } from '../lib/confirm'
 import { useOnline } from '../lib/connection'
 import { useQuickAdd } from '../lib/quick-add'
 import type { MessageKind } from '../lib/types'
+import { displayDate } from '../lib/time'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 const tabs = [
@@ -19,7 +20,6 @@ type Tab = typeof tabs[number][0]
 type Item = { id: string; booking_id?: string; client_id: string; who: string; service_id?: string; staff_id?: string;
   phone: string; name: string; client_name: string; detail: string; kind: MessageKind; day?: string; opened_on?: string }
 type View = { counts: Record<Tab, number>; items: Item[]; has_more?: boolean }
-const shortDate = new Intl.DateTimeFormat('en-IN', {day:'numeric', month:'short', timeZone:'UTC'})
 
 export function FollowUpPage() {
   const [query, setQuery] = useSearchParams()
@@ -56,8 +56,8 @@ export function FollowUpPage() {
     {q.loading && <p role="status">Loading follow-up…</p>}
     {!items.length && !q.loading && !q.error && <p>{tabs.find(item => item[0] === tab)?.[2]}</p>}
     <ul className="space-y-3">{items.map(item => <li className="panel" key={item.id}>
-      <h2>{item.name}</h2><p>{item.detail}{item.day && ' · ' + item.day}</p>
-      {item.opened_on && <p>Opened on {shortDate.format(new Date(item.opened_on + 'T00:00:00Z'))}</p>}
+      <h2>{item.name}</h2><p>{item.detail}{item.day && ' · ' + displayDate(item.day)}</p>
+      {item.opened_on && <p>Opened on {displayDate(item.opened_on)}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {tab !== 'not-seen' && <button className="primary" disabled={!online || busy} onClick={() => setDraft(item)}>Send</button>}
         {tab === 'messages' && <button className="secondary" disabled={!online || busy}

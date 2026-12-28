@@ -32,3 +32,12 @@ def test_january_31_renewals_keep_the_anchor_across_short_months():
     for expected in (date(2027, 2, 27), date(2027, 3, 30), date(2027, 4, 29)):
         paid = month_end(start, 1, paid)
         assert paid == expected
+
+
+def test_closeout_dates_show_year_only_when_needed():
+    from app.services.display import date_text
+
+    today = date(2027, 1, 9)
+    assert date_text(date(2027, 1, 27), today) == "27 Jan"
+    assert date_text(date(2026, 12, 31), today) == "31 Dec 2026"
+    assert date_text(today, today, weekday=True) == "Sat, 9 Jan"

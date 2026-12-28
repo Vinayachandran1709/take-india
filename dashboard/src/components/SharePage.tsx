@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 
 import { api, errorMessage } from '../lib/api'
 import { useSession } from '../lib/session'
+import { displayDate } from '../lib/time'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 type Choice = { id: string; title: string; type: 'services' | 'plans' }
@@ -84,7 +85,7 @@ export function SharePage({ full = false }: { full?: boolean }) {
       <p>typein cannot post in groups. Copy the text and paste it.</p>
       <label>Update<select value={group} onChange={event => setGroup(event.target.value)}>
         <option value="tomorrow">{groupKinds.tomorrow}</option>{changes?.filter(item => groupKinds[item.draft.kind]).map(item =>
-          <option key={item.id} value={item.id}>{groupKinds[item.draft.kind]} · {item.draft.booking_date}</option>)}</select></label>
+          <option key={item.id} value={item.id}>{groupKinds[item.draft.kind]} · {displayDate(item.draft.booking_date, merchant?.timezone)}</option>)}</select></label>
       <button className="secondary" onClick={() => void prepareGroup()}>Prepare text</button>
       {groupDraft && <><label>Group text<textarea rows={6} value={groupDraft} onChange={event => setGroupDraft(event.target.value)}/></label>
         <button className="secondary" onClick={() => void copy(groupDraft, 'Text copied.')}>Copy text</button></>}</section>

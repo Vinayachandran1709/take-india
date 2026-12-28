@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { Sheet } from '../components/Sheet'
 import { useConfirm } from '../lib/confirm'
 import { useSession } from '../lib/session'
-import { displayTime } from '../lib/time'
+import { displayDate, displayTime } from '../lib/time'
 import { TimeInput } from '../components/TimeInput'
 import { Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
@@ -50,7 +50,7 @@ export function SchedulesPage() {
     finally { setSavingWeekly(false) }
   }
   if (!serviceQuery.data || !staffQuery.data) return <div className="mx-auto max-w-5xl"><h1 className="text-3xl font-bold">Class timetable</h1>{error ? <p role="alert">{error}</p> : <div role="status" aria-label="Loading schedules" className="panel mt-6 h-48 animate-pulse" />}</div>
-  return <div className="mx-auto max-w-5xl"><h1 className="text-3xl font-bold tracking-tight">Class timetable</h1><p className="mt-2 text-[#68756e]">Define recurring weekly sessions. Times are merchant-local.</p>
+  return <div className="mx-auto max-w-5xl"><h1 className="text-3xl font-bold tracking-tight">Class timetable</h1><p className="mt-2 text-[#68756e]">Your weekly classes.</p>
     <button className="primary mt-3" onClick={() => setWorkshop(true)}>Add a one-day class</button>
     {workshop && <WorkshopSheet onClose={() => setWorkshop(false)} onSaved={(id, day) => {
       setWorkshop(false); serviceQuery.reload(); navigate('/dashboard/classes/' + id + '/' + day)
@@ -62,7 +62,7 @@ export function SchedulesPage() {
   </section><ScheduleExceptions /><section className="panel mt-8">{services.length === 0 ? <p className="text-[#68756e]">Create a class service first.</p> : <><label>Class service<select aria-label="Class service" value={serviceId} onChange={(event) => setServiceId(event.target.value)}>{services.map((service) => <option key={service.id} value={service.id}>{service.title}</option>)}</select></label><button className="primary mt-4" onClick={() => { setError(''); setAddWeekly(true) }}><Plus size={17}/>Add a weekly class</button>
     {addWeekly && <Sheet title="Add a weekly class" onClose={() => { if (!savingWeekly) setAddWeekly(false) }}><form onSubmit={add} className="grid gap-3 py-3"><label>Day<select aria-label="Day" name="day">{days.map((day, index) => <option key={day} value={index}>{day}</option>)}</select></label><label>Starts<TimeInput required name="start" /></label><label>Ends<TimeInput required name="end" /></label><label>Capacity<input required name="capacity" type="number" min="1" /></label><label>Teacher<select aria-label="Schedule teacher" name="teacher"><option value="">No assigned teacher</option>{staff.filter((member) => member.is_active).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>{error && <p role="alert" className="sm:col-span-4 text-sm text-red-700">{error}</p>}<button className="primary" disabled={savingWeekly}>{savingWeekly ? 'Saving…' : 'Add schedule'}</button></form></Sheet>}
     {!addWeekly && error && <p role="alert" className="mt-2 text-red-700">{error}</p>}
-    <div className="mt-6 space-y-2">{schedules.map((schedule) => <div key={schedule.id} className="flex items-center justify-between rounded-xl bg-[#f5f7f5] p-4"><div><p className={schedule.is_active ? 'font-semibold' : 'line-through'}>{schedule.one_off_date ?? days[schedule.day_of_week]} · {displayTime(schedule.start_time)}–{displayTime(schedule.end_time)}</p><p className="text-xs text-[#68756e]">Capacity {schedule.max_capacity} · {schedule.students ?? 0} students · {staff.find((member) => member.id === schedule.staff_member_id)?.name ?? 'No assigned teacher'}</p><ClassRoster scheduleId={schedule.id} initialDate={nextClassDay(schedule, merchant?.timezone)} dated={!!schedule.one_off_date} /><ScheduleTemplateEditor key={JSON.stringify(schedule)} schedule={schedule} serviceId={serviceId} staff={staff} onSaved={reload} /></div>{schedule.is_active && <button className="icon-button" aria-label={`Disable session ${displayTime(schedule.start_time)}`} onClick={async () => { try { await api.delete(`/services/${serviceId}/batch-schedules/${schedule.id}`); await reload() } catch (error) { setError(errorMessage(error)) } }}><Trash2 size={16} /> Disable</button>}</div>)}</div></>}</section></div>
+    <div className="mt-6 space-y-2">{schedules.map((schedule) => <div key={schedule.id} className="flex items-center justify-between rounded-xl bg-[#f5f7f5] p-4"><div><p className={schedule.is_active ? 'font-semibold' : 'line-through'}>{schedule.one_off_date ? displayDate(schedule.one_off_date) : days[schedule.day_of_week]} · {displayTime(schedule.start_time)}–{displayTime(schedule.end_time)}</p><p className="text-xs text-[#68756e]">Capacity {schedule.max_capacity} · {schedule.students ?? 0} students · {staff.find((member) => member.id === schedule.staff_member_id)?.name ?? 'No assigned teacher'}</p><ClassRoster scheduleId={schedule.id} initialDate={nextClassDay(schedule, merchant?.timezone)} dated={!!schedule.one_off_date} /><ScheduleTemplateEditor key={JSON.stringify(schedule)} schedule={schedule} serviceId={serviceId} staff={staff} onSaved={reload} /></div>{schedule.is_active && <button className="icon-button" aria-label={`Disable session ${displayTime(schedule.start_time)}`} onClick={async () => { try { await api.delete(`/services/${serviceId}/batch-schedules/${schedule.id}`); await reload() } catch (error) { setError(errorMessage(error)) } }}><Trash2 size={16} /> Disable</button>}</div>)}</div></>}</section></div>
 }
 
 function ScheduleTemplateEditor({ schedule, serviceId, staff, onSaved }: {
@@ -97,7 +97,7 @@ function ScheduleTemplateEditor({ schedule, serviceId, staff, onSaved }: {
   return <><button className="secondary mt-3" onClick={() => { setError(''); setOpen(true) }}>
     {schedule.is_active ? 'Edit schedule' : 'Edit or reactivate schedule'}</button>
     {open && <Sheet title="Edit schedule" onClose={() => { if (!busy) setOpen(false) }}>
-    <p className="mt-2 text-sm">Historical bookings are retained. Upcoming bookings or exceptions require the existing reviewed exception workflow.</p>
+    <p className="mt-2 text-sm">Past bookings stay as they are. If people have already booked, use Change or Cancel for one date below.</p>
     <form onSubmit={save} className="mt-3 grid gap-3 sm:grid-cols-2"><fieldset disabled={busy} className="contents">
       <label>Day<select name="day" defaultValue={schedule.day_of_week}>{days.map((day, index) => <option key={day} value={index}>{day}</option>)}</select></label>
       <label>Starts<TimeInput name="start" required defaultValue={schedule.start_time} /></label>

@@ -8,6 +8,7 @@ import { PaymentPanel } from "@/components/payment-panel";
 import { apiBaseUrl, rupees } from "@/lib/api";
 import type { PlanOffer, PlanPayment, PrivatePlan } from "@/lib/plans";
 import { whenText } from "@/lib/whatsapp";
+import { displayDate, planStatus } from "@/lib/time";
 
 type PlanResult = PlanPayment & { token: string };
 type Batch = { id: string; name: string; day: string; start_time: string; left: number };
@@ -89,8 +90,8 @@ export function PrivatePlanPanel({ initial, token }: { initial: PrivatePlan; tok
   }
   return <div className="space-y-4">
     <h1 className="text-3xl font-bold">{name}</h1><p>{business} · {person}</p>
-    <p>{initial.status.toLowerCase()} · {initial.kind === "MONTHLY" ? initial.paid_till
-      ? "Paid till " + initial.paid_till : "Fee not yet recorded" : initial.sessions_left + " sessions left"}</p>
+    <p>{planStatus(initial.status)} · {initial.kind === "MONTHLY" ? initial.paid_till
+      ? "Paid till " + displayDate(initial.paid_till) : "Fee not yet recorded" : initial.sessions_left + " sessions left"}</p>
     {["ACTIVE", "REQUESTED"].includes(initial.status) && !pay && <button className="rounded-xl bg-[var(--brand)] px-4 py-3 font-bold text-white"
       disabled={busy} onClick={() => void startPayment()}>{initial.kind === "MONTHLY" ? "Pay " + rupees(initial.price) : "Renew"}</button>}
     {pay?.payment && pay.expires_at && <PaymentPanel payment={pay.payment} expiresAt={pay.expires_at} serverNow={pay.server_now}

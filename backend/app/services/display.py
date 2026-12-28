@@ -9,6 +9,13 @@ WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
+def date_text(day, today, *, weekday=False):
+    label = f"{day.day} {MONTHS[day.month - 1]}"
+    if day.year != today.year:
+        label += f" {day.year}"
+    return f"{WEEKDAYS[day.weekday()]}, {label}" if weekday else label
+
+
 def when_text(day, start):
     return (f"{WEEKDAYS[day.weekday()]}, {day.day} {MONTHS[day.month - 1]}, "
             f"{start.hour % 12 or 12}:{start.minute:02d} {'AM' if start.hour < 12 else 'PM'}")

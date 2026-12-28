@@ -6,7 +6,7 @@ import { api, errorMessage, type ApiError } from '../lib/api'
 import { useConfirm } from '../lib/confirm'
 import { rupees } from '../lib/money'
 import { useSession } from '../lib/session'
-import { displayTime } from '../lib/time'
+import { displayDate, displayTime, paymentMethod, planStatus } from '../lib/time'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { Service } from '../lib/types'
 import { GivePlanSheet } from '../components/GivePlanSheet'
@@ -42,7 +42,7 @@ export function PlansPage() {
           <p>{offer.kind === 'MONTHLY' ? offer.months + ' month(s)' : offer.sessions + ' sessions'} · {offer.is_active && offer.show_on_store ? 'On the store' : 'Hidden'}</p></div>
         <button className="secondary" onClick={() => setEditing(offer)}>Edit</button></div>)}</section>
     <section className="panel"><h2>Client plans</h2>{plans.error && <p role="alert">{plans.error}</p>}
-      {plans.data?.map(plan => <Link className="owner-more-row" key={plan.id} to={'/dashboard/plans/' + plan.id}>{plan.person} · {plan.name} · {plan.status.toLowerCase()}</Link>)}</section>
+      {plans.data?.map(plan => <Link className="owner-more-row" key={plan.id} to={'/dashboard/plans/' + plan.id}>{plan.person} · {plan.name} · {planStatus(plan.status)}</Link>)}</section>
     {give && <GivePlanSheet person={give} onClose={() => setQuery({})}
       onSaved={id => navigate('/dashboard/plans/' + id)}/>}
     {editing && <OfferSheet offer={editing === true ? undefined : editing}
@@ -143,8 +143,8 @@ export function PlanPage() {
     }
   }
   return <div className="mx-auto max-w-3xl space-y-4"><Link to="/dashboard/plans">All plans</Link>
-    <section className="panel"><h1>{data.name}</h1><p>{data.person} · {data.status.toLowerCase()}</p>
-      <p>{data.kind === 'MONTHLY' ? data.paid_till ? 'Paid till ' + data.paid_till : 'No fee recorded yet'
+    <section className="panel"><h1>{data.name}</h1><p>{data.person} · {planStatus(data.status)}</p>
+      <p>{data.kind === 'MONTHLY' ? data.paid_till ? 'Paid till ' + displayDate(data.paid_till) : 'No fee recorded yet'
         : data.sessions_left + ' sessions left · ' + data.free_to_book + ' free to book'}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {['ACTIVE','REQUESTED'].includes(data.status) && <button className="primary" onClick={() => { setPaymentId(crypto.randomUUID()); setMode('PAY') }}>Payment received</button>}
@@ -163,7 +163,7 @@ export function PlanPage() {
     {move && <MoveStudentSheet batches={data.batch_choices ?? []} path={base}
       onClose={() => setMove(false)} onSaved={() => {setMove(false); plan.reload()}}/>}
     <section className="panel"><h2>Payment history</h2>{data.entries.map(entry => <div className="my-2 flex flex-wrap items-center gap-3" key={entry.id}>
-      <p>{entry.received_on} · {rupees(entry.amount)} · {entry.method}</p>{entry.can_void && <button className="secondary" disabled={busy}
+      <p>{displayDate(entry.received_on)} · {rupees(entry.amount)} · {paymentMethod(entry.method)}</p>{entry.can_void && <button className="secondary" disabled={busy}
         onClick={async () => { if ((await confirm('Mark this payment as entered by mistake?')).confirmed) await post('/money/' + entry.id + '/void', {}) }}>Entered by mistake</button>}</div>)}</section>
     {more && <Sheet title="More plan actions" onClose={() => setMore(false)}><div className="grid gap-2 py-3">
       {data.status === 'ACTIVE' && data.kind === 'SESSIONS' && <button className="secondary"
@@ -186,7 +186,7 @@ export function PlanPage() {
         {mode === 'SESSIONS' && <><label>Change<select name="change"><option value="1">Add one session</option><option value="-1">Take back one session</option></select></label>
           <label>Reason<input name="reason" minLength={2} maxLength={120} required/></label></>}
         {mode === 'END' && <><label>Last day<input type="date" required value={lastDay} onChange={event => setLastDay(event.target.value)}/></label>
-          {lastDay && data.bookings.filter(booking => booking.date > lastDay).map(booking => <label key={booking.id}>{booking.date} · {booking.service}
+          {lastDay && data.bookings.filter(booking => booking.date > lastDay).map(booking => <label key={booking.id}>{displayDate(booking.date)} · {booking.service}
             <select name={booking.id} required><option value="">Choose what to do</option><option value="KEEP">Keep visit</option>
               <option value="CANCEL">Cancel visit</option></select></label>)}</>}
         {error && <p role="alert">{error}</p>}<button className="primary" disabled={busy}>Save</button>

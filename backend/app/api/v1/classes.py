@@ -32,6 +32,7 @@ from app.models import (
 from app.models.enums import BookingMode, BookingStatus
 from app.schemas.api import ApiModel
 from app.services.availability_service import local_datetime, occupying_booking
+from app.services.display import date_text, rupee_text
 from app.services.finish_visit import adjust_booking_session, update_last_visit
 from app.services.plans import add_batches, open_due
 from app.services.quick_add import business_date
@@ -240,7 +241,9 @@ async def get_class(
     students_by_plan = {plan.id: mark for plan, _, mark in students}
     guests = await roster_guests(db, merchant.id, [booking.id for booking, *_ in bookings])
     details = []
+    today = business_date(merchant, now)
     for plan, name, mark in students:
+        paid_through = plan.paid_till or plan.ends_on
         fee_due = plan.status == "ACTIVE" and (plan.paid_till is None or plan.paid_till < day)
         details.append(
             {
@@ -252,13 +255,13 @@ async def get_class(
                     "Payment waiting"
                     if plan.status == "REQUESTED"
                     else "Fee due since "
-                    + str(
-                        plan.paid_till + timedelta(days=1)
-                        if plan.paid_till
-                        else plan.starts_on
+                    + date_text(
+                        plan.paid_till + timedelta(days=1) if plan.paid_till else plan.starts_on,
+                        today,
                     )
                     if fee_due
-                    else "Monthly, paid till " + str(plan.paid_till or plan.ends_on)
+                    else ("Monthly, paid till " + date_text(paid_through, today)
+                          if paid_through else "Monthly")
                 ),
                 "mark": mark.status if mark else None,
                 "fee_due": fee_due,
@@ -277,7 +280,7 @@ async def get_class(
                 else (
                     "Payment waiting"
                     if booking.booking_status == "PENDING_PAYMENT"
-                    else "One class, ₹" + f"{booking.amount_paid:g}" + " paid"
+                    else "One class, " + rupee_text(booking.amount_paid) + " paid"
                 )
             )
         )

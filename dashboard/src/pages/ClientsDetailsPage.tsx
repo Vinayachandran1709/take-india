@@ -8,6 +8,7 @@ import { useConfirm } from '../lib/confirm'
 import { rupees } from '../lib/money'
 import { useQuickAdd } from '../lib/quick-add'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
+import { displayDate, displayTime } from '../lib/time'
 
 type Person = { id: string; name: string; active: boolean; note?: string }
 type Visit = { id: string; date: string; time: string; title: string | null; status: string; booking?: boolean }
@@ -21,14 +22,10 @@ type Client = {
 const states: Record<string,string> = { CONFIRMED:'Confirmed', PAYMENT_UNDER_REVIEW:'Payment to check', COMPLETED:'Done', CANCELLED:'Cancelled', NO_SHOW:'Did not come', PENDING:'Waiting', CAME:'Came', DID_NOT_COME:'Didn’t come' }
 const kinds: Record<string,string> = { ADVANCE:'Advance', VISIT:'Visit', PLAN:'Plan', REFUND:'Refund' }
 
-function dateLabel(day: string) {
-  return new Date(day.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'})
-}
-
 function VisitList({ entries }: { entries: Visit[] }) {
   return entries.length ? <ul className="divide-y">{entries.map(row => <li className="py-2" key={row.id}>{row.booking === false ? <span>{row.title ?? 'Class'}</span> :
       <Link className="underline" to={'/dashboard/bookings/' + row.id}>{row.title ?? 'Visit'}</Link>}
-    <p className="text-sm">{dateLabel(row.date)} · {row.time.slice(0,5)} · {states[row.status] ?? 'Waiting'}</p></li>)}</ul>
+    <p className="text-sm">{displayDate(row.date)} · {displayTime(row.time)} · {states[row.status] ?? 'Waiting'}</p></li>)}</ul>
     : <p>No visits to show.</p>
 }
 
@@ -113,21 +110,21 @@ function ClientFiles({ id }: {id:string}) {
     </li>)}</ul><button className="secondary mt-3" onClick={() => {setEditing(false);setPerson({id:crypto.randomUUID(),name:'',active:true})}}>Add person</button></section>
     <section className="panel"><h2>Plans</h2>{client.plans.length ? <ul>{client.plans.map(plan => <li className="py-2" key={plan.id}>
       <Link className="underline" to={'/dashboard/plans/' + plan.id}>{plan.name}</Link>
-      {plan.paid_till && <p>Paid till {dateLabel(plan.paid_till)}</p>}
+      {plan.paid_till && <p>Paid till {displayDate(plan.paid_till)}</p>}
       {plan.sessions_left !== null && <p>{plan.sessions_left} sessions left</p>}
     </li>)}</ul> : <p>No plans yet.</p>}
-      <h3 className="mt-4 font-bold">Next visit</h3><p>{client.next_visit ? dateLabel(client.next_visit.date) : 'No next visit planned.'}</p></section>
+      <h3 className="mt-4 font-bold">Next visit</h3><p>{client.next_visit ? displayDate(client.next_visit.date) : 'No next visit planned.'}</p></section>
     <section className="panel"><h2>Upcoming</h2><VisitList entries={client.upcoming}/></section>
     <section className="panel"><h2>Past visits</h2><VisitList entries={client.past}/><nav aria-label="Past visits pages" className="mt-3 flex gap-2">
       <button className="secondary" disabled={!offset} onClick={() => setOffset(offset-20)}>Previous</button>
       <button className="secondary" disabled={offset+20>=client.past_count} onClick={() => setOffset(offset+20)}>Next</button>
     </nav></section>
-    <section className="panel"><h2>Money</h2><ul>{client.money.map((item,index)=><li className="py-2" key={index}>{dateLabel(item.date)} · {kinds[item.kind]} · {rupees(item.amount)}</li>)}</ul>
+    <section className="panel"><h2>Money</h2><ul>{client.money.map((item,index)=><li className="py-2" key={index}>{displayDate(item.date)} · {kinds[item.kind]} · {rupees(item.amount)}</li>)}</ul>
       {!client.money.length && <p>No payments recorded.</p>}</section>
     <section className="panel space-y-3"><h2>Permissions</h2>
-      <p>Bookings and fees: {client.message_allowed && client.permission_since ? 'Allowed from ' + dateLabel(client.permission_since) : 'Off'}</p>
-      <p>Offers: {client.offers_allowed && client.offers_since ? 'Allowed from ' + dateLabel(client.offers_since) : 'Off'}</p>
-      {client.stopped_at && <p>Messages stopped {dateLabel(client.stopped_at)}.</p>}
+      <p>Bookings and fees: {client.message_allowed && client.permission_since ? 'Allowed from ' + displayDate(client.permission_since) : 'Off'}</p>
+      <p>Offers: {client.offers_allowed && client.offers_since ? 'Allowed from ' + displayDate(client.offers_since) : 'Off'}</p>
+      {client.stopped_at && <p>Messages stopped {displayDate(client.stopped_at)}.</p>}
       <button className="secondary" disabled={busy} onClick={() => void action('stop')}>Customer does not want messages</button>
       <button className="secondary block" disabled={busy} onClick={() => void action('delete')}>Remove client details</button>
     </section>
