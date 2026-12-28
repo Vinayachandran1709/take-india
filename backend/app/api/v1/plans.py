@@ -561,6 +561,10 @@ async def void_plan_payment(
         raise AppError(
             "INVALID_STATE", "Only the latest payment can be corrected within 24 hours", 409
         )
+    if plan.kind == "SESSIONS":
+        _, free = await plan_capacity(db, plan, merchant, clock())
+        if entry.before["sessions_total"] < plan.sessions_total - free:
+            raise AppError("INVALID_STATE", "Some of these sessions are already used.", 409)
     entry.voided_at = clock()
     plan.paid_till = (
         date.fromisoformat(entry.before["paid_till"]) if entry.before["paid_till"] else None
@@ -583,13 +587,21 @@ async def change_sessions(
     clock: CurrentClock,
 ):
     plan = await owned_plan(db, merchant, plan_id)
+    adjustment_id = uuid5(plan.id, f"session-adjustment:{payload.request_id}")
+    prior = await db.scalar(select(PlanUse.id).where(
+        PlanUse.merchant_id == merchant.id, PlanUse.client_plan_id == plan.id,
+        PlanUse.id == adjustment_id,
+    ))
     left, free = await plan_capacity(db, plan, merchant, clock())
+    if prior is not None:
+        return {"sessions_left": left}
     if plan.status != "ACTIVE" or left is None or (payload.change < 0 and (free or 0) <= 0):
         raise AppError(
             "INVALID_STATE", "This change would take an already booked session", 409
         )
     db.add(
         PlanUse(
+            id=adjustment_id,
             merchant_id=merchant.id,
             client_plan_id=plan.id,
             sessions=-payload.change,

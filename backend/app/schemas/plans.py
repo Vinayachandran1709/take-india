@@ -80,6 +80,7 @@ class PlanDecision(ApiModel):
 
 
 class SessionAdjustment(ApiModel):
+    request_id: UUID
     change: Literal[-1, 1]
     reason: str = Field(min_length=2, max_length=120)
 

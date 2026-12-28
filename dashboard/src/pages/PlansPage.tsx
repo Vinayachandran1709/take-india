@@ -101,6 +101,7 @@ export function PlanPage() {
   const [busy, setBusy] = useState(false)
   const [link, setLink] = useState('')
   const [lastDay, setLastDay] = useState('')
+  const [adjustmentId, setAdjustmentId] = useState(() => crypto.randomUUID())
   const [paymentId, setPaymentId] = useState(() => crypto.randomUUID())
   const confirm = useConfirm()
   const data = plan.data
@@ -132,7 +133,9 @@ export function PlanPage() {
     if (mode === 'PAY') void post('/decision', { action: 'RECEIVED', due_id: data?.due?.status === 'CLAIMED' ? data.due.id : undefined,
       payment: { amount: values.get('amount'),
       method: values.get('method'), covers_till: values.get('covers_till') || null, request_id: values.get('request_id') } })
-    if (mode === 'SESSIONS') void post('/sessions', { reason: values.get('reason'), change: Number(values.get('change')) })
+    if (mode === 'SESSIONS') void post('/sessions', {
+      reason: values.get('reason'), change: Number(values.get('change')), request_id: adjustmentId,
+    })
     if (mode === 'END') {
       const affected = data?.bookings.filter(booking => booking.date > lastDay) ?? []
       void post('/end', { last_day: lastDay, keep: affected.filter(booking => values.get(booking.id) === 'KEEP').map(booking => booking.id),
@@ -164,7 +167,7 @@ export function PlanPage() {
         onClick={async () => { if ((await confirm('Mark this payment as entered by mistake?')).confirmed) await post('/money/' + entry.id + '/void', {}) }}>Entered by mistake</button>}</div>)}</section>
     {more && <Sheet title="More plan actions" onClose={() => setMore(false)}><div className="grid gap-2 py-3">
       {data.status === 'ACTIVE' && data.kind === 'SESSIONS' && <button className="secondary"
-        onClick={() => { setMore(false); setMode('SESSIONS') }}>Add or take back a session</button>}
+        onClick={() => { setMore(false); setAdjustmentId(crypto.randomUUID()); setMode('SESSIONS') }}>Add or take back a session</button>}
       {data.status === 'ACTIVE' && <button className="secondary" onClick={() => { setMore(false); setMode('END') }}>End plan</button>}
       <button className="secondary" disabled={busy} onClick={() => { setMore(false); void copyLink() }}>Copy private plan link</button>
       {data.status === 'ACTIVE' && <button className="secondary"

@@ -265,7 +265,10 @@ async def plan_capacity(db, plan, merchant, now, *, exclude_booking_id=None):
         Booking.merchant_id == merchant.id,
         Booking.client_plan_id == plan.id,
         Booking.booking_status == "CONFIRMED",
-        func.timezone(merchant.timezone, Booking.booking_date + Booking.start_time) >= now,
+        ~select(PlanUse.id).where(
+            PlanUse.merchant_id == merchant.id, PlanUse.client_plan_id == plan.id,
+            PlanUse.booking_id == Booking.id,
+        ).correlate(Booking).exists(),
     )
     if exclude_booking_id is not None:
         reservations = reservations.where(Booking.id != exclude_booking_id)
