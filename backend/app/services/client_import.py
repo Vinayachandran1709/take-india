@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import date, datetime
+from collections import defaultdict
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
 from zipfile import BadZipFile, ZipFile
@@ -21,10 +22,15 @@ from app.models import (
     PlanOffer,
     PlanOfferService,
     PlanUse,
+    ScheduleException,
     Service,
 )
+from app.services.availability_service import class_capacity_calendar
+from app.services.booking_rules import booking_window_end
+from app.services.people import MAX_ACTIVE_PEOPLE, household_has_room, require_household_room
 from app.services.plans import activate_without_payment, add_batches, snapshot_plan
 from app.services.quick_add import business_date
+from app.services.schedule_exceptions import resolve_session
 
 FILE_MAX = 2 * 1024 * 1024
 UNPACKED_MAX = 20 * 1024 * 1024
@@ -178,12 +184,33 @@ def clean_mapping(headers, override):
     return {field: override.get(field) for field in COLUMNS}
 
 
-def batch_name(title, batch):
-    weekday = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")[batch.day_of_week]
-    return f"{title} {weekday} {batch.start_time:%H:%M}"
+WEEKDAYS = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 
 
-async def build_preview(db, merchant, headers, raw, override):
+def batch_aliases(batch_rows):
+    groups = defaultdict(list)
+    for batch, title in batch_rows:
+        key = title, batch.service_id, batch.start_time, batch.end_time, batch.staff_member_id
+        groups[key].append(batch)
+
+    aliases = defaultdict(list)
+    for (title, _, starts, _, _), rows in groups.items():
+        rows.sort(key=lambda row: (row.day_of_week, row.id))
+        days = ", ".join(WEEKDAYS[row.day_of_week] for row in rows)
+        display = starts.strftime("%I:%M %p").lstrip("0")
+        short = display.replace(":00 ", " ")
+        for alias in {
+            f"{title} · {days} · {display}", f"{title} {display}", f"{title} {short}",
+            f"{title} {starts:%H:%M}",
+        }:
+            aliases[alias.casefold()].append(rows)
+        for row in rows:
+            old_name = f"{title} {WEEKDAYS[row.day_of_week]} {starts:%H:%M}"
+            aliases[old_name.casefold()].append([row])
+    return aliases
+
+
+async def build_preview(db, merchant, headers, raw, override, now):
     mapping = clean_mapping(headers, override)
     if mapping["name"] is None or mapping["phone"] is None:
         return mapping, [], [{"row": 1, "message": "Choose the Name and Phone columns."}]
@@ -210,9 +237,7 @@ async def build_preview(db, merchant, headers, raw, override):
             )
         )
     ).all()
-    batches = {}
-    for batch, title in batch_rows:
-        batches.setdefault(batch_name(title, batch).casefold(), []).append(batch)
+    batches = batch_aliases(batch_rows)
     services = {}
     for offer_id, service_id in (
         await db.execute(
@@ -256,18 +281,25 @@ async def build_preview(db, merchant, headers, raw, override):
             offer = options[0] if options else None
             batch_label = str(values["batch"] or "").strip()
             batch_options = batches.get(batch_label.casefold(), [])
-            batch = batch_options[0] if len(batch_options) == 1 else None
+            if len(batch_options) > 1:
+                raise ValueError("more than one batch matches. Use the full batch name.")
+            selected_batches = batch_options[0] if batch_options else []
             if batch_label and (
-                not batch
+                not selected_batches
                 or not offer
                 or offer.kind != "MONTHLY"
-                or batch.service_id not in services.get(offer.id, set())
+                or selected_batches[0].service_id not in services.get(offer.id, set())
             ):
                 raise ValueError("choose an existing recurring batch covered by the monthly plan")
             paid_till = parse_date(values["paid_till"])
             last_visit = parse_date(values["last_visit"])
             left = values["sessions_left"]
-            remaining = None if left in (None, "") else int(str(left))
+            remaining = None
+            if left not in (None, ""):
+                try:
+                    remaining = int(str(left))
+                except (TypeError, ValueError):
+                    raise ValueError("sessions left must be a number.") from None
             if remaining is not None and (
                 not offer or offer.kind != "SESSIONS" or not 0 <= remaining <= 200
             ):
@@ -298,7 +330,7 @@ async def build_preview(db, merchant, headers, raw, override):
                 "person": person,
                 "note": note,
                 "offer": offer,
-                "batch": batch,
+                "batches": selected_batches,
                 "plan_name": offer_name,
                 "batch_name": batch_label,
                 "paid_till": paid_till,
@@ -307,7 +339,102 @@ async def build_preview(db, merchant, headers, raw, override):
                 "fee": fee,
             }
         )
-    return mapping, ready, rejected
+    ready, problems = await check_import_rows(db, merchant, ready, now)
+    return mapping, ready, sorted(rejected + problems, key=lambda row: row["row"])
+
+
+async def check_import_rows(db, merchant, rows, now):
+    household = defaultdict(set)
+    existing = {}
+    plan_batches = defaultdict(set)
+    numbers = {row["phone"] for row in rows}
+    if not numbers:
+        return [], []
+    for phone, person in await db.execute(select(Customer.phone_number, Person).join(
+        Person, (Person.customer_id == Customer.id) & (Person.merchant_id == Customer.merchant_id),
+    ).where(
+        Customer.merchant_id == merchant.id, Customer.phone_number.in_(numbers),
+        Person.is_active.is_(True),
+    )):
+        household[phone].add(person.name.casefold())
+        existing[phone, person.name.casefold()] = person.id
+
+    batch_ids = {batch.id for row in rows for batch in row["batches"]}
+    today = business_date(merchant, now)
+    end = max(today + timedelta(days=6), booking_window_end(merchant, now))
+    booked, enrolments = {}, {}
+    dates = {}
+    used = defaultdict(set)
+    if batch_ids:
+        booked, enrolments = await class_capacity_calendar(
+            db, merchant.id, batch_ids, (today, end), now, exclude_plan_id=None,
+        )
+        exceptions = defaultdict(list)
+        for exception in await db.scalars(select(ScheduleException).where(
+            ScheduleException.merchant_id == merchant.id, ScheduleException.is_active.is_(True),
+            ScheduleException.booking_date.between(today, end),
+        ).order_by(ScheduleException.id)):
+            exceptions[exception.booking_date].append(exception)
+        for batch in {batch.id: batch for row in rows for batch in row["batches"]}.values():
+            day = today + timedelta(days=(batch.day_of_week - (today.weekday() + 1) % 7) % 7)
+            checked = []
+            while day <= end:
+                session = resolve_session(batch, day, exceptions[day])
+                if session and (not checked or (batch.id, day) in booked):
+                    checked.append((day, session.max_capacity))
+                day += timedelta(days=7)
+            dates[batch.id] = checked
+        for person_id, offer_id, batch_id in await db.execute(select(
+            ClientPlan.person_id, ClientPlan.plan_offer_id, PlanBatch.batch_schedule_id,
+        ).join(PlanBatch, (PlanBatch.client_plan_id == ClientPlan.id)
+              & (PlanBatch.merchant_id == ClientPlan.merchant_id)).where(
+            ClientPlan.merchant_id == merchant.id, ClientPlan.status == "ACTIVE",
+            ClientPlan.person_id.in_(list(existing.values())),
+            PlanBatch.batch_schedule_id.in_(batch_ids), PlanBatch.to_date.is_(None),
+        )):
+            plan_batches[person_id, offer_id].add(batch_id)
+
+    accepted, problems = [], []
+    for row in rows:
+        phone, person = row["phone"], row["person"].casefold()
+        names = household[phone]
+        if person not in names and not household_has_room(len(names)):
+            problems.append({
+                "row": row["row"],
+                "message": f"This phone number already has {MAX_ACTIVE_PEOPLE} people.",
+            })
+            continue
+        claimed = []
+        offer = row["offer"]
+        already = plan_batches[existing.get((phone, person)), offer.id] if offer else set()
+        for batch in row["batches"]:
+            if batch.id in already:
+                continue
+            if not dates[batch.id]:
+                claimed = None
+                break
+            for day, capacity in dates[batch.id]:
+                key = batch.id, day
+                students = {
+                    plan_id for begins, ends, plan_id in enrolments[batch.id]
+                    if begins <= day and (ends is None or day <= ends)
+                }
+                if booked.get(key, 0) + len(students) + len(used[key]) >= capacity:
+                    claimed = None
+                    break
+                claimed.append(key)
+            if claimed is None:
+                break
+        if claimed is None:
+            problems.append({
+                "row": row["row"], "message": "This class is full. Choose another batch.",
+            })
+            continue
+        for key in claimed:
+            used[key].add((phone, person, row["offer"].id))
+        names.add(person)
+        accepted.append(row)
+    return accepted, problems
 
 
 async def write_import(db, merchant, identifier, now, ready, permission):
@@ -332,6 +459,9 @@ async def write_import(db, merchant, identifier, now, ready, permission):
         )
     )
     people.update({(row.customer_id, row.name.casefold()): row for row in existing})
+    active_counts = defaultdict(int)
+    for row in existing:
+        active_counts[row.customer_id] += 1
     plans = {
         (row.person_id, row.plan_offer_id): row
         for row in await db.scalars(
@@ -354,14 +484,14 @@ async def write_import(db, merchant, identifier, now, ready, permission):
             db.add(client)
             clients[row["phone"]] = client
             await db.flush()
-        else:
-            client.full_name = row["name"]
         if row["last_visit"]:
             client.last_visit_date = max(client.last_visit_date or date.min, row["last_visit"])
         if permission and not client.messages_stopped_at:
             client.messages_ok_at, client.messages_ok_version = now, "import-1"
         key = (client.id, row["person"].casefold())
         if (person := people.get(key)) is None:
+            require_household_room(active_counts.get(client.id, 0))
+            active_counts[client.id] = active_counts.get(client.id, 0) + 1
             person = Person(merchant_id=merchant.id, customer_id=client.id, name=row["person"])
             db.add(person)
             await db.flush()
@@ -391,19 +521,26 @@ async def write_import(db, merchant, identifier, now, ready, permission):
                     )
                 )
                 plan.sessions_total = max(0, used + row["left"])
-            if batch := row["batch"]:
-                assigned = await db.scalar(
-                    select(PlanBatch.id).where(
-                        PlanBatch.merchant_id == merchant.id,
-                        PlanBatch.client_plan_id == plan.id,
-                        PlanBatch.batch_schedule_id == batch.id,
-                        PlanBatch.to_date.is_(None),
-                    )
-                )
-                if not assigned:
-                    await add_batches(
-                        db, merchant, plan, [batch.service_id], [batch.id], today, now
-                    )
+            selected = row["batches"]
+            if selected:
+                assigned = set(await db.scalars(select(PlanBatch.batch_schedule_id).where(
+                    PlanBatch.merchant_id == merchant.id, PlanBatch.client_plan_id == plan.id,
+                    PlanBatch.to_date.is_(None),
+                    PlanBatch.batch_schedule_id.in_([batch.id for batch in selected]),
+                )))
+                remaining = [batch for batch in selected if batch.id not in assigned]
+                if remaining:
+                    try:
+                        await add_batches(db, merchant, plan, [remaining[0].service_id],
+                                          [batch.id for batch in remaining], today, now)
+                    except AppError as error:
+                        if error.code not in {"BATCH_FULL", "INVALID_BATCH"}:
+                            raise
+                        raise AppError(
+                            error.code,
+                            f"Row {row['row']}: this class is full. Choose another batch.",
+                            409,
+                        ) from None
     record = ImportRun(
         merchant_id=merchant.id,
         request_id=identifier,

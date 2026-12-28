@@ -358,7 +358,8 @@ async def class_capacity_calendar(db, merchant_id, schedules, days, now, *, excl
     )).where(
         PlanBatch.merchant_id == merchant_id, PlanBatch.batch_schedule_id.in_(schedules),
         PlanBatch.from_date <= end, or_(PlanBatch.to_date.is_(None), PlanBatch.to_date >= start),
-        ClientPlan.id != exclude_plan_id, ClientPlan.kind == "MONTHLY",
+        *([ClientPlan.id != exclude_plan_id] if exclude_plan_id is not None else []),
+        ClientPlan.kind == "MONTHLY",
         monthly_enrolment_active(merchant_id, now, start),
     ))
     enrolments = defaultdict(list)

@@ -48,6 +48,7 @@ from app.services.custom_fields import validate_custom_field_responses
 from app.services.money_entries import record_booking_money, visit_snapshot
 from app.services.next_visits import next_visit_booked
 from app.services.payment_policy import amount_due_now, effective_advance_rule
+from app.services.people import require_household_room
 from app.services.plans import require_plan_covers
 from app.services.schedule_exceptions import (
     appointment_hours_blocked,
@@ -759,8 +760,7 @@ async def resolve_person(db, merchant_id, customer, *, person_id=None, name):
     existing = await db.scalar(query.where(func.lower(Person.name) == name.lower()))
     if existing:
         return existing
-    if await db.scalar(select(func.count()).select_from(query.subquery())) >= 10:
-        raise AppError("PEOPLE_LIMIT", "This client already has ten active people", 409)
+    require_household_room(await db.scalar(select(func.count()).select_from(query.subquery())))
     item = Person(merchant_id=merchant_id, customer_id=customer.id, name=name)
     db.add(item)
     await db.flush()

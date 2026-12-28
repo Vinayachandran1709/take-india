@@ -29,6 +29,7 @@ from app.models import (
 )
 from app.services.client_import import COLUMNS, FILE_MAX, build_preview, read_upload, write_import
 from app.services.consents import message_consent, offers_consent, stop_client_messages
+from app.services.people import require_household_room
 from app.services.plans import class_attendance_history
 from app.services.quick_add import business_date
 
@@ -213,7 +214,9 @@ async def list_clients(
 async def example(response: Response, merchant: CurrentMerchant):
     private(response)
     return Response(
-        "Name,Phone,Person,Plan,Batch,Fee,Paid till,Sessions left,Last visit,Note\r\n",
+        "Name,Phone,Person,Plan,Batch,Fee,Paid till,Sessions left,Last visit,Note\r\n"
+        "Sample Parent,9000000001,Sample Student,,,,,,,\r\n"
+        "Sample Client,9000000002,Sample Client,,,,,,,\r\n",
         media_type="text/csv",
         headers={
             "Cache-Control": "no-store",
@@ -222,7 +225,7 @@ async def example(response: Response, merchant: CurrentMerchant):
     )
 
 
-async def file_preview(db, merchant, request, format, mapping):
+async def file_preview(db, merchant, request, format, mapping, now):
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > FILE_MAX:
@@ -235,7 +238,7 @@ async def file_preview(db, merchant, request, format, mapping):
         raise AppError("IMPORT_FILE_INVALID", "Choose columns from this file.", 400) from exc
     if selected is not None and not isinstance(selected, dict):
         raise AppError("IMPORT_FILE_INVALID", "Choose columns from this file.", 400)
-    used, ready, rejected = await build_preview(db, merchant, headers, rows, selected)
+    used, ready, rejected = await build_preview(db, merchant, headers, rows, selected, now)
     return headers, used, ready, rejected
 
 
@@ -245,11 +248,14 @@ async def preview_upload(
     db: DatabaseSession,
     response: Response,
     request: Request,
+    clock: CurrentClock,
     format: Literal["csv", "xlsx"],
     mapping: Annotated[str, Query(max_length=2000)] = "",
 ):
     private(response)
-    headers, used, ready, errors = await file_preview(db, merchant, request, format, mapping)
+    headers, used, ready, errors = await file_preview(
+        db, merchant, request, format, mapping, clock(),
+    )
     return {
         "headers": headers,
         "mapping": used,
@@ -285,7 +291,7 @@ async def import_upload(
         )
     )
     if record is None:
-        _, _, ready, _ = await file_preview(db, merchant, request, format, mapping)
+        _, _, ready, _ = await file_preview(db, merchant, request, format, mapping, clock())
         if not ready:
             raise AppError("IMPORT_EMPTY", "There are no ready rows to import.", 400)
         record = await write_import(db, merchant, request_id, clock(), ready, permission)
@@ -569,6 +575,12 @@ async def save_person(db, merchant, client, payload, person_id):
     )
     if existing and existing.id != person_id:
         raise AppError("PERSON_EXISTS", "That name is already saved.", 409)
+    if payload.active and (person is None or not person.is_active):
+        current = await db.scalar(select(func.count(Person.id)).where(
+            Person.merchant_id == merchant.id, Person.customer_id == client.id,
+            Person.is_active.is_(True),
+        ))
+        require_household_room(current)
     if person is None:
         person = Person(id=person_id, merchant_id=merchant.id, customer_id=client.id, name=name)
         db.add(person)

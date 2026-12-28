@@ -335,7 +335,7 @@ Follow the [approved closeout](STAGE_2_CLOSEOUT_PROMPT.md). A line records a com
 - [x] Closeout 2.6 · Plan booking alerts and drafts · public_plans.book_with_plan queues normal owner alert and consent-gated confirmation after booking; Quick add retains its normal consent-gated CONFIRMED path. PostgreSQL test_plan_booking_prepares_consent_only_customer_draft_and_owner_alert.
 - [x] Closeout 2.7 · Class marks in histories · plans.class_attendance_history feeds both private plan and client past visits with tenant-scoped, ordered histories; test_monthly_history_is_private_and_shown_in_client_history.
 - [x] Closeout 2.8 · Session reservation, void and retry · plans.plan_capacity and owner plan due/adjustment routes reserve unmarked confirmed visits and protect voids and retries; PostgreSQL past reservations and repeated adjustment regressions.
-- [ ] Closeout 2.9 · Import and household limit
+- [x] Closeout 2.9 · Import and household limit · people.py shared limit, client_import.py grouped aliases and row-specific validation, clients.py owner guard and example; PostgreSQL eleven-person and first-name regression.
 - [ ] Closeout 2.10 · Protect workshop creation
 - [ ] Closeout 2.11 · Dates and words
 - [ ] Closeout 3.1 · Plan-ready draft on receipt
