@@ -46,7 +46,13 @@ from app.services.owner_alerts import (
     queue_plan_payment_alert,
     queue_plan_request_alert,
 )
-from app.services.plans import add_batches, create_plan_link, open_due, snapshot_plan
+from app.services.plans import (
+    add_batches,
+    create_plan_link,
+    open_due,
+    replace_expired_requests,
+    snapshot_plan,
+)
 from app.services.quick_add import business_date
 from app.services.schedule_exceptions import exceptions_for, resolve_session
 from app.services.turnstile import get_turnstile_verifier
@@ -272,18 +278,7 @@ async def join_plan(
         customer,
         name=payload.for_other_name or payload.customer_name,
     )
-    existing = await db.scalar(
-        select(ClientPlan.id)
-        .where(
-            ClientPlan.merchant_id == merchant.id,
-            ClientPlan.person_id == person.id,
-            ClientPlan.plan_offer_id == offer.id,
-            ClientPlan.status == "REQUESTED",
-        )
-        .limit(1)
-    )
-    if existing:
-        raise AppError("PLAN_REQUEST_EXISTS", "This person already has an open request", 409)
+    await replace_expired_requests(db, merchant.id, person.id, offer.id, now)
     if payload.whatsapp_consent:
         customer.messages_ok_at, customer.messages_ok_version = now, "stage-1-a"
     if payload.offers_consent:

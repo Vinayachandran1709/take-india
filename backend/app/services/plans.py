@@ -256,3 +256,30 @@ def open_due(now):
             PlanDue.expires_at > now,
         ),
     )
+
+def request_is_open(now):
+    dues = select(PlanDue.id).where(
+        PlanDue.merchant_id == ClientPlan.merchant_id,
+        PlanDue.client_plan_id == ClientPlan.id,
+    ).correlate(ClientPlan)
+    return or_(~dues.exists(), dues.where(open_due(now)).exists())
+
+
+async def replace_expired_requests(db, merchant_id, person_id, offer_id, now):
+    from sqlalchemy import update
+
+    requests = (
+        ClientPlan.merchant_id == merchant_id,
+        ClientPlan.person_id == person_id,
+        ClientPlan.plan_offer_id == offer_id,
+        ClientPlan.status == "REQUESTED",
+    )
+    if await db.scalar(select(ClientPlan.id).where(*requests, request_is_open(now)).limit(1)):
+        raise AppError("PLAN_REQUEST_EXISTS", "This person already has an open request", 409)
+    replaced = select(ClientPlan.id).where(*requests)
+    await db.execute(update(PlanDue).where(
+        PlanDue.merchant_id == merchant_id,
+        PlanDue.client_plan_id.in_(replaced),
+        PlanDue.status == "AWAITING",
+    ).values(status="EXPIRED", closed_at=now))
+    await db.execute(update(ClientPlan).where(*requests).values(status="DECLINED"))

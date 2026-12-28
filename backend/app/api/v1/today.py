@@ -27,6 +27,7 @@ from app.models import (
 from app.models.enums import BookingStatus
 from app.schemas.operations import OwnerBooking
 from app.services.availability_service import class_seat_counts, local_datetime
+from app.services.plans import request_is_open
 from app.services.schedule_exceptions import daily_sessions, exceptions_for
 
 router = APIRouter(prefix="/merchants/me", tags=["owner today"])
@@ -105,7 +106,7 @@ async def classes_for_day(db, merchant, day, now, exceptions, labels, staff):
     return items
 
 
-async def attention_for_owner(db, merchant, offset, size):
+async def attention_for_owner(db, merchant, now, offset, size):
     booking_filter = or_(Booking.booking_status == BookingStatus.PAYMENT_UNDER_REVIEW,
                          Booking.refund_due.is_(True))
     booking_time = func.coalesce(
@@ -135,7 +136,7 @@ async def attention_for_owner(db, merchant, offset, size):
     )).outerjoin(PlanDue, and_(
         PlanDue.id == latest, PlanDue.merchant_id == ClientPlan.merchant_id,
     )).where(ClientPlan.merchant_id == merchant.id, or_(
-        ClientPlan.status == "REQUESTED", PlanDue.id.is_not(None),
+        and_(ClientPlan.status == "REQUESTED", request_is_open(now)), PlanDue.id.is_not(None),
     )).order_by(plan_time, ClientPlan.id).limit(offset + size))).all()
     cards = []
     for item, name, title, when, _ in booking_rows:
@@ -210,7 +211,7 @@ async def owner_today(
     attention, attention_count = [], 0
     if not calendar_day:
         attention, attention_count = await attention_for_owner(
-            db, merchant, attention_offset or 0, 3 if attention_offset is None else 25,
+            db, merchant, now, attention_offset or 0, 3 if attention_offset is None else 25,
         )
     return TodayResponse(
         date=day, today=today, tomorrow=tomorrow, today_count=booking_counts.get(today, 0),

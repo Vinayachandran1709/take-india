@@ -328,7 +328,7 @@ Use this checklist with [the approved runbook](STAGE_2_PROMPT.md). Complete a li
 Follow the [approved closeout](STAGE_2_CLOSEOUT_PROMPT.md). A line records a completed fix and its regression, or stays open.
 
 - [x] Closeout 2.1 · Monthly payment calendar · services/plans.py month_end; test_stage2_closeout_calendar.py (7 RED, 9 GREEN). PostgreSQL receipt/override/void regression added in test_stage2_plans.py.
-- [ ] Closeout 2.2 · Expired plan requests
+- [x] Closeout 2.2 · Expired plan requests · public_plans.join_plan, plans.replace_expired_requests and Today. PostgreSQL test_expired_upi_request_is_hidden_and_replaced_atomically and test_owner_request_without_upi_stays_open.
 - [ ] Closeout 2.3 · Request seat rechecks and owner override
 - [ ] Closeout 2.4 · Class seats after attendance
 - [ ] Closeout 2.5 · Monthly capacity across dates
