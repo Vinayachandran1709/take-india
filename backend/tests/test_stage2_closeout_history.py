@@ -21,7 +21,7 @@ from tests.test_stage2_closeout_requests import OWNER, join, setup_class
 from tests.test_vertical_workflows import v1_client as v1_client
 
 
-async def session_fixture(v1_client, db, monkeypatch):
+async def session_fixture(v1_client, db, monkeypatch, *, start=FIXED_NOW):
     owner = await merchant(db)
     customer = Customer(
         merchant_id=owner.id, full_name="Local session client", phone_number="+919000000001",
@@ -34,7 +34,7 @@ async def session_fixture(v1_client, db, monkeypatch):
     db.add(person)
     await db.commit()
     monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
-    now = [FIXED_NOW]
+    now = [start]
     monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: now[0])
     offer = await v1_client.post(OWNER + "/plan-offers", json={
         "name": "Sample sessions", "kind": "SESSIONS", "price": "200",
@@ -114,10 +114,12 @@ async def test_monthly_history_is_private_and_shown_in_client_history(v1_client,
 
 
 async def test_past_unmarked_visit_reserves_session_and_prevents_void(v1_client, db, monkeypatch):
-    owner, _, now, path, booking = await session_fixture(v1_client, db, monkeypatch)
+    owner, _, now, path, booking = await session_fixture(
+        v1_client, db, monkeypatch, start=FIXED_NOW + timedelta(days=1),
+    )
     booked = await v1_client.post("/api/v1/plans/book", json=booking)
     assert booked.status_code == 201
-    now[0] += timedelta(days=1, hours=6)
+    now[0] += timedelta(hours=6)
     view = await v1_client.get(path)
     assert view.json()["sessions_left"] == 1 and view.json()["free_to_book"] == 0
     receipt = await db.scalar(select(MoneyEntry).where(MoneyEntry.merchant_id == owner.id))
