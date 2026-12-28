@@ -75,6 +75,7 @@ class PlanDecision(ApiModel):
     action: Literal["RECEIVED", "NOT_RECEIVED", "ACTIVATE", "DECLINE"]
     due_id: UUID | None = None
     payment: PlanReceipt | None = None
+    over_capacity: bool = False
 
 
 class SessionAdjustment(ApiModel):

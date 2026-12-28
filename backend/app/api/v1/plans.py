@@ -40,8 +40,10 @@ from app.services.next_visits import next_visit_cancelled
 from app.services.plans import (
     activate_without_payment,
     add_batches,
+    check_request_seats,
     covers_till,
     create_plan_link,
+    lock_request_batches,
     open_due,
     plan_capacity,
     receive_plan_money,
@@ -472,10 +474,18 @@ async def decide_plan(
     db: DatabaseSession,
     clock: CurrentClock,
 ):
+    accepts_request = payload.action in {"ACTIVATE", "RECEIVED"}
+    if accepts_request:
+        await tenant_lock(db, merchant)
+        schedules = await lock_request_batches(db, merchant.id, plan_id)
     plan = await owned_plan(db, merchant, plan_id)
     dues = select(PlanDue).where(
         PlanDue.client_plan_id == plan.id, PlanDue.merchant_id == merchant.id,
     )
+    if accepts_request and plan.status == "REQUESTED" and schedules and not payload.over_capacity:
+        live_payment = dues.with_only_columns(PlanDue.id).where(open_due(clock())).limit(1)
+        if not await db.scalar(live_payment):
+            await check_request_seats(db, merchant, plan, schedules, clock())
     if payload.due_id:
         if payload.action not in {"RECEIVED", "NOT_RECEIVED"}:
             raise AppError("INVALID_STATE", "Choose how to record this payment", 400)

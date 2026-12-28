@@ -48,7 +48,9 @@ from app.services.owner_alerts import (
 )
 from app.services.plans import (
     add_batches,
+    check_request_seats,
     create_plan_link,
+    lock_request_batches,
     open_due,
     replace_expired_requests,
     snapshot_plan,
@@ -99,7 +101,7 @@ async def offer_on_store(db, slug, offer_id=None):
     return merchant, offer
 
 
-async def open_plan_due(db, plan, merchant, now):
+async def open_plan_due(db, plan, merchant, now, *, request_batches=()):
     if not merchant.upi_id or not merchant.upi_payee_name:
         raise AppError("UPI_UNAVAILABLE", "Contact the business to arrange payment", 409)
     found = await db.scalar(
@@ -114,6 +116,8 @@ async def open_plan_due(db, plan, merchant, now):
     )
     if found is not None:
         return found
+    if request_batches:
+        await check_request_seats(db, merchant, plan, request_batches, now, public=True)
     count = await db.scalar(
         select(func.count(PlanDue.id))
         .join(
@@ -450,10 +454,16 @@ async def renew_plan(
 ):
     private_headers(response)
     now = clock()
-    plan, merchant = await plan_from_token(db, token, now, lock=True)
+    plan, merchant = await plan_from_token(db, token, now, lock=True, lock_plan=False)
+    schedules = (
+        await lock_request_batches(db, merchant.id, plan.id) if plan.status == "REQUESTED" else []
+    )
+    plan = await db.scalar(select(ClientPlan).where(
+        ClientPlan.id == plan.id, ClientPlan.merchant_id == merchant.id,
+    ).with_for_update())
     if plan.status not in {"ACTIVE", "REQUESTED"}:
         raise AppError("INVALID_STATE", "This plan is no longer accepting payments", 409)
-    due = await open_plan_due(db, plan, merchant, now)
+    due = await open_plan_due(db, plan, merchant, now, request_batches=schedules)
     await db.commit()
     return {
         "status": due.status,

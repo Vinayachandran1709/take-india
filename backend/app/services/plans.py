@@ -126,6 +126,41 @@ async def add_batches(db, merchant, plan, service_ids, batch_ids, start, now):
         )
 
 
+async def lock_request_batches(db, merchant_id, plan_id):
+    return list(await db.scalars(
+        select(BatchSchedule).where(
+            BatchSchedule.merchant_id == merchant_id,
+            BatchSchedule.id.in_(select(PlanBatch.batch_schedule_id).where(
+                PlanBatch.merchant_id == merchant_id,
+                PlanBatch.client_plan_id == plan_id,
+                PlanBatch.to_date.is_(None),
+            )),
+        ).order_by(BatchSchedule.id).with_for_update()
+    ))
+
+
+async def check_request_seats(db, merchant, plan, schedules, now, *, public=False):
+    today = now.astimezone(ZoneInfo(merchant.timezone)).date()
+    start = max(today, plan.starts_on)
+    for item in schedules:
+        day = start + timedelta(days=(item.day_of_week - (start.weekday() + 1) % 7) % 7)
+        session = resolve_session(item, day, await exceptions_for(db, merchant.id, day))
+        if session is None or not item.is_active:
+            raise AppError("INVALID_BATCH", "Please choose another class.", 409)
+        counts = await class_seat_counts(
+            db, merchant.id, [item.id], day, now, exclude_plan_id=plan.id,
+        )
+        taken = counts[item.id][0]
+        if taken >= session.max_capacity:
+            raise AppError(
+                "BATCH_FULL",
+                "This class is full now. Please choose another class." if public else
+                f"This class is full ({taken} of {session.max_capacity}). Add anyway?",
+                409,
+                None if public else {"day": day, "taken": taken, "capacity": session.max_capacity},
+            )
+
+
 def activate_without_payment(plan):
     plan.status = "ACTIVE"
     if plan.kind == "SESSIONS" and not plan.sessions_total:

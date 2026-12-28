@@ -323,6 +323,7 @@ async def appointment_availability(
 
 async def class_seat_counts(
     db, merchant_id, schedules, day, now, *, exclude_booking_id=None, attendance=False,
+    exclude_plan_id=None,
 ):
     """One definition for occupied class seats, including monthly enrollments."""
     if not schedules:
@@ -379,6 +380,8 @@ async def class_seat_counts(
             and_(ClientPlan.status == "ENDED", ClientPlan.ends_on >= day),
             and_(ClientPlan.status == "REQUESTED", hold)),
     )
+    if exclude_plan_id is not None:
+        students = students.where(ClientPlan.id != exclude_plan_id)
     enrollment = (await db.execute(students.group_by(PlanBatch.batch_schedule_id))).all()
     counts = {schedule: (0, 0) for schedule in schedules}
     for row in [*bookings, *enrollment]:

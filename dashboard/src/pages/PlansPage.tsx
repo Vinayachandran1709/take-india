@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
-import { api, errorMessage } from '../lib/api'
+import axios from 'axios'
+import { api, errorMessage, type ApiError } from '../lib/api'
 import { useConfirm } from '../lib/confirm'
 import { rupees } from '../lib/money'
 import { useSession } from '../lib/session'
@@ -107,8 +108,16 @@ export function PlanPage() {
   if (!data) return <p role={plan.error ? 'alert' : 'status'}>{plan.error || 'Loading plan…'}</p>
   async function post(path: string, payload: object) {
     setBusy(true); setError('')
-    try { await api.post(base + path, payload); plan.reload(); setMode(undefined) }
-    catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
+    try {
+      try { await api.post(base + path, payload) }
+      catch (error) {
+        if (path !== '/decision' || !axios.isAxiosError<ApiError>(error) ||
+          error.response?.data?.error?.code !== 'BATCH_FULL') throw error
+        if (!(await confirm(errorMessage(error))).confirmed) return
+        await api.post(base + path, {...payload, over_capacity: true})
+      }
+      plan.reload(); setMode(undefined)
+    } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
   }
   async function copyLink() {
     setBusy(true); setError('')
