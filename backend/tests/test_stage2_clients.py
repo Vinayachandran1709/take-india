@@ -5,6 +5,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from openpyxl import Workbook
 
 from app.api.dependencies import get_current_merchant
+from app.models import Customer
 from app.services import client_import
 from app.v1_main import app
 from tests.helpers import merchant
@@ -125,3 +126,28 @@ async def test_import_rejects_eleventh_person_and_keeps_the_first_client_name(
         "name": "Another child", "active": True,
     })
     assert update.status_code == 409 and update.json()["error"]["code"] == "PEOPLE_LIMIT"
+
+
+
+async def test_client_contact_duplicate_names_the_local_client_without_merging(
+    v1_client, db, monkeypatch,
+):
+    owner = await merchant(db)
+    first = Customer(merchant_id=owner.id, phone_number="+919000000001", full_name="Synthetic One")
+    second = Customer(merchant_id=owner.id, phone_number="+919000000002", full_name="Synthetic Two")
+    db.add_all([first, second])
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    path = f"/api/v1/merchants/me/clients/{first.id}"
+    duplicate = await v1_client.patch(path, json={"name": "Renamed", "phone": second.phone_number})
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"] == {
+        "code": "PHONE_EXISTS", "message": "This number is already saved for Synthetic Two.",
+        "details": {"id": str(second.id), "name": "Synthetic Two"},
+    }
+    await db.refresh(first)
+    assert first.full_name == "Synthetic One"
+    saved = await v1_client.patch(path, json={"name": "Renamed", "phone": "9000000003"})
+    assert saved.status_code == 200
+    await db.refresh(first)
+    assert first.full_name == "Renamed"

@@ -126,6 +126,8 @@ async def test_ledger_after_two_hundred_shuffled_owner_operation_orders(
                 ).order_by(MoneyEntry.created_at.desc(), MoneyEntry.id.desc()).limit(1))
                 step = (f"/money/{visit or booking.id}/void", {})
             path, body = step
+            if operation == "change":
+                body = {"total": rng.choice(("60.50", "120.25"))}
             response = await v1_client.post(uri + path, json=body)
             assert response.status_code in {200, 400, 404, 409}, (index, operation)
             if response.status_code == 200:

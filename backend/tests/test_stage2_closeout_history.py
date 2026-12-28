@@ -195,6 +195,7 @@ async def test_session_student_not_seen_requires_prior_attendance_and_recent_ope
     assert observed.status_code == 200
     assert observed.json()["counts"]["not-seen"] == 1
     assert len(observed.json()["items"]) == 1
+    assert (await v1_client.get(OWNER + "/clients?view=not-seen")).json()["total"] == 1
     db.add(ScheduleException(
         merchant_id=owner.id, booking_date=date(2030, 1, 14),
         kind="CANCEL_SESSION", batch_schedule_id=batch.id,
@@ -202,6 +203,7 @@ async def test_session_student_not_seen_requires_prior_attendance_and_recent_ope
     ))
     await db.commit()
     assert (await v1_client.get(path)).json()["items"] == []
+    assert (await v1_client.get(OWNER + "/clients?view=not-seen")).json()["total"] == 0
 
 
 

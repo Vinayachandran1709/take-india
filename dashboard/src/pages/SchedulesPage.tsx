@@ -75,14 +75,7 @@ export function SchedulesPage() {
       const multiDay = members.length > 1
       const teacher = staff.find(member => member.id === anchor.staff_member_id)?.name ?? 'No assigned teacher'
       const summary = members.map(item => days[item.day_of_week].slice(0, 3)).join(', ')
-      return <section key={key} className="rounded-xl bg-[#f5f7f5] p-4">
-        <p className={anchor.is_active ? 'font-semibold' : 'line-through'}>
-          {anchor.one_off_date ? displayDate(anchor.one_off_date) : summary} · {displayTime(anchor.start_time)}–{displayTime(anchor.end_time)}
-        </p>
-        <p className="text-sm text-[#68756e]">{teacher}</p>
-        {multiDay && <ScheduleTemplateEditor key={JSON.stringify(members)} schedule={anchor}
-          group={members} serviceId={serviceId} staff={staff} onSaved={reload} />}
-        <ul className="mt-2 divide-y divide-[#dce4df]">{members.map(schedule => <li key={schedule.id}
+      const dayList = <ul className="mt-2 divide-y divide-[#dce4df]">{members.map(schedule => <li key={schedule.id}
           className="flex flex-wrap items-start justify-between gap-2 py-2">
           <div className="min-w-0">
             <p className="text-sm">{multiDay && days[schedule.day_of_week] + ' · '}
@@ -99,6 +92,21 @@ export function SchedulesPage() {
             catch (error) { setError(errorMessage(error)) }
           }}><Trash2 size={16} /> Disable</button>}
         </li>)}</ul>
+      const range = (values: number[]) => Math.min(...values) === Math.max(...values)
+        ? values[0].toString() : Math.min(...values) + '–' + Math.max(...values)
+      return <section key={key} className="rounded-xl bg-[#f5f7f5] p-4">
+        <p className={anchor.is_active ? 'font-semibold' : 'line-through'}>
+          {anchor.one_off_date ? displayDate(anchor.one_off_date) : summary} · {displayTime(anchor.start_time)}–{displayTime(anchor.end_time)}
+        </p>
+        <p className="text-sm text-[#68756e]">{teacher}{multiDay &&
+          ' · ' + range(members.map(day => day.max_capacity)) + ' seats · ' +
+          range(members.map(day => day.students ?? 0)) + ' students per day'}</p>
+        {multiDay && <ScheduleTemplateEditor key={JSON.stringify(members)} schedule={anchor}
+          group={members} serviceId={serviceId} staff={staff} onSaved={reload} />}
+        {multiDay ? <details className="mt-2">
+          <summary className="min-h-11 cursor-pointer py-2">Individual days</summary>
+          {dayList}
+        </details> : dayList}
       </section>
     })}</div></>}</section></div>
 }

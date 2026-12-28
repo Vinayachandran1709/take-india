@@ -7,7 +7,7 @@ import { BookingVerification } from "@/components/booking-verification";
 import { PaymentPanel } from "@/components/payment-panel";
 import { apiBaseUrl, rupees } from "@/lib/api";
 import type { PlanOffer, PlanPayment, PrivatePlan } from "@/lib/plans";
-import { displayDate, planStatus } from "@/lib/time";
+import { displayDate, displayTime, planStatus } from "@/lib/time";
 
 type PlanResult = PlanPayment & { token: string };
 type Batch = {
@@ -15,10 +15,6 @@ type Batch = {
   group: string; group_time: string; left: number;
 };
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-function timeLabel(raw: string): string {
-  const [hours, minutes] = raw.split(":").map(Number);
-  return (hours % 12 || 12) + ":" + String(minutes).padStart(2, "0") + (hours >= 12 ? " PM" : " AM");
-}
 const requestError = (error: unknown) => axios.isAxiosError(error)
   ? error.response?.data?.error?.message ?? "Please try again shortly." : "Please try again shortly.";
 
@@ -97,13 +93,13 @@ export function JoinPlanForm({ slug, business, offer, today, latest, pet, gym }:
               setError("");
               setSelected(previous => chosen ? previous.filter(id => !ids.includes(id)) : [...previous, ...ids]);
             }}/>
-            <span>{days[0].name} · {days.map(day => WEEKDAYS[day.weekday]).join(", ")} · {timeLabel(days[0].group_time)}
+            <span>{days[0].name} · {days.map(day => WEEKDAYS[day.weekday]).join(", ")} · {displayTime(days[0].group_time)}
               {" · " + left + (left === 1 ? " seat left" : " seats left")}</span></label>
           {chosen && <div className="pl-5">{days.map(day => <label key={day.id} className="flex min-h-11 items-center gap-2">
             <input type="checkbox" checked={selected.includes(day.id)} disabled={!day.left}
               onChange={() => { setError(""); setSelected(previous => previous.includes(day.id)
                 ? previous.filter(id => id !== day.id) : [...previous, day.id]); }}/>
-            {WEEKDAYS[day.weekday]} · {timeLabel(day.start_time)}{day.left ? "" : " · Full"}</label>)}</div>}
+            {WEEKDAYS[day.weekday]} · {displayTime(day.start_time)}{day.left ? "" : " · Full"}</label>)}</div>}
         </div>;
       })}
     </fieldset>}
@@ -116,7 +112,9 @@ export function JoinPlanForm({ slug, business, offer, today, latest, pet, gym }:
   </form>;
 }
 
-export function PrivatePlanPanel({ initial, token }: { initial: PrivatePlan; token: string }) {
+export function PrivatePlanPanel({ initial, token, businessDay }: {
+  initial: PrivatePlan; token: string; businessDay: string;
+}) {
   const [pay, setPay] = useState<PlanPayment>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -129,7 +127,7 @@ export function PrivatePlanPanel({ initial, token }: { initial: PrivatePlan; tok
   return <div className="space-y-4">
     <h1 className="text-3xl font-bold">{name}</h1><p>{business} · {person}</p>
     <p>{planStatus(initial.status)} · {initial.kind === "MONTHLY" ? initial.paid_till
-      ? "Paid till " + displayDate(initial.paid_till) : "Fee not yet recorded" : initial.sessions_left + " sessions left"}</p>
+      ? "Paid till " + displayDate(initial.paid_till, businessDay) : "Fee not yet recorded" : initial.sessions_left + " sessions left"}</p>
     {["ACTIVE", "REQUESTED"].includes(initial.status) && !pay && <button className="rounded-xl bg-[var(--brand)] px-4 py-3 font-bold text-white"
       disabled={busy} onClick={() => void startPayment()}>{initial.kind === "MONTHLY" ? "Pay " + rupees(initial.price) : "Renew"}</button>}
     {pay?.payment && pay.expires_at && <PaymentPanel payment={pay.payment} expiresAt={pay.expires_at} serverNow={pay.server_now}
@@ -141,6 +139,6 @@ export function PrivatePlanPanel({ initial, token }: { initial: PrivatePlan; tok
         href={"/plan/" + token + "/book/" + service.id} key={service.id}>{service.title}</Link>)}</section>}
     {([{label: "Upcoming", visits: initial.upcoming}, {label: "History", visits: initial.history}]).map(({label, visits}) =>
       <section key={label}><h2 className="text-lg font-bold">{label}</h2>{visits.length ? <ul>{visits.map((visit, index) =>
-        <li key={index}>{displayDate(visit.date, undefined, true)}, {timeLabel(visit.start_time)} · {visit.service} · {["COMPLETED", "CAME"].includes(visit.status) ? "Came" : ["NO_SHOW", "DID_NOT_COME"].includes(visit.status) ? "Didn’t come" : "Booked"}</li>)}</ul> : <p>No visits yet.</p>}</section>)}
+        <li key={index}>{displayDate(visit.date, businessDay, true)}, {displayTime(visit.start_time)} · {visit.service} · {["COMPLETED", "CAME"].includes(visit.status) ? "Came" : ["NO_SHOW", "DID_NOT_COME"].includes(visit.status) ? "Didn’t come" : "Booked"}</li>)}</ul> : <p>No visits yet.</p>}</section>)}
   </div>;
 }

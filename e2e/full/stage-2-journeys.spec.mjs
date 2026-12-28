@@ -214,9 +214,10 @@ test('Stage 2 class students import and class attendance see the same household 
   expect(await result(await decision)).toEqual({status:'ACTIVE',can_prepare_message:false});
   await expect(page.getByRole('status').filter({hasText:'Plan is active. No permission for WhatsApp messages yet.'})).toBeVisible();
   const renewed=await result(await owner.call('GET','/merchants/me/plans/'+student.id));
-  expect(renewed.paid_till).toBe('2030-01-31');
+  // The first day not paid for is 8 January, which anchors this imported plan's renewal.
+  expect(renewed.paid_till).toBe('2030-02-07');
   await page.goto(privatePlan.url);
-  await expect(page.getByText(/^Active · Paid till 31 Jan(?: 2030)?$/)).toBeVisible();
+  await expect(page.getByText(/^Active · Paid till 7 Feb(?: 2030)?$/)).toBeVisible();
   const alternative=await result(await owner.call('POST','/services/'+owner.service.id+'/batch-schedules',{
     day_of_week:2, start_time:'11:00', end_time:'12:00', max_capacity:25,
   }),201);
@@ -742,6 +743,17 @@ test('Stage 2 old links to hidden and inactive plans lead back to the store', as
   }),201);
   await page.goto(STORE+'/'+owner.merchant.slug+'/plans/'+normal.id);
   await expect(page.getByRole('heading',{name:'Synthetic listed offer'})).toBeVisible();
+  await page.getByLabel('Full name',{exact:true}).fill('Synthetic offline plan buyer');
+  await page.getByLabel('Mobile number',{exact:true}).fill('9000000005');
+  await page.getByRole('button',{name:'Join',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText(
+    'Request sent. '+owner.merchant.business_name+' will contact you about the payment.',
+  );
+  const clientPage=await page.getByRole('link',{name:'Save your private plan page',exact:true}).getAttribute('href');
+  const owned=(await result(await owner.call('GET','/merchants/me/plans')))
+    .find(plan=>plan.person==='Synthetic offline plan buyer');
+  expect(owned.status).toBe('REQUESTED');
+  await result(await owner.call('POST','/merchants/me/plans/'+owned.id+'/decision',{action:'ACTIVATE'}));
   for (const state of [{show_on_store:false,is_active:true},{show_on_store:true,is_active:false}]) {
     await result(await owner.call('PUT','/merchants/me/plan-offers/'+normal.id,
       {...fields,...state,name:'Synthetic hidden offer'}));
@@ -751,6 +763,9 @@ test('Stage 2 old links to hidden and inactive plans lead back to the store', as
     await expect(page.getByText('Synthetic hidden offer')).toHaveCount(0);
   }
   await shot(page,'retired-plan');
+  await page.goto(STORE+clientPage);
+  await expect(page.getByRole('heading',{name:'Synthetic listed offer',exact:true})).toBeVisible();
+  await expect(page.getByText(/^Active · 2 sessions left$/)).toBeVisible();
 });
 
 
@@ -778,7 +793,7 @@ test('Stage 2 groups class days on the store and owner timetable', async ({page}
   await expect(friday).not.toBeChecked();
   await shot(page,'rc2-group-join');
   if(page.viewportSize().width<500){
-    await page.addStyleTag({content:'html { font-size: 200%; overflow-wrap: anywhere; }'});
+    await page.addStyleTag({content:'html { font-size: 200%; }'});
     await page.setViewportSize({width:390,height:510});
     const phone=page.getByRole('textbox',{name:'Mobile number',exact:true});
     await phone.focus();
@@ -791,6 +806,9 @@ test('Stage 2 groups class days on the store and owner timetable', async ({page}
   await expect(page.getByRole('heading',{name:'Class timetable'})).toBeVisible();
   await expect(page.getByText(/Mon, Wed, Fri.*10:00 AM/)).toHaveCount(1);
   await shot(page,'rc2-group-timetable');
+  await page.getByText('Individual days',{exact:true}).click();
+  await expect(page.getByRole('button',{name:'Edit schedule',exact:true})).toHaveCount(3);
+  await shot(page,'rc2-group-timetable-days');
   await page.getByRole('button',{name:'Edit group',exact:true}).click();
   const sheet=page.getByRole('dialog',{name:'Edit group',exact:true});
   await expect(sheet.getByLabel('Day',{exact:true})).toHaveCount(0);

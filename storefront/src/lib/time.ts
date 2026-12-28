@@ -11,14 +11,12 @@ export function canonicalTime(hour: string, minute: string, period: string): str
   return `${String(Number(hour) % 12 + (period === 'PM' ? 12 : 0)).padStart(2, '0')}:${minute}`
 }
 
-export function displayDate(value: string, timeZone = 'Asia/Kolkata', weekday = false): string {
-  const calendarDay = /^\d{4}-\d{2}-\d{2}$/.test(value)
-  const date = new Date(calendarDay ? value + 'T12:00:00Z' : value)
-  const zone = calendarDay ? 'UTC' : timeZone
-  const yearAt = (day: Date, tz: string) => new Intl.DateTimeFormat('en-IN', {year: 'numeric', timeZone: tz}).format(day)
-  const year = yearAt(date, zone) === yearAt(new Date(), timeZone) ? undefined : 'numeric'
+export function displayDate(value: string, businessDay: string, weekday = false): string {
+  const date = new Date(value + 'T12:00:00Z')
   return new Intl.DateTimeFormat('en-IN', {
-    day: 'numeric', month: 'short', year, weekday: weekday ? 'short' : undefined, timeZone: zone,
+    day: 'numeric', month: 'short',
+    year: value.slice(0, 4) === businessDay.slice(0, 4) ? undefined : 'numeric',
+    weekday: weekday ? 'short' : undefined, timeZone: 'UTC',
   }).format(date)
 }
 

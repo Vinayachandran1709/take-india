@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import String, cast, func, literal, or_, select
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
-from app.api.v1.follow_up import distinct_items
+from app.api.v1.follow_up import distinct_items, recently_held_session_services
 from app.api.v1.operations import csv_cell
 from app.core.exceptions import AppError
 from app.core.phone import normalize_phone_number
@@ -77,7 +77,7 @@ async def lock_client_tables(db, merchant):
     await db.execute(select(Merchant.id).where(Merchant.id == merchant.id).with_for_update())
 
 
-def clients_query(merchant, search, view, now):
+def clients_query(merchant, search, view, now, *, held_services=()):
     result = select(Customer).where(Customer.merchant_id == merchant.id)
     if search:
         names = select(Person.customer_id).where(
@@ -99,7 +99,7 @@ def clients_query(merchant, search, view, now):
         )
         result = result.where(Customer.id.in_(covered))
     elif view in {"fees", "not-seen"}:
-        follow = distinct_items(merchant, view, now)
+        follow = distinct_items(merchant, view, now, held_services=held_services)
         result = result.where(Customer.id.in_(select(follow.c.client_id)))
     return result.where(~Customer.phone_number.startswith("deleted-"))
 
@@ -154,7 +154,10 @@ async def list_clients(
 ):
     private(response)
     now = clock()
-    query = clients_query(merchant, search.strip(), view, now)
+    held_services = (
+        await recently_held_session_services(db, merchant, now) if view == "not-seen" else ()
+    )
+    query = clients_query(merchant, search.strip(), view, now, held_services=held_services)
     total = await db.scalar(select(func.count()).select_from(query.subquery()))
     clients = list(
         await db.scalars(query.order_by(Customer.full_name, Customer.id).offset(offset).limit(25))
@@ -307,7 +310,12 @@ async def export_rows(
     search: Annotated[str, Query(max_length=160)] = "",
     view: ClientFilter = "all",
 ):
-    ids = clients_query(merchant, search.strip(), view, clock()).with_only_columns(Customer.id)
+    now = clock()
+    held_services = (
+        await recently_held_session_services(db, merchant, now) if view == "not-seen" else ()
+    )
+    ids = clients_query(merchant, search.strip(), view, now,
+                        held_services=held_services).with_only_columns(Customer.id)
     balance = (
         select(func.coalesce(func.sum(PlanUse.sessions), 0))
         .where(

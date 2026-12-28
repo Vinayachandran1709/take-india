@@ -103,6 +103,7 @@ async def group_update(
         text = f"Tomorrow at {merchant.business_name}:\n" + (
             "\n".join(lines) if lines else "No classes scheduled."
         )
+        text += f"\n\n{store_url(merchant)}"
     else:
         change = await db.scalar(
             select(ScheduleException).where(

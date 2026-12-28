@@ -4,12 +4,13 @@ import { api, errorMessage } from '../lib/api'
 import { invalidateDashboardQueries } from '../lib/dashboard-cache'
 import { rupees } from '../lib/money'
 import { useQuickAdd } from '../lib/quick-add'
+import { displayDate } from '../lib/time'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { OwnerBooking } from '../lib/types'
 import { Sheet } from './Sheet'
 
 const methodKey = 'typein.recent-payment-method'
-const methods = ['UPI', 'Cash', 'Card']
+const methods = ['UPI', 'Cash', 'Card', 'Other']
 const weeks = [2, 3, 4, 6, 8]
 
 function dateAfter(day: string, after: number) {
@@ -93,7 +94,7 @@ function FinishForm({ booking, attended, onClose, onDone }: {
         .map(([value, label]) => <button className={value === next ? 'primary' : 'secondary'} type="button" key={value}
           aria-pressed={next === value} onClick={() => setNext(value)}>{label}</button>)}</div>
       {next === 'pick' && <label>Next visit date<input type="date" required value={picked} onChange={event => setPicked(event.target.value)}/></label>}
-      {due && <p>{due}</p>}
+      {due && <p>{displayDate(due)}</p>}
       {due && booking.customer_id && <label><input type="checkbox" name="book_now"/> Book the time now</label>}
       {due && !booking.offers_consent && <label><input type="checkbox" name="consent"/> The customer agreed to get a reminder on WhatsApp</label>}</fieldset>}
     {error && <p role="alert" className="text-red-700">{error}</p>}

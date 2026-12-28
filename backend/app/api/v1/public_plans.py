@@ -377,8 +377,10 @@ async def show_private_plan(
     token: str, db: DatabaseSession, clock: CurrentClock, response: Response
 ):
     private_headers(response)
-    plan, merchant = await plan_from_token(db, token, clock())
-    data = await plan_view(db, merchant, plan, clock())
+    now = clock()
+    plan, merchant = await plan_from_token(db, token, now)
+    data = await plan_view(db, merchant, plan, now)
+    data["today"] = business_date(merchant, now)
     data.pop("client_id")
     data.pop("id")
     data["business_name"] = merchant.business_name
@@ -387,7 +389,7 @@ async def show_private_plan(
         Customer.id == plan.customer_id, Customer.merchant_id == merchant.id,
     ))
     data["customer_name"], data["customer_phone"] = customer.full_name, customer.phone_number
-    sessions = await private_class_dates(db, merchant, plan, clock())
+    sessions = await private_class_dates(db, merchant, plan, now)
     for key, count, future in (("upcoming", 5, True), ("history", 10, False)):
         query = select(Booking).where(
             Booking.merchant_id == merchant.id,
@@ -397,7 +399,7 @@ async def show_private_plan(
             ),
         )
         if future:
-            query = query.where(Booking.booking_date >= business_date(merchant, clock()))
+            query = query.where(Booking.booking_date >= data["today"])
         found = await db.scalars(
             query.order_by(
                 Booking.booking_date.asc() if future else Booking.booking_date.desc(),

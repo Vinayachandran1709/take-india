@@ -3,13 +3,14 @@ import axios from 'axios'
 import { api, errorMessage, type ApiError } from '../lib/api'
 import { useConfirm } from '../lib/confirm'
 import { useSession } from '../lib/session'
+import { displayTime } from '../lib/time'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import { Sheet } from './Sheet'
 
 type Offer = { id: string; name: string; kind: string; price: string; is_active: boolean;
   services: { id: string; title: string }[] }
 type Batch = { id: string; day_of_week: number; start_time: string; staff_member_id: string | null; is_active: boolean;
-  one_off_date?: string | null }
+  end_time?: string; one_off_date?: string | null }
 const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 function PlanBatchChoices({ service }: { service: { id: string; title: string } }) {
@@ -18,7 +19,7 @@ function PlanBatchChoices({ service }: { service: { id: string; title: string } 
   const groups = new Map<string, Batch[]>()
   for (const item of q.data ?? []) {
     if (!item.is_active || item.one_off_date) continue
-    const group = item.start_time + ':' + item.staff_member_id
+    const group = [item.start_time, item.end_time, item.staff_member_id].join('/')
     groups.set(group, [...(groups.get(group) ?? []), item])
   }
   const [picked, setPicked] = useState<string[]>([])
@@ -27,7 +28,7 @@ function PlanBatchChoices({ service }: { service: { id: string; title: string } 
     <div key={key}><label><input type="checkbox" checked={rows.every(row => picked.includes(row.id))} onChange={event => {
       const ids = rows.map(row => row.id)
       setPicked(current => event.target.checked ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id)))
-    }}/> {rows.map(row => dayLabels[row.day_of_week]).join(', ')} · {rows[0].start_time.slice(0, 5)}</label>
+    }}/> {rows.map(row => dayLabels[row.day_of_week]).join(', ')} · {displayTime(rows[0].start_time)}</label>
       <div className="flex flex-wrap gap-2 pl-4">{rows.map(row => <label key={row.id}><input name="batch" type="checkbox"
         value={row.id} checked={picked.includes(row.id)} onChange={event => setPicked(current => event.target.checked
           ? [...current, row.id] : current.filter(id => id !== row.id))}/> {dayLabels[row.day_of_week]}</label>)}</div></div>)}</fieldset>
@@ -73,7 +74,7 @@ export function GivePlanSheet({ person, name, onClose, onSaved }: {
       <label><input type="checkbox" checked={paid} onChange={event => setPaid(event.target.checked)}/> Payment received</label>
       {!paid && <p>Not paid yet</p>}
       {paid && <><label>Amount<input type="number" name="amount" min="0.01" step="0.01" required defaultValue={value?.price}/></label>
-        <label>Method<select name="method"><option>UPI</option><option>CASH</option><option>CARD</option><option>OTHER</option></select></label></>}
+        <label>Method<select name="method"><option>UPI</option><option value="CASH">Cash</option><option value="CARD">Card</option><option value="OTHER">Other</option></select></label></>}
       {(error || offers.error) && <p role="alert">{error || offers.error}</p>}<button className="primary" disabled={!offer || busy}>Save</button>
     </form></Sheet>
 }

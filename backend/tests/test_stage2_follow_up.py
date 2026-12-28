@@ -11,6 +11,7 @@ from app.api.dependencies import get_clock, get_current_merchant
 from app.core.config import get_settings
 from app.models import ClientMessage, Customer, NextVisit, Person, Service
 from app.v1_main import app
+from tests.helpers import service as new_service
 from tests.test_stage1_owner_alerts import NOW, fixture
 from tests.test_vertical_workflows import v1_client as v1_client
 
@@ -94,6 +95,7 @@ async def test_comeback_drafts_exact_text_and_repeat_options(v1_client, db, monk
     booking.person_id = person.id
     booking.booking_status = "COMPLETED"
     booking.is_demo = True
+    booking.total_amount = 0
     variant, addon = str(uuid4()), str(uuid4())
     booking.appointment_items = [
         {"kind": "service", "option_id": variant},
@@ -143,3 +145,38 @@ async def test_comeback_drafts_exact_text_and_repeat_options(v1_client, db, monk
         f"Hi Sample, your follow-up visit at {owner.business_name} is due around 9 Jan.\n\n"
         f"Choose a time: {store}\n\nReply STOP if you do not want these reminders."
     )
+
+
+
+async def test_next_visit_checks_due_dates_and_only_lists_one_row_per_person(
+    v1_client, db, monkeypatch,
+):
+    owner, booking = await fixture(db)
+    second_service = await new_service(db, owner.id, advance="0")
+    future_service = await new_service(db, owner.id, advance="0")
+    person = Person(merchant_id=owner.id, customer_id=booking.customer_id, name="Local student")
+    db.add(person)
+    await db.flush()
+    rows = [NextVisit(
+        merchant_id=owner.id, customer_id=booking.customer_id, person_id=person.id,
+        service_id=service_id, from_booking_id=booking.id,
+        due_on=NOW.date() + timedelta(days=offset), status="WAITING",
+    ) for service_id, offset in [(booking.service_id, -1), (second_service.id, 3),
+                                 (future_service.id, 4)]]
+    db.add_all(rows)
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: NOW)
+    base = "/api/v1/merchants/me"
+    listing = (await v1_client.get(base + "/follow-up?tab=next-visits")).json()
+    assert listing["counts"]["next-visits"] == 1
+    assert [row["id"] for row in listing["items"]] == [str(rows[0].id)]
+    closed = await v1_client.patch(base + f"/next-visits/{rows[0].id}", json={"close": True})
+    assert closed.status_code == 200
+    listing = (await v1_client.get(base + "/follow-up?tab=next-visits")).json()
+    assert [row["id"] for row in listing["items"]] == [str(rows[1].id)]
+    rescheduled = await v1_client.patch(base + f"/next-visits/{rows[1].id}",
+                                        json={"due_on": "2030-01-12"})
+    assert rescheduled.status_code == 200
+    listing = (await v1_client.get(base + "/follow-up?tab=next-visits")).json()
+    assert listing["counts"]["next-visits"] == 0 and listing["items"] == []

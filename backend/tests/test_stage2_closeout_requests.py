@@ -4,7 +4,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.api.dependencies import get_clock, get_current_merchant
-from app.models import BatchSchedule, Booking, ClientPlan, PlanDue, ScheduleException
+from app.models import BatchSchedule, Booking, ClientPlan, PlanBatch, PlanDue, ScheduleException
 from app.models.enums import BookingMode
 from app.v1_main import app
 from tests.conftest import FIXED_NOW
@@ -389,3 +389,66 @@ async def test_two_open_plan_payments_per_household(
     assert limited.status_code == 409
     assert limited.json()["error"]["code"] == "PLAN_PAYMENT_LIMIT"
     assert len(list(await db.scalars(select(PlanDue.id)))) == 2
+
+
+
+async def test_group_csv_import_validates_every_day_and_names_invalid_rows(
+    v1_client, db, monkeypatch,
+):
+    owner, offering, monday, _, _ = await setup_class(v1_client, db, monkeypatch)
+    other_days = [BatchSchedule(
+        merchant_id=owner.id, service_id=offering.id, day_of_week=weekday,
+        start_time=time(13), end_time=time(14), max_capacity=2,
+    ) for weekday in (3, 5)]
+    db.add_all(other_days)
+    await db.commit()
+    base = OWNER + "/clients"
+    label = f"{offering.title} · Mon, Wed, Fri · 1:00 PM"
+    data = (
+        "Name,Phone,Person,Plan,Batch,Sessions left\n"
+        f'Local Parent,9000000001,Local Child,Local class plan,"{label}",\n'
+        f'Local Parent,9000000002,Second Child,Local class plan,"{label}",\n'
+        "Local Parent,9000000003,Third Child,,,abc\n"
+    )
+    preview = await v1_client.post(base + "/import/preview", params={"format": "csv"}, content=data)
+    assert preview.status_code == 200
+    assert preview.json()["ready_count"] == 1
+    assert preview.json()["errors"] == [
+        {"row": 3, "message": "This class is full. Choose another batch."},
+        {"row": 4, "message": "sessions left must be a number."},
+    ]
+    saved = await v1_client.post(base + "/import", params={
+        "format": "csv", "request_id": str(uuid4()),
+    }, content=data)
+    assert saved.status_code == 200 and saved.json()["created"] == 1
+    found = set(await db.scalars(select(PlanBatch.batch_schedule_id).where(
+        PlanBatch.merchant_id == owner.id,
+    )))
+    assert found == {row.id for row in [monday, *other_days]}
+
+
+async def test_class_marking_window_and_walk_in_after_start(v1_client, db, monkeypatch):
+    from datetime import UTC, datetime
+
+    owner, service_row, schedule, now, _ = await setup_class(v1_client, db, monkeypatch)
+    schedule.max_capacity = 3
+    await db.commit()
+    assert (await book_class(v1_client, service_row, schedule)).status_code == 201
+    row = await db.scalar(select(Booking).where(Booking.merchant_id == owner.id))
+    roster = f"{OWNER}/classes/{schedule.id}/2030-01-07"
+    payload = {"changes": [{"kind": "booking", "id": str(row.id), "status": "PRESENT"}]}
+    now[0] = datetime(2030, 1, 7, 6, 59, 59, tzinfo=UTC)
+    assert (await v1_client.post(roster + "/marks", json=payload)).status_code == 409
+    now[0] += timedelta(seconds=1)
+    assert (await v1_client.post(roster + "/marks", json=payload)).status_code == 200
+    now[0] += timedelta(minutes=40)
+    walk_in = await v1_client.post("/api/v1/bookings/manual", json={
+        "service_id": str(service_row.id), "batch_schedule_id": str(schedule.id),
+        "booking_date": "2030-01-07", "customer_name": "Local walk-in",
+        "customer_phone": "9000000008",
+    })
+    assert walk_in.status_code == 201
+    view = (await v1_client.get(roster)).json()
+    assert view["present"] == 2 and view["unmarked"] == 0
+    now[0] += timedelta(days=8)
+    assert (await v1_client.post(roster + "/marks", json=payload)).status_code == 409

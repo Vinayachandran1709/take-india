@@ -6,7 +6,7 @@ import { useOnline } from '../lib/connection'
 import { invalidateDashboardQueries } from '../lib/dashboard-cache'
 import type { QuickAddSeed } from '../lib/quick-add'
 import { useSession } from '../lib/session'
-import { displayTime, whenText } from '../lib/time'
+import { displayDate, displayTime, whenText } from '../lib/time'
 import type { CustomField, Service } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import { GivePlanSheet } from './GivePlanSheet'
@@ -289,8 +289,8 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
           <label key={name}><input type="checkbox" name="weekday" value={index} onChange={() => setPreview(undefined)}/> {name}</label>)}</div></fieldset>
           <label>How many visits<input name="count" type="number" min={2} max={24} defaultValue={2} required onChange={() => setPreview(undefined)}/></label>
           {preview && <ul className="space-y-2">{preview.map(row => <li key={row.date}>
-            <label><input type="checkbox" name={'keep' + row.date} defaultChecked={!row.problem}/> {row.date} · {row.problem || 'Free'}</label>
-            {!batch && <input type="time" aria-label={'Time on ' + row.date} name={'time' + row.date} defaultValue={row.start_time?.slice(0, 5)}/>}</li>)}</ul>}</>}
+            <label><input type="checkbox" name={'keep' + row.date} defaultChecked={!row.problem}/> {displayDate(row.date, merchant?.timezone, true)} · {row.problem || 'Free'}</label>
+            {!batch && <input type="time" aria-label={'Time on ' + displayDate(row.date, merchant?.timezone, true)} name={'time' + row.date} defaultValue={row.start_time?.slice(0, 5)}/>}</li>)}</ul>}</>}
       </div></details>}
     {client?.messages_ok ? <p>Agreed to WhatsApp messages</p> : <label className="control-label items-start gap-2"><input type="checkbox" name="consent"/>
       The customer agreed to WhatsApp messages about their bookings</label>}
