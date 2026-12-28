@@ -195,3 +195,32 @@ async def test_store_groups_three_weekdays_and_requires_one_available_day(
     assert required.json()["error"]["code"] == "BATCH_REQUIRED"
     request = await join(v1_client, path, batch_ids=[str(monday.id), str(friday.id)])
     assert request.status_code == 201
+
+
+
+async def test_group_edit_changes_all_days_and_one_day_can_still_be_edited(
+    v1_client, db, monkeypatch,
+):
+    owner, service_row, monday, _, _ = await setup_class(v1_client, db, monkeypatch)
+    wednesday, friday = [BatchSchedule(
+        merchant_id=owner.id, service_id=service_row.id, day_of_week=weekday,
+        start_time=time(13), end_time=time(14), max_capacity=3,
+    ) for weekday in (3, 5)]
+    db.add_all([wednesday, friday])
+    await db.commit()
+    base = f"/api/v1/services/{service_row.id}/batch-schedules"
+    payload = {"start_time": "16:00", "end_time": "17:00", "max_capacity": 5}
+    stale = await v1_client.patch(f"{base}/{monday.id}", json={
+        **payload, "group_ids": [str(monday.id), str(wednesday.id)],
+    })
+    assert stale.status_code == 409
+    ids = [str(day.id) for day in (monday, wednesday, friday)]
+    saved = await v1_client.patch(f"{base}/{monday.id}", json={**payload, "group_ids": ids})
+    assert saved.status_code == 200
+    rows = (await v1_client.get(base)).json()
+    assert [(row["day_of_week"], row["start_time"], row["max_capacity"]) for row in rows] == [
+        (1, "16:00:00", 5), (3, "16:00:00", 5), (5, "16:00:00", 5),
+    ]
+    saved = await v1_client.patch(f"{base}/{friday.id}", json={"max_capacity": 6})
+    assert saved.status_code == 200
+    assert [row["max_capacity"] for row in (await v1_client.get(base)).json()] == [5, 5, 6]

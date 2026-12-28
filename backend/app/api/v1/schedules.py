@@ -265,35 +265,52 @@ async def update_batch_schedule(
 ) -> BatchSchedule:
     await lock_merchant_policy(merchant, db)
     schedule = await scoped_batch_schedule(service_id, schedule_id, merchant.id, db)
-    await require_editable_template(db, schedule, merchant, clock())
+    rows = [schedule]
+    if payload.group_ids is not None:
+        rows = list(await db.scalars(select(BatchSchedule).where(
+            BatchSchedule.merchant_id == merchant.id, BatchSchedule.service_id == service_id,
+            BatchSchedule.start_time == schedule.start_time,
+            BatchSchedule.end_time == schedule.end_time,
+            BatchSchedule.staff_member_id == schedule.staff_member_id,
+            BatchSchedule.is_active == schedule.is_active, BatchSchedule.one_off_date.is_(None),
+        ).order_by(BatchSchedule.id).with_for_update()))
+        if (schedule.id not in payload.group_ids or payload.day_of_week is not None
+                or len(rows) != len(payload.group_ids)
+                or {row.id for row in rows} != set(payload.group_ids)):
+            raise AppError(
+                "GROUP_CHANGED",
+                "These class days changed. Refresh and choose the group again.", 409,
+            )
+    now = clock()
     teacher_id = (payload.staff_member_id if "staff_member_id" in payload.model_fields_set
                   else schedule.staff_member_id)
     await validate_staff_ids([teacher_id] if teacher_id else [], merchant.id, db)
-    merged = BatchScheduleCreate(
-        staff_member_id=teacher_id,
-        day_of_week=(
-            payload.day_of_week if payload.day_of_week is not None else schedule.day_of_week
-        ),
-        start_time=payload.start_time or schedule.start_time,
-        end_time=payload.end_time or schedule.end_time,
-        max_capacity=(
-            payload.max_capacity if payload.max_capacity is not None else schedule.max_capacity
-        ),
-        is_active=payload.is_active if payload.is_active is not None else schedule.is_active,
-    )
-    count = (await scheduled_students(db, merchant.id, [schedule.id],
-                                      business_date(merchant, clock()))).get(schedule.id, 0)
-    if count and (not merged.is_active or merged.max_capacity < count):
-        raise AppError("STUDENTS_ENROLLED",
-                       f"{count} students are in this batch. Move them to another batch first.",
-                       409)
-    moved = any(getattr(merged, field) != getattr(schedule, field)
-                for field in ("day_of_week", "start_time", "end_time", "staff_member_id"))
-    if count and moved and not payload.confirmed_student_move:
-        raise AppError("CONFIRM_MOVE",
-                       f"{count} students are in this batch. They will move with it.", 409)
-    for key, value in merged.model_dump().items():
-        setattr(schedule, key, value)
+    counts = await scheduled_students(db, merchant.id, [row.id for row in rows],
+                                     business_date(merchant, now))
+    for row in rows:
+        await require_editable_template(db, row, merchant, now)
+        merged = BatchScheduleCreate(
+            staff_member_id=teacher_id,
+            day_of_week=(
+                payload.day_of_week if payload.day_of_week is not None else row.day_of_week
+            ),
+            start_time=payload.start_time or row.start_time,
+            end_time=payload.end_time or row.end_time,
+            max_capacity=payload.max_capacity or row.max_capacity,
+            is_active=payload.is_active if payload.is_active is not None else row.is_active,
+        )
+        count = counts.get(row.id, 0)
+        if count and (not merged.is_active or merged.max_capacity < count):
+            raise AppError("STUDENTS_ENROLLED",
+                           f"{count} students are in this batch. Move them to another batch first.",
+                           409)
+        moved = any(getattr(merged, field) != getattr(row, field)
+                    for field in ("day_of_week", "start_time", "end_time", "staff_member_id"))
+        if count and moved and not payload.confirmed_student_move:
+            raise AppError("CONFIRM_MOVE",
+                           f"{count} students are in this batch. They will move with it.", 409)
+        for key, value in merged.model_dump().items():
+            setattr(row, key, value)
     await commit_or_conflict(db, "An identical batch schedule already exists")
     await db.refresh(schedule)
     return schedule

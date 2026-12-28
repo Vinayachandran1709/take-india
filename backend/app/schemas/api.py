@@ -594,6 +594,7 @@ class BatchScheduleCreate(ApiModel):
 
 
 class BatchScheduleUpdate(ApiModel):
+    group_ids: list[uuid.UUID] | None = Field(default=None, min_length=2, max_length=7)
     confirmed_student_move: bool = False
     staff_member_id: uuid.UUID | None = None
     day_of_week: int | None = Field(default=None, ge=0, le=6)

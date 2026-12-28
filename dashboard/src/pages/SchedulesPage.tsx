@@ -30,6 +30,14 @@ export function SchedulesPage() {
   const serviceId = services.some(item => item.id === chosenService) ? chosenService : services[0]?.id ?? ''
   const scheduleQuery = useDashboardQuery<BatchSchedule[]>(serviceId ? `/services/${serviceId}/batch-schedules` : '/services', {}, Boolean(serviceId))
   const schedules = serviceId ? scheduleQuery.data ?? [] : []
+  const groups = new Map<string, BatchSchedule[]>()
+  for (const schedule of schedules) {
+    const key = schedule.one_off_date ? schedule.id :
+      [schedule.start_time, schedule.end_time, schedule.staff_member_id, schedule.is_active].join('/')
+    const members = groups.get(key) ?? []
+    members.push(schedule)
+    groups.set(key, members)
+  }
   const [actionError, setError] = useState('')
   const error = actionError || serviceQuery.error || staffQuery.error || scheduleQuery.error
   async function reload() { scheduleQuery.reload() }
@@ -62,11 +70,41 @@ export function SchedulesPage() {
   </section><ScheduleExceptions /><section className="panel mt-8">{services.length === 0 ? <p className="text-[#68756e]">Create a class service first.</p> : <><label>Class service<select aria-label="Class service" value={serviceId} onChange={(event) => setServiceId(event.target.value)}>{services.map((service) => <option key={service.id} value={service.id}>{service.title}</option>)}</select></label><button className="primary mt-4" onClick={() => { setError(''); setAddWeekly(true) }}><Plus size={17}/>Add a weekly class</button>
     {addWeekly && <Sheet title="Add a weekly class" onClose={() => { if (!savingWeekly) setAddWeekly(false) }}><form onSubmit={add} className="grid gap-3 py-3"><label>Day<select aria-label="Day" name="day">{days.map((day, index) => <option key={day} value={index}>{day}</option>)}</select></label><label>Starts<TimeInput required name="start" /></label><label>Ends<TimeInput required name="end" /></label><label>Capacity<input required name="capacity" type="number" min="1" /></label><label>Teacher<select aria-label="Schedule teacher" name="teacher"><option value="">No assigned teacher</option>{staff.filter((member) => member.is_active).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>{error && <p role="alert" className="sm:col-span-4 text-sm text-red-700">{error}</p>}<button className="primary" disabled={savingWeekly}>{savingWeekly ? 'Saving…' : 'Add schedule'}</button></form></Sheet>}
     {!addWeekly && error && <p role="alert" className="mt-2 text-red-700">{error}</p>}
-    <div className="mt-6 space-y-2">{schedules.map((schedule) => <div key={schedule.id} className="flex items-center justify-between rounded-xl bg-[#f5f7f5] p-4"><div><p className={schedule.is_active ? 'font-semibold' : 'line-through'}>{schedule.one_off_date ? displayDate(schedule.one_off_date) : days[schedule.day_of_week]} · {displayTime(schedule.start_time)}–{displayTime(schedule.end_time)}</p><p className="text-xs text-[#68756e]">Capacity {schedule.max_capacity} · {schedule.students ?? 0} students · {staff.find((member) => member.id === schedule.staff_member_id)?.name ?? 'No assigned teacher'}</p><ClassRoster scheduleId={schedule.id} initialDate={nextClassDay(schedule, merchant?.timezone)} dated={!!schedule.one_off_date} /><ScheduleTemplateEditor key={JSON.stringify(schedule)} schedule={schedule} serviceId={serviceId} staff={staff} onSaved={reload} /></div>{schedule.is_active && <button className="icon-button" aria-label={`Disable session ${displayTime(schedule.start_time)}`} onClick={async () => { try { await api.delete(`/services/${serviceId}/batch-schedules/${schedule.id}`); await reload() } catch (error) { setError(errorMessage(error)) } }}><Trash2 size={16} /> Disable</button>}</div>)}</div></>}</section></div>
+    <div className="mt-6 space-y-2">{[...groups].map(([key, members]) => {
+      const anchor = members[0]
+      const multiDay = members.length > 1
+      const teacher = staff.find(member => member.id === anchor.staff_member_id)?.name ?? 'No assigned teacher'
+      const summary = members.map(item => days[item.day_of_week].slice(0, 3)).join(', ')
+      return <section key={key} className="rounded-xl bg-[#f5f7f5] p-4">
+        <p className={anchor.is_active ? 'font-semibold' : 'line-through'}>
+          {anchor.one_off_date ? displayDate(anchor.one_off_date) : summary} · {displayTime(anchor.start_time)}–{displayTime(anchor.end_time)}
+        </p>
+        <p className="text-sm text-[#68756e]">{teacher}</p>
+        {multiDay && <ScheduleTemplateEditor key={JSON.stringify(members)} schedule={anchor}
+          group={members} serviceId={serviceId} staff={staff} onSaved={reload} />}
+        <ul className="mt-2 divide-y divide-[#dce4df]">{members.map(schedule => <li key={schedule.id}
+          className="flex flex-wrap items-start justify-between gap-2 py-2">
+          <div className="min-w-0">
+            <p className="text-sm">{multiDay && days[schedule.day_of_week] + ' · '}
+              {schedule.max_capacity} seats · {schedule.students ?? 0} students</p>
+            <ClassRoster scheduleId={schedule.id} initialDate={nextClassDay(schedule, merchant?.timezone)}
+              dated={!!schedule.one_off_date}/>
+            <ScheduleTemplateEditor key={JSON.stringify(schedule)} schedule={schedule}
+              serviceId={serviceId} staff={staff} onSaved={reload}/>
+          </div>
+          {schedule.is_active && <button className="icon-button" aria-label={
+            'Disable session ' + days[schedule.day_of_week] + ' ' + displayTime(schedule.start_time)
+          } onClick={async () => {
+            try { await api.delete('/services/' + serviceId + '/batch-schedules/' + schedule.id); await reload() }
+            catch (error) { setError(errorMessage(error)) }
+          }}><Trash2 size={16} /> Disable</button>}
+        </li>)}</ul>
+      </section>
+    })}</div></>}</section></div>
 }
 
-function ScheduleTemplateEditor({ schedule, serviceId, staff, onSaved }: {
-  schedule: BatchSchedule; serviceId: string; staff: Staff[]; onSaved: () => Promise<void>
+function ScheduleTemplateEditor({ schedule, group, serviceId, staff, onSaved }: {
+  schedule: BatchSchedule; group?: BatchSchedule[]; serviceId: string; staff: Staff[]; onSaved: () => Promise<void>
 }) {
   const [error, setError] = useState('')
   const confirm = useConfirm()
@@ -76,17 +114,21 @@ function ScheduleTemplateEditor({ schedule, serviceId, staff, onSaved }: {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const values = new FormData(event.currentTarget)
-    const studentMove = !!schedule.students && (
-      Number(values.get('day')) !== schedule.day_of_week || values.get('teacher') !== (schedule.staff_member_id ?? '')
+    const students = Math.max(...(group ?? [schedule]).map(day => day.students ?? 0))
+    const studentMove = !!students && (
+      (!group && Number(values.get('day')) !== schedule.day_of_week) || values.get('teacher') !== (schedule.staff_member_id ?? '')
       || String(values.get('start')).slice(0, 5) !== schedule.start_time.slice(0, 5)
       || String(values.get('end')).slice(0, 5) !== schedule.end_time.slice(0, 5)
     )
-    if (studentMove && !(await confirm(schedule.students + ' students are in this batch. They will move with it.')).confirmed) return
+    if (studentMove && !(await confirm(group
+      ? 'Students in these classes will move with the group.'
+      : students + ' students are in this batch. They will move with it.')).confirmed) return
     setBusy(true); setError('')
     try {
       await api.patch(`/services/${serviceId}/batch-schedules/${schedule.id}`, {
-        day_of_week: Number(values.get('day')), start_time: values.get('start'),
-        end_time: values.get('end'), max_capacity: Number(values.get('capacity')),
+        group_ids: group?.map(day => day.id),
+        day_of_week: group ? undefined : Number(values.get('day')), start_time: values.get('start'),
+        end_time: values.get('end'), max_capacity: values.get('capacity') ? Number(values.get('capacity')) : undefined,
         staff_member_id: values.get('teacher') || null, is_active: values.has('active'), confirmed_student_move: studentMove,
       })
       await onSaved()
@@ -95,14 +137,16 @@ function ScheduleTemplateEditor({ schedule, serviceId, staff, onSaved }: {
     finally { setBusy(false) }
   }
   return <><button className="secondary mt-3" onClick={() => { setError(''); setOpen(true) }}>
-    {schedule.is_active ? 'Edit schedule' : 'Edit or reactivate schedule'}</button>
-    {open && <Sheet title="Edit schedule" onClose={() => { if (!busy) setOpen(false) }}>
+    {group ? 'Edit group' : schedule.is_active ? 'Edit schedule' : 'Edit or reactivate schedule'}</button>
+    {open && <Sheet title={group ? 'Edit group' : 'Edit schedule'} onClose={() => { if (!busy) setOpen(false) }}>
     <p className="mt-2 text-sm">Past bookings stay as they are. If people have already booked, use Change or Cancel for one date below.</p>
     <form onSubmit={save} className="mt-3 grid gap-3 sm:grid-cols-2"><fieldset disabled={busy} className="contents">
-      <label>Day<select name="day" defaultValue={schedule.day_of_week}>{days.map((day, index) => <option key={day} value={index}>{day}</option>)}</select></label>
+      {!group && <label>Day<select name="day" defaultValue={schedule.day_of_week}>{days.map((day, index) => <option key={day} value={index}>{day}</option>)}</select></label>}
       <label>Starts<TimeInput name="start" required defaultValue={schedule.start_time} /></label>
       <label>Ends<TimeInput name="end" required defaultValue={schedule.end_time} /></label>
-      <label>Capacity<input type="number" name="capacity" min={1} required defaultValue={schedule.max_capacity} /></label>
+      <label>Capacity<input type="number" name="capacity" min={1} required={!group}
+        defaultValue={group?.some(day => day.max_capacity !== schedule.max_capacity) ? '' : schedule.max_capacity}/>
+        {group && <span className="text-sm">Leave blank to keep each day’s capacity.</span>}</label>
       <label>Teacher<select name="teacher" defaultValue={schedule.staff_member_id ?? ''}><option value="">No assigned teacher</option>{staff.filter(member => member.is_active || member.id === schedule.staff_member_id).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
       <label><input type="checkbox" name="active" defaultChecked={schedule.is_active} /> Active schedule</label>
       <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save schedule'}</button>
