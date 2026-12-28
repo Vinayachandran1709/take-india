@@ -11,18 +11,36 @@ import { whenText } from "@/lib/whatsapp";
 import { displayDate, planStatus } from "@/lib/time";
 
 type PlanResult = PlanPayment & { token: string };
-type Batch = { id: string; name: string; day: string; start_time: string; left: number };
+type Batch = {
+  id: string; name: string; day: string; weekday: number; start_time: string;
+  group: string; group_time: string; left: number;
+};
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function timeLabel(raw: string): string {
+  const [hours, minutes] = raw.split(":").map(Number);
+  return (hours % 12 || 12) + ":" + String(minutes).padStart(2, "0") + (hours >= 12 ? " PM" : " AM");
+}
 const requestError = (error: unknown) => axios.isAxiosError(error)
   ? error.response?.data?.error?.message ?? "Please try again shortly." : "Please try again shortly.";
 
-export function JoinPlanForm({ slug, business, offer, today, latest, pet }: {
-  slug: string; business: string; offer: PlanOffer; today: string; latest: string; pet: boolean;
+export function JoinPlanForm({ slug, business, offer, today, latest, pet, gym }: {
+  slug: string; business: string; offer: PlanOffer; today: string; latest: string; pet: boolean; gym: boolean;
 }) {
   const [verification, setVerification] = useState("");
   const [challenge, setChallenge] = useState(0);
   const [someone, setSomeone] = useState(false);
   const [start, setStart] = useState(today);
-  const [batches, setBatches] = useState<Batch[]>([]);
+  const [classOptions, setClassOptions] = useState<{date: string; days: Batch[] }>();
+  const [selected, setSelected] = useState<string[]>([]);
+  const batches = classOptions?.date === start ? classOptions.days : [];
+  const groups = new Map<string, Batch[]>();
+  for (const day of batches) {
+    const days = groups.get(day.group) ?? [];
+    days.push(day);
+    groups.set(day.group, days);
+  }
+  const loadingClasses = offer.kind === "MONTHLY" && classOptions?.date !== start;
+  const needsClass = !gym && batches.some(day => day.left > 0);
   const [result, setResult] = useState<PlanResult>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,18 +50,20 @@ export function JoinPlanForm({ slug, business, offer, today, latest, pet }: {
     if (!start || offer.kind !== "MONTHLY") return;
     const controller = new AbortController();
     void axios.get<Batch[]>(path + "/classes", { params: { starts_on: start }, signal: controller.signal })
-      .then(({ data }) => setBatches(data)).catch(error => { if (!axios.isCancel(error)) setError(requestError(error)); });
+      .then(({ data }) => setClassOptions({date: start, days: data}))
+      .catch(error => { if (!axios.isCancel(error)) setError(requestError(error)); });
     return () => controller.abort();
   }, [path, start, offer.kind]);
   async function join(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (busy || !verification) return;
+    event.preventDefault(); if (busy || !verification || loadingClasses) return;
+    if (needsClass && !selected.length) { setError("Choose at least one class."); return; }
     const values = new FormData(event.currentTarget);
     setBusy(true); setError("");
     try {
       const { data } = await axios.post<PlanResult>(path, {
         customer_name: values.get("name"), customer_phone: values.get("phone"),
         for_other_name: pet || someone ? values.get("person") : null, starts_on: start,
-        batch_ids: values.getAll("batches"), offers_consent: values.has("reminders"),
+        batch_ids: selected, offers_consent: values.has("reminders"),
         whatsapp_consent: true, turnstile_token: verification,
       });
       setResult(data);
@@ -65,15 +85,34 @@ export function JoinPlanForm({ slug, business, offer, today, latest, pet }: {
       <label className="mr-4"><input type="radio" name="who" checked={!someone} onChange={() => setSomeone(false)}/> Me</label>
       <label><input type="radio" name="who" checked={someone} onChange={() => setSomeone(true)}/> Someone else</label></fieldset>}
     {(pet || someone) && <label>{pet ? "Pet’s name" : "Their name"}<input className={field} name="person" required minLength={2} maxLength={160}/></label>}
-    <label>Start date<input className={field} type="date" required min={today} max={latest} value={start} onChange={event => setStart(event.target.value)}/></label>
-    {batches.length > 0 && <fieldset key={start} className="grid gap-2"><legend>Choose classes with seats left</legend>
-      {batches.map(item => <label key={item.id}><input type="checkbox" name="batches" value={item.id} disabled={item.left < 1}/>
-        {" " + item.name + " · " + whenText(item.day, item.start_time) + " · " + item.left + " seats left"}</label>)}</fieldset>}
+    <label>Start date<input className={field} type="date" required min={today} max={latest} value={start} onChange={event => { setSelected([]); setStart(event.target.value); }}/></label>
+    {batches.length > 0 && <fieldset className="grid gap-3"><legend>Choose your classes</legend>
+      {[...groups].map(([key, days]) => {
+        const available = days.filter(day => day.left > 0);
+        const ids = available.map(day => day.id);
+        const chosen = days.some(day => selected.includes(day.id));
+        const left = Math.min(...days.map(day => day.left));
+        return <div key={key} className="rounded-xl border p-2">
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox"
+            checked={chosen} disabled={!available.length} onChange={() => {
+              setError("");
+              setSelected(previous => chosen ? previous.filter(id => !ids.includes(id)) : [...previous, ...ids]);
+            }}/>
+            <span>{days[0].name} · {days.map(day => WEEKDAYS[day.weekday]).join(", ")} · {timeLabel(days[0].group_time)}
+              {" · " + left + (left === 1 ? " seat left" : " seats left")}</span></label>
+          {chosen && <div className="pl-5">{days.map(day => <label key={day.id} className="flex min-h-11 items-center gap-2">
+            <input type="checkbox" checked={selected.includes(day.id)} disabled={!day.left}
+              onChange={() => { setError(""); setSelected(previous => previous.includes(day.id)
+                ? previous.filter(id => id !== day.id) : [...previous, day.id]); }}/>
+            {WEEKDAYS[day.weekday]} · {timeLabel(day.start_time)}{day.left ? "" : " · Full"}</label>)}</div>}
+        </div>;
+      })}
+    </fieldset>}
     <p>By confirming, you agree that {business} can message you on WhatsApp about your plan.</p>
     <label><input type="checkbox" name="reminders"/> {business} can also send me reminders and offers on WhatsApp (optional)</label>
     <BookingVerification key={challenge} onToken={onToken}/>
     {error && <p role="alert" className="text-red-700">{error}</p>}
-    <button className="min-h-11 rounded-xl bg-[var(--brand)] px-4 font-bold text-white disabled:opacity-50" disabled={!verification || busy}>
+    <button className="min-h-11 rounded-xl bg-[var(--brand)] px-4 font-bold text-white disabled:opacity-50" disabled={!verification || busy || loadingClasses}>
       {busy ? "Saving…" : "Join"}</button>
   </form>;
 }

@@ -20,6 +20,7 @@ export default async function JoinPlanPage({ params }: PageProps<"/[slug]/plans/
     <p className="my-3">{rupees(offer.price)} · {offer.services.map(service => service.title).join(", ")}</p>
     {store.merchant.accepting_bookings ? <JoinPlanForm slug={slug} business={store.merchant.business_name}
       offer={offer} today={today} latest={limit.toISOString().slice(0, 10)}
-      pet={store.merchant.business_vertical === "PET_GROOMING"}/> : <p>This business is not accepting bookings right now.</p>}
+      pet={store.merchant.business_vertical === "PET_GROOMING"}
+      gym={store.merchant.business_vertical === "GYM_FITNESS"}/> : <p>This business is not accepting bookings right now.</p>}
   </main>;
 }

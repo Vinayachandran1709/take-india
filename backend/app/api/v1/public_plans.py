@@ -28,14 +28,16 @@ from app.models import (
     PlanLink,
     PlanOffer,
     PlanOfferService,
+    ScheduleException,
     Service,
 )
 from app.schemas.api import BookingInitiateResponse
 from app.schemas.manage import PaymentClaimRequest
 from app.schemas.plans import PrivatePlanBooking, PublicPlanJoin
 from app.schemas.quick_add import OwnerBookingRequest, OwnerPayment
-from app.services.availability_service import class_seat_counts
+from app.services.availability_service import class_capacity_calendar
 from app.services.billing_service import billing_summary
+from app.services.booking_rules import booking_window_end
 from app.services.booking_service import (
     confirm_booking_without_payment,
     resolve_person,
@@ -177,6 +179,10 @@ async def joinable_classes(
     today = business_date(merchant, clock())
     if not today <= starts_on <= today + timedelta(days=14):
         raise AppError("INVALID_DATE", "Choose a start date within the next 14 days", 400)
+    return await joinable_days(db, merchant, offer, starts_on, clock())
+
+
+async def joinable_days(db, merchant, offer, starts_on, now):
     if offer.kind != "MONTHLY":
         return []
     rows = (
@@ -202,34 +208,46 @@ async def joinable_classes(
             .order_by(Service.title, BatchSchedule.day_of_week, BatchSchedule.start_time)
         )
     ).all()
+    if not rows:
+        return []
+    end = booking_window_end(merchant, now)
+    if starts_on > end:
+        return []
+    booked, enrolled = await class_capacity_calendar(
+        db, merchant.id, [row.id for row, _ in rows], (starts_on, end), now,
+        exclude_plan_id=None,
+    )
+    exceptions = list(await db.scalars(select(ScheduleException).where(
+        ScheduleException.merchant_id == merchant.id,
+        ScheduleException.booking_date.between(starts_on, end),
+        ScheduleException.is_active.is_(True),
+    )))
     result = []
-    for delta in range(7):
-        day = starts_on + timedelta(days=delta)
-        weekly = [
-            (row, label) for row, label in rows if row.day_of_week == (day.weekday() + 1) % 7
-        ]
-        if not weekly:
-            continue
-        counts = await class_seat_counts(
-            db,
-            merchant.id,
-            [row.id for row, _ in weekly],
-            day,
-            clock(),
-        )
-        exceptions = await exceptions_for(db, merchant.id, day)
-        for row, label in weekly:
-            session = resolve_session(row, day, exceptions)
-            if session:
-                result.append(
-                    {
-                        "id": row.id,
-                        "name": label,
-                        "day": day,
-                        "start_time": session.start_time,
-                        "left": max(session.max_capacity - counts[row.id][0], 0),
-                    }
-                )
+    for row, label in rows:
+        day = starts_on + timedelta(days=(row.day_of_week - (starts_on.weekday() + 1)) % 7)
+        while day <= end:
+            session = resolve_session(
+                row, day, [item for item in exceptions if item.booking_date == day],
+            )
+            if session is not None:
+                used = booked.get((row.id, day), 0) + len({
+                    plan_id for begins, until, plan_id in enrolled[row.id]
+                    if begins <= day and (until is None or day <= until)
+                })
+                result.append({
+                    "id": row.id,
+                    "name": label,
+                    "day": day,
+                    "weekday": row.day_of_week,
+                    "start_time": session.start_time,
+                    "group_time": row.start_time,
+                    "group": ":".join(map(str, (
+                        row.service_id, row.start_time, row.end_time, row.staff_member_id,
+                    ))),
+                    "left": max(session.max_capacity - used, 0),
+                })
+                break
+            day += timedelta(days=7)
     return result
 
 
@@ -275,6 +293,10 @@ async def join_plan(
     today = business_date(merchant, now)
     if not today <= payload.starts_on <= today + timedelta(days=14):
         raise AppError("INVALID_DATE", "Choose a start date within the next 14 days", 400)
+    if not payload.batch_ids and merchant.business_vertical != "GYM_FITNESS":
+        choices = await joinable_days(db, merchant, offer, payload.starts_on, now)
+        if any(choice["left"] > 0 for choice in choices):
+            raise AppError("BATCH_REQUIRED", "Choose at least one class.", 400)
     if merchant.business_vertical == "PET_GROOMING" and not payload.for_other_name:
         raise AppError("PET_NAME_REQUIRED", "Enter the pet's name", 400)
     customer = await upsert_customer(

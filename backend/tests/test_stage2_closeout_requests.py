@@ -84,7 +84,8 @@ async def setup_class(v1_client, db, monkeypatch):
         "service_ids": [str(offering.id)],
     })
     assert offer.status_code == 201
-    return owner, offering, batch, now, f"/api/v1/storefront/{owner.slug}/plans/{offer.json()['id']}"
+    path = f"/api/v1/storefront/{owner.slug}/plans/{offer.json()['id']}"
+    return owner, offering, batch, now, path
 
 
 async def book_class(v1_client, offering, batch, *, day="2030-01-07", phone="9000000002"):
@@ -103,7 +104,9 @@ async def test_expired_request_cannot_hold_an_already_filled_class(v1_client, db
     private = "/api/v1/plans/" + first.json()["token"]
     renewed = await v1_client.post(private + "/renew")
     assert renewed.status_code == 409
-    assert renewed.json()["error"]["message"] == "This class is full now. Please choose another class."
+    assert renewed.json()["error"]["message"] == (
+        "This class is full now. Please choose another class."
+    )
     dues = list(await db.scalars(select(PlanDue).where(PlanDue.merchant_id == owner.id)))
     assert len(dues) == 1
 
@@ -168,3 +171,27 @@ async def test_later_booked_occurrence_blocks_monthly_enrolment(v1_client, db, m
     assert requested.status_code == 409
     assert requested.json()["error"]["code"] == "BATCH_FULL"
     assert requested.json()["error"]["details"]["day"] == "2030-01-14"
+
+
+
+async def test_store_groups_three_weekdays_and_requires_one_available_day(
+    v1_client, db, monkeypatch,
+):
+    owner, offering, monday, _, path = await setup_class(v1_client, db, monkeypatch)
+    wednesday, friday = [BatchSchedule(
+        merchant_id=owner.id, service_id=offering.id, day_of_week=weekday,
+        start_time=time(13), end_time=time(14), max_capacity=capacity,
+    ) for weekday, capacity in [(3, 3), (5, 4)]]
+    db.add_all([wednesday, friday])
+    await db.commit()
+    reply = await v1_client.get(path + "/classes", params={"starts_on": "2030-01-07"})
+    assert reply.status_code == 200
+    days = reply.json()
+    assert [day["weekday"] for day in days] == [1, 3, 5]
+    assert len({day["group"] for day in days}) == 1
+    assert min(day["left"] for day in days) == 1
+    required = await join(v1_client, path)
+    assert required.status_code == 400
+    assert required.json()["error"]["code"] == "BATCH_REQUIRED"
+    request = await join(v1_client, path, batch_ids=[str(monday.id), str(friday.id)])
+    assert request.status_code == 201
