@@ -1,0 +1,135 @@
+from datetime import date, timedelta
+from uuid import uuid4
+
+from sqlalchemy import select
+
+from app.api.dependencies import get_clock, get_current_merchant
+from app.models import (
+    Booking,
+    ClassMark,
+    ClientPlan,
+    Customer,
+    CustomerMessageTask,
+    MessageLog,
+    MoneyEntry,
+    Person,
+)
+from app.v1_main import app
+from tests.conftest import FIXED_NOW
+from tests.helpers import merchant, monday_hours, service
+from tests.test_stage2_closeout_requests import OWNER, join, setup_class
+from tests.test_vertical_workflows import v1_client as v1_client
+
+
+async def session_fixture(v1_client, db, monkeypatch):
+    owner = await merchant(db)
+    customer = Customer(
+        merchant_id=owner.id, full_name="Local session client", phone_number="+919000000001",
+        messages_ok_at=FIXED_NOW, messages_ok_version="stage-1-a",
+    )
+    offering = await service(db, owner.id, advance="0")
+    db.add_all([customer, monday_hours(owner.id)])
+    await db.flush()
+    person = Person(merchant_id=owner.id, customer_id=customer.id, name=customer.full_name)
+    db.add(person)
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    now = [FIXED_NOW]
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: now[0])
+    offer = await v1_client.post(OWNER + "/plan-offers", json={
+        "name": "Sample sessions", "kind": "SESSIONS", "price": "200",
+        "sessions": 1, "valid_days": 30, "service_ids": [str(offering.id)],
+    })
+    assert offer.status_code == 201
+    plan = await v1_client.post(OWNER + "/plans", json={
+        "offer_id": offer.json()["id"], "person_id": str(person.id),
+        "starts_on": "2030-01-07", "request_id": str(uuid4()),
+        "payment": {"amount": "200", "method": "CASH", "request_id": str(uuid4())},
+    })
+    assert plan.status_code == 201
+    path = f"{OWNER}/plans/{plan.json()['id']}"
+    link = await v1_client.post(path + "/link")
+    assert link.status_code == 200
+    token = link.json()["url"].rsplit("/", 1)[-1]
+    booking = {
+        "token": token, "service_id": str(offering.id), "booking_date": "2030-01-07",
+        "start_time": "10:00",
+    }
+    return owner, customer, now, path, booking
+
+
+async def test_plan_booking_prepares_consent_only_customer_draft_and_owner_alert(
+    v1_client, db, monkeypatch,
+):
+    async def no_network(*_):
+        return None
+
+    monkeypatch.setattr("app.api.v1.public_plans.deliver_owner_alert", no_network)
+    owner, customer, _, path, booking = await session_fixture(v1_client, db, monkeypatch)
+    created = await v1_client.post("/api/v1/plans/book", json=booking)
+    assert created.status_code == 201
+    visit = await db.scalar(select(Booking).where(Booking.merchant_id == owner.id))
+    row = await db.scalar(select(MessageLog).where(
+        MessageLog.merchant_id == owner.id, MessageLog.booking_id == visit.id,
+    ))
+    draft = await db.scalar(select(CustomerMessageTask).where(
+        CustomerMessageTask.merchant_id == owner.id, CustomerMessageTask.booking_id == visit.id,
+    ))
+    assert row is not None and row.payload["parameters"][3] == "Uses plan: Sample sessions"
+    assert draft is not None and draft.kind == "CONFIRMED"
+    adjusted = await v1_client.post(path + "/sessions", json={
+        "change": 1, "reason": "Local test session", "request_id": str(uuid4()),
+    })
+    assert adjusted.status_code == 200
+    await db.refresh(customer)
+    customer.messages_ok_at = None
+    await db.commit()
+    created = await v1_client.post("/api/v1/plans/book", json={**booking, "start_time": "15:00"})
+    assert created.status_code == 201
+    second = await db.scalar(select(Booking).where(
+        Booking.merchant_id == owner.id, Booking.id != visit.id,
+    ))
+    assert await db.scalar(select(CustomerMessageTask.id).where(
+        CustomerMessageTask.merchant_id == owner.id, CustomerMessageTask.booking_id == second.id,
+    )) is None
+
+
+async def test_monthly_history_is_private_and_shown_in_client_history(v1_client, db, monkeypatch):
+    owner, _, batch, _, path = await setup_class(v1_client, db, monkeypatch)
+    joined = await join(v1_client, path, batch_ids=[str(batch.id)])
+    assert joined.status_code == 201
+    plan = await db.scalar(select(ClientPlan).where(ClientPlan.merchant_id == owner.id))
+    plan.status = "ACTIVE"
+    db.add_all([
+        ClassMark(merchant_id=owner.id, client_plan_id=plan.id, batch_schedule_id=batch.id,
+                  class_date=day, status=status, marked_at=FIXED_NOW)
+        for day, status in [(date(2030, 1, 7), "PRESENT"), (date(2030, 1, 14), "ABSENT")]
+    ])
+    await db.commit()
+    private = await v1_client.get("/api/v1/plans/" + joined.json()["token"])
+    profile = await v1_client.get(f"{OWNER}/clients/{plan.customer_id}")
+    assert [row["status"] for row in private.json()["history"]] == ["DID_NOT_COME", "CAME"]
+    assert [row["status"] for row in profile.json()["past"]] == ["DID_NOT_COME", "CAME"]
+    assert profile.json()["past_count"] == 2
+
+
+async def test_past_unmarked_visit_reserves_session_and_prevents_void(v1_client, db, monkeypatch):
+    owner, _, now, path, booking = await session_fixture(v1_client, db, monkeypatch)
+    booked = await v1_client.post("/api/v1/plans/book", json=booking)
+    assert booked.status_code == 201
+    now[0] += timedelta(days=1, hours=6)
+    view = await v1_client.get(path)
+    assert view.json()["sessions_left"] == 1 and view.json()["free_to_book"] == 0
+    receipt = await db.scalar(select(MoneyEntry).where(MoneyEntry.merchant_id == owner.id))
+    refused = await v1_client.post(f"{path}/money/{receipt.id}/void")
+    assert refused.status_code == 409
+    assert refused.json()["error"]["message"] == "Some of these sessions are already used."
+
+
+async def test_repeat_session_adjustment_changes_balance_once(v1_client, db, monkeypatch):
+    _, _, _, path, _ = await session_fixture(v1_client, db, monkeypatch)
+    input = {"change": 1, "reason": "Local test session", "request_id": str(uuid4())}
+    first = await v1_client.post(path + "/sessions", json=input)
+    second = await v1_client.post(path + "/sessions", json=input)
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json() == {"sessions_left": 2}

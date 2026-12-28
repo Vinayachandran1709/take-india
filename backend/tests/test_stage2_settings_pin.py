@@ -106,3 +106,6 @@ async def test_settings_pin_routes_and_permissions(v1_client, db, monkeypatch):
     assert len(owner.settings_pin_hash) > 4
     assert owner.settings_pin_failures == 0
     assert owner.settings_pin_locked_until is None
+
+def test_workshop_creation_requires_owner_pin():
+    assert "POST /merchants/me/classes/workshops" in PROTECTED_ROUTES

@@ -97,3 +97,31 @@ async def test_import_caps_rows_and_unpacked_size(v1_client, db, monkeypatch):
     inflated = await v1_client.post(path, params={"format": "xlsx"}, content=packed.getvalue())
     assert inflated.status_code == 400
     assert "too large when opened" in inflated.json()["error"]["message"]
+
+async def test_import_rejects_eleventh_person_and_keeps_the_first_client_name(
+    v1_client, db, monkeypatch,
+):
+    owner = await merchant(db)
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    root = "/api/v1/merchants/me/clients"
+    csv = "Name,Phone,Person\n" + "".join(
+        f"Parent {index},9000000001,Child {index}\n" for index in range(1, 12)
+    )
+    preview = await v1_client.post(
+        root + "/import/preview", params={"format": "csv"}, content=csv,
+    )
+    assert preview.json()["ready_count"] == 10
+    assert preview.json()["errors"] == [{
+        "row": 12, "message": "This phone number already has 10 people.",
+    }]
+    saved = await v1_client.post(root + "/import", params={
+        "format": "csv", "request_id": str(uuid4()),
+    }, content=csv)
+    assert saved.json() == {"created": 10, "updated": 0}
+    profile = (await v1_client.get(root)).json()["items"][0]
+    assert profile["full_name"] == "Parent 1"
+    update = await v1_client.put(f"{root}/{profile['id']}/people/{uuid4()}", json={
+        "name": "Another child", "active": True,
+    })
+    assert update.status_code == 409 and update.json()["error"]["code"] == "PEOPLE_LIMIT"
