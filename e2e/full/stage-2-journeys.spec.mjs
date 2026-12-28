@@ -474,6 +474,7 @@ test('Stage 2 a ten-session plan is joined, paid, used and adjusted', async ({pa
   await page.getByRole('button',{name:"I've paid",exact:true}).click();
   await expect(page.getByText(/will check your payment/)).toBeVisible();
   await page.getByRole('link',{name:'Save your private plan page',exact:true}).click();
+  await page.waitForURL(url => /^\/plan\/[A-Za-z0-9_-]{43}$/.test(url.pathname));
   await expect(page.getByRole('heading',{name:'Synthetic Ten Sessions',exact:true})).toBeVisible();
   const privatePage = page.url();
   await page.goto(DASH+'/dashboard');
