@@ -41,8 +41,11 @@ from app.services.booking_service import (
     resolve_person,
     upsert_customer,
 )
+from app.services.customer_messages import add_message_task
 from app.services.owner_alerts import (
+    NEW,
     deliver_owner_alert,
+    queue_booking_alert,
     queue_plan_payment_alert,
     queue_plan_request_alert,
 )
@@ -521,6 +524,7 @@ async def book_with_plan(
     db: DatabaseSession,
     clock: CurrentClock,
     response: Response,
+    background_tasks: BackgroundTasks,
 ):
     private_headers(response)
     # The booking service locks the schedule before the plan.
@@ -553,7 +557,13 @@ async def book_with_plan(
         public_limit=merchant.public_booking_limit,
     )
     token, booking.management_token_hash = new_management_token()
+    await add_message_task(db, booking, "CONFIRMED", clock())
+    alert = await queue_booking_alert(
+        db, booking, NEW, f"new:{booking.id}", clock(), payment=f"Uses plan: {plan.name}",
+    )
     await db.commit()
+    if alert:
+        background_tasks.add_task(deliver_owner_alert, alert)
     return BookingInitiateResponse.model_validate(booking).model_copy(
         update={"management_token": token, "server_now": clock()},
     )

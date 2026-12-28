@@ -55,6 +55,7 @@ def template_values(settings, booking, kind, values):
         "Free trial" if getattr(booking, "is_demo", False) or not total
         else f"{rupee_text(total)}, pay at visit"
     )
+    payment = values.get("payment") or payment
     amount = rupee_text(getattr(booking, "amount_to_pay", 0))
     change = {
         CANCEL: "Cancelled by customer",
@@ -92,10 +93,11 @@ async def add_owner_alert(db, merchant, booking, kind, dedupe_key, values, now) 
     template, payload = template_values(get_settings(), booking, kind, values)
     return await queue_owner_alert(db, merchant, kind, dedupe_key, now,
                                    f"/dashboard/bookings/{booking.id}", "booking",
-                                   booking_id=booking.id, template=template, payload=payload)
+                                   booking_id=booking.id, template=template, payload=payload,
+                                   email_prefix=values.get("payment"))
 
 
-async def queue_booking_alert(db, booking, kind, dedupe_key, now) -> UUID | None:
+async def queue_booking_alert(db, booking, kind, dedupe_key, now, *, payment=None) -> UUID | None:
     row = (await db.execute(
         select(Merchant, Customer.full_name, Service.title)
         .join(Customer, Customer.merchant_id == Merchant.id)
@@ -113,6 +115,7 @@ async def queue_booking_alert(db, booking, kind, dedupe_key, now) -> UUID | None
         "customer": getattr(booking, "customer_display_name", None) or name,
         "service": service_words(merchant, getattr(booking, "service_title", None) or title),
         "when": when_text(booking.booking_date, booking.start_time),
+        "payment": payment,
     }, now)
 
 
