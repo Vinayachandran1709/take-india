@@ -108,7 +108,7 @@ function Frame({ children }: { children: ReactNode }) {
   const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: merchant?.timezone }).format()
 
   return <QuickAddContext.Provider value={openAdd}>
-    <div className="min-h-svh bg-[#f4f7f5] lg:grid lg:grid-cols-[250px_1fr]">
+    <div className="min-h-svh bg-[#f4f7f5] lg:grid lg:grid-cols-[clamp(250px,15.625rem,34vw)_minmax(0,1fr)]">
       <aside className="hidden min-h-svh bg-[#123c2d] p-6 text-white lg:block">
         <div className="flex items-center gap-3 font-bold"><img src="/favicon.svg" alt="" width="40" height="40"/>typein</div>
         <button className="primary mt-6 w-full" disabled={!online || billing?.locked} onClick={() => openAdd()}><Plus size={20}/>Quick add</button>

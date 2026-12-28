@@ -2,6 +2,7 @@ import { isAxiosError } from 'axios'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
+import { Sheet } from '../components/Sheet'
 import { api, errorMessage } from '../lib/api'
 import { useConfirm } from '../lib/confirm'
 import { rupees } from '../lib/money'
@@ -43,6 +44,7 @@ function ClientFiles({ id }: {id:string}) {
   const confirm = useConfirm()
   const navigate = useNavigate()
   const [editing,setEditing] = useState(false)
+  const [more,setMore] = useState(false)
   const [person,setPerson] = useState<Person>()
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
@@ -86,11 +88,15 @@ function ClientFiles({ id }: {id:string}) {
   return <div className="mx-auto max-w-4xl space-y-4">
     <section className="panel space-y-3"><h1 className="break-words text-2xl font-bold">{client.name}</h1>
       <p>{client.phone}</p><div className="flex flex-wrap gap-3">
-        <a className="secondary" href={'tel:' + client.phone}>Call</a>
-        {client.message_allowed && <a className="secondary" target="_blank" rel="noreferrer" href={'https://wa.me/' + client.phone.replace(/\D/g,'')}>Chat</a>}
         <button className="primary" onClick={() => open?.({ serviceId:'', client:{id:client.id, name:client.name, lastFour:client.phone.slice(-4), messagesOkay:client.message_allowed}, person:people.length === 1 ? people[0] : undefined, people })}>Book</button>
-      </div><button className="secondary" onClick={() => {setEditing(true);setPerson(undefined)}}>Edit name or phone</button>
+        <button className="secondary" onClick={() => setMore(true)}>More</button>
+      </div>
     </section>
+    {more && <Sheet title="Client actions" onClose={() => setMore(false)}><div className="grid gap-3">
+      <a className="secondary" href={'tel:' + client.phone}>Call</a>
+      <a className="secondary" target="_blank" rel="noreferrer" href={'https://wa.me/' + client.phone.replace(/\D/g,'')}>Chat</a>
+      <button className="secondary" onClick={() => {setMore(false);setEditing(true);setPerson(undefined)}}>Edit name or phone</button>
+    </div></Sheet>}
     {(editing || person) && <form className="panel grid gap-3" onSubmit={event => void save(event)} key={person?.id ?? 'client'}>
       <h2>{person ? 'Person' : 'Edit client'}</h2><label>Name<input name="name" required maxLength={160} defaultValue={person?.name ?? client.name}/></label>
       {person ? <><label className="control-label"><input name="active" type="checkbox" defaultChecked={person.active}/> Active</label>

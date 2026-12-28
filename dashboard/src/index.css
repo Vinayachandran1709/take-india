@@ -72,6 +72,8 @@ label > select:focus, label > textarea:focus, input.refund-cutoff:focus { border
   .owner-bottom-nav { display: none; }
   .owner-main { padding-bottom: 2.5rem; }
   .owner-desktop-nav .owner-nav-link { justify-content: flex-start; gap: .75rem; border-radius: .75rem; color: #dce4df; padding: .55rem .75rem; }
+  .owner-desktop-nav .owner-nav-link svg { flex: 0 0 auto; }
+  .owner-desktop-nav .owner-nav-link { overflow-wrap: normal; }
   .owner-desktop-nav .owner-nav-link-active { background: white; color: #123c2d; }
   .owner-sheet { margin: auto; inset: 0; width: calc(100% - 2rem); max-width: 38rem; max-height: calc(100dvh - 3rem); border-radius: 1.4rem; }
   .owner-save-status { left: auto; bottom: 1rem; }

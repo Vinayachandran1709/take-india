@@ -4,12 +4,13 @@ from datetime import timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Response
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.models import (
+    BatchSchedule,
     Booking,
     ClientPlan,
     ClientPlanService,
@@ -22,6 +23,7 @@ from app.models import (
     PlanOfferService,
     PlanUse,
     Service,
+    StaffMember,
 )
 from app.schemas.plans import (
     PlanAssignment,
@@ -381,6 +383,8 @@ async def get_plan(
         }
         for entry in entries
     ]
+    if plan.kind == "MONTHLY" and plan.status == "ACTIVE":
+        data["batch_choices"] = await plan_batch_choices(db, merchant, plan, clock())
     data["bookings"] = [
         {
             "id": booking.id,
@@ -391,6 +395,46 @@ async def get_plan(
         for booking in await future_plan_visits(db, merchant, plan, clock())
     ]
     return data
+
+
+async def plan_batch_choices(db, merchant, plan, now):
+    today = business_date(merchant, now)
+    current = await db.execute(
+        select(PlanBatch.batch_schedule_id, PlanBatch.from_date, PlanBatch.to_date).where(
+            PlanBatch.merchant_id == merchant.id,
+            PlanBatch.client_plan_id == plan.id,
+            or_(PlanBatch.to_date.is_(None), PlanBatch.to_date >= today),
+        )
+    )
+    dates = {}
+    for batch_id, from_date, to_date in current:
+        dates.setdefault(batch_id, []).append({"from": from_date, "to": to_date})
+    if not dates:
+        return []
+
+    rows = await db.execute(
+        select(BatchSchedule, Service.title, StaffMember.name, Service.is_active)
+        .join(Service, (Service.id == BatchSchedule.service_id)
+              & (Service.merchant_id == BatchSchedule.merchant_id))
+        .join(ClientPlanService, (ClientPlanService.service_id == BatchSchedule.service_id)
+              & (ClientPlanService.merchant_id == BatchSchedule.merchant_id))
+        .outerjoin(StaffMember, (StaffMember.id == BatchSchedule.staff_member_id)
+                   & (StaffMember.merchant_id == BatchSchedule.merchant_id))
+        .where(
+            BatchSchedule.merchant_id == merchant.id,
+            ClientPlanService.client_plan_id == plan.id,
+            BatchSchedule.one_off_date.is_(None),
+            or_((BatchSchedule.is_active.is_(True) & Service.is_active.is_(True)),
+                BatchSchedule.id.in_(dates)),
+        )
+        .order_by(Service.title, BatchSchedule.day_of_week, BatchSchedule.start_time)
+    )
+    return [
+        {"id": item.id, "service": service, "day": item.day_of_week,
+         "time": item.start_time, "teacher": teacher,
+         "active": item.is_active and service_active, "dates": dates.get(item.id, [])}
+        for item, service, teacher, service_active in rows
+    ]
 
 
 async def future_plan_visits(db, merchant, plan, now, *, after=None):

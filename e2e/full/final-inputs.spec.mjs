@@ -206,8 +206,11 @@ test('owner edits persisted whole money and add-on minutes and resets accessible
     expect(await form.locator('input[name="start"]').inputValue()).toBe('12:00');
     const added = page.waitForResponse(response => response.url().endsWith('/batch-schedules') && response.request().method() === 'POST');
     await form.getByRole('button', { name: 'Add schedule', exact: true }).click(); await result(await added, 201);
+    await expect(form).toHaveCount(0);
+    await page.getByRole('button',{name:'Add a weekly class',exact:true}).click();
     await expect(form.getByRole('textbox', { name: 'start hour', exact: true })).toHaveValue('');
     await expect(form.locator('input[name="start"]')).toHaveValue('');
+    await form.getByRole('button',{name:'Close',exact:true}).click();
   });
   await test.step('responsive twelve-hour weekly hours', async () => {
     await page.goto(`${DASH}/dashboard/settings`);

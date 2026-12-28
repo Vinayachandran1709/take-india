@@ -14,7 +14,7 @@ async function shot(page, filename, wide=false) {
   await mkdir(folder, { recursive:true });
   for (const width of widths) {
     await page.setViewportSize({width,height:850});
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path:resolve(folder, filename+'-'+width+'.png'), fullPage:true, scale:'css' });
   }
 }
@@ -208,11 +208,34 @@ test('Stage 2 class students import and class attendance see the same household 
   await expect(page.getByRole('status')).toContainText('will check your payment');
   await page.goto(DASH+'/dashboard');
   const attention=page.getByRole('region',{name:'Needs you'});
+  const decision=page.waitForResponse(r=>r.url()===API+'/merchants/me/plans/'+student.id+'/decision' && r.request().method()==='POST');
   await attention.getByRole('button',{name:'Received',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
-  await expect(attention.getByRole('button',{name:'Received',exact:true})).toHaveCount(0);
+  expect(await result(await decision)).toEqual({status:'ACTIVE'});
+  await expect(page.getByRole('status').filter({hasText:'Payment recorded.'})).toBeVisible();
+  const renewed=await result(await owner.call('GET','/merchants/me/plans/'+student.id));
+  expect(renewed.paid_till).toBe('2030-01-31');
   await page.goto(privatePlan.url);
   await expect(page.getByText('active · Paid till 2030-01-31',{exact:true})).toBeVisible();
+  const alternative=await result(await owner.call('POST','/services/'+owner.service.id+'/batch-schedules',{
+    day_of_week:2, start_time:'11:00', end_time:'12:00', max_capacity:25,
+  }),201);
+  await page.clock.setFixedTime(new Date('2030-01-07T05:01:00Z'));
+  await page.goto(DASH+'/dashboard/plans/'+student.id);
+  await page.getByRole('button',{name:'Move to another batch',exact:true}).click();
+  const move=page.getByRole('dialog',{name:'Move to another batch'});
+  await move.getByLabel('Move from this date',{exact:true}).fill('2030-01-08');
+  await move.getByRole('checkbox',{name:/Mon.*10:00 AM/}).check();
+  await move.getByRole('checkbox',{name:/Tue.*11:00 AM/}).check();
+  await shot(page,'move-student');
+  await move.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(move).toHaveCount(0);
+  const monday=await result(await owner.call('GET','/merchants/me/classes/'+owner.batches[0].id+'/2030-01-07'));
+  const nextMonday=await result(await owner.call('GET','/merchants/me/classes/'+owner.batches[0].id+'/2030-01-14'));
+  const tuesday=await result(await owner.call('GET','/merchants/me/classes/'+alternative.id+'/2030-01-08'));
+  expect(monday.roster.some(row=>row.name==='Synthetic Student 1' && row.mark==='PRESENT')).toBe(true);
+  expect(nextMonday.roster.some(row=>row.name==='Synthetic Student 1')).toBe(false);
+  expect(tuesday.roster.some(row=>row.name==='Synthetic Student 1')).toBe(true);
 });
 
 test('Stage 2 setup checklist and one request for storefront availability', async ({page}) => {
@@ -455,9 +478,11 @@ test('Stage 2 a ten-session plan is joined, paid, used and adjusted', async ({pa
   const privatePage = page.url();
   await page.goto(DASH+'/dashboard');
   const attention = page.getByRole('region',{name:'Needs you'});
+  const decision=page.waitForResponse(r=>r.url().endsWith('/decision') && r.request().method()==='POST');
   await attention.getByRole('button',{name:'Received',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
-  await expect(attention.getByRole('button',{name:'Received',exact:true})).toHaveCount(0);
+  expect(await result(await decision)).toEqual({status:'ACTIVE'});
+  await expect(page.getByRole('status').filter({hasText:'Payment recorded.'})).toBeVisible();
   await page.goto(privatePage);
   await expect(page.getByText(/10 sessions left/)).toBeVisible();
   await shot(page,'active-private-plan');
@@ -621,6 +646,7 @@ test('Stage 2 owner day and Quick add keep controls reachable with long text', a
   await page.goto(DASH+'/dashboard');
   await page.getByRole('button',{name:/^Tomorrow/}).waitFor();
   await clock(page.request,'2030-01-06T00:00:00Z');
+  await page.clock.setFixedTime(new Date('2030-01-06T00:00:00Z'));
   await owner.login();
   await page.reload();
   await page.getByRole('button',{name:/^Tomorrow/}).click();
@@ -628,7 +654,8 @@ test('Stage 2 owner day and Quick add keep controls reachable with long text', a
   await expect(card).toContainText(/₹1,00,000/);
   expect(await card.getByRole('link',{name:/^(Call|Chat)$/}).count()).toBe(2);
   await page.addStyleTag({content:'html { font-size: 200% !important; }'});
-  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(page.viewportSize().width);
   await shot(page,'today-large-text',true);
   await page.getByRole('button',{name:'Quick add',exact:true}).first().click();
   const quick=page.getByRole('dialog',{name:'Quick add'});

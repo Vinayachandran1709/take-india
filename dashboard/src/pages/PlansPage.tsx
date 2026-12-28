@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../lib/api'
 import { useConfirm } from '../lib/confirm'
 import { rupees } from '../lib/money'
+import { useSession } from '../lib/session'
+import { displayTime } from '../lib/time'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { Service } from '../lib/types'
 import { GivePlanSheet } from '../components/GivePlanSheet'
@@ -14,8 +16,11 @@ type Offer = { id: string; name: string; kind: 'MONTHLY' | 'SESSIONS'; price: st
   sessions?: number; valid_days?: number; no_show_counts: boolean; show_on_store: boolean; is_active: boolean;
   services: { id: string; title: string }[] }
 type Summary = { id: string; person: string; name: string; status: string; price: string; paid_till?: string }
+type PlanBatch = { id:string; service:string; day:number; time:string; teacher?:string; active:boolean;
+  dates:{from:string; to:string|null}[] }
 type OwnedPlan = Summary & { kind: Offer['kind']; ends_on?: string; sessions_left?: number; free_to_book?: number;
   covers_till?: string; due?: { id: string; status: string; amount: string; reference: string };
+  batch_choices?: PlanBatch[];
   entries: { id: string; amount: string; method: string; received_on: string; can_void: boolean }[];
   bookings: { id: string; date: string; at: string; service: string }[] }
 
@@ -86,6 +91,7 @@ export function PlanPage() {
   const { planId } = useParams()
   const [query] = useSearchParams()
   const [send, setSend] = useState(false)
+  const [move, setMove] = useState(false)
   const plan = useDashboardQuery<OwnedPlan>('/merchants/me/plans/' + planId, undefined, Boolean(planId))
   const [mode, setMode] = useState<'PAY' | 'SESSIONS' | 'END' | undefined>(() => query.get('payment') === '1' ? 'PAY' : undefined)
   const [error, setError] = useState('')
@@ -139,6 +145,11 @@ export function PlanPage() {
         <button className="secondary" disabled={busy} onClick={() => void post('/decision',{action:'NOT_RECEIVED',due_id:data.due?.id})}>Not received</button></> : <>
         <button className="secondary" disabled={busy} onClick={() => void post('/decision',{action:'ACTIVATE'})}>Accept without payment</button>
         <button className="secondary" disabled={busy} onClick={() => void post('/decision',{action:'DECLINE'})}>Decline</button></>}</section>}
+    {data.batch_choices?.length ? <section className="panel">
+      <h2>Classes</h2><button className="secondary" disabled={busy} onClick={() => setMove(true)}>Move to another batch</button>
+    </section> : null}
+    {move && <MoveStudentSheet batches={data.batch_choices ?? []} path={base}
+      onClose={() => setMove(false)} onSaved={() => {setMove(false); plan.reload()}}/>}
     <section className="panel"><h2>Payment history</h2>{data.entries.map(entry => <div className="my-2 flex flex-wrap items-center gap-3" key={entry.id}>
       <p>{entry.received_on} · {rupees(entry.amount)} · {entry.method}</p>{entry.can_void && <button className="secondary" disabled={busy}
         onClick={async () => { if ((await confirm('Mark this payment as entered by mistake?')).confirmed) await post('/money/' + entry.id + '/void', {}) }}>Entered by mistake</button>}</div>)}</section>
@@ -161,4 +172,67 @@ export function PlanPage() {
               <option value="CANCEL">Cancel visit</option></select></label>)}</>}
         {error && <p role="alert">{error}</p>}<button className="primary" disabled={busy}>Save</button>
       </form></Sheet>}</div>
+}
+
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+function batchLabel(batch: PlanBatch) {
+  return [batch.service, weekdays[batch.day], displayTime(batch.time), batch.teacher].filter(Boolean).join(' · ')
+}
+
+function MoveStudentSheet({ batches, path, onClose, onSaved }: {
+  batches: PlanBatch[]; path: string; onClose: () => void; onSaved: () => void
+}) {
+  const { merchant } = useSession()
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: merchant?.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format()
+  const [from, setFrom] = useState(today)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const current = batches.filter(item => item.dates.some(date => !date.to || date.to >= from))
+  const target = batches.filter(item => item.active && !current.includes(item))
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const fields = new FormData(event.currentTarget)
+    const old = fields.getAll('old')
+    const next = fields.getAll('new')
+    if (!old.length || !next.length) {
+      setError('Choose the current and new class times.')
+      return
+    }
+    setBusy(true); setError('')
+    try {
+      await api.post(path + '/move-student', {from_date: from, old_batch_ids: old, batch_ids: next})
+      onSaved()
+    } catch (failure) {
+      setError(errorMessage(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <Sheet title="Move to another batch" onClose={onClose}>
+    <form className="grid gap-4 py-3" onSubmit={save}>
+      <label>Move from this date<input type="date" min={today} value={from} required
+        onChange={event => setFrom(event.target.value)}/></label>
+      <fieldset key={'current-' + from} className="grid gap-2"><legend>Current class times</legend>
+        {current.map(item => <label key={item.id} className="control-label">
+          <input type="checkbox" name="old" value={item.id}/> {batchLabel(item)}
+        </label>)}
+        {!current.length && <p>No current class times on or after this date.</p>}
+      </fieldset>
+      <fieldset key={'target-' + from} className="grid gap-2"><legend>New class times</legend>
+        {target.map(item => <label key={item.id} className="control-label">
+          <input type="checkbox" name="new" value={item.id}/> {batchLabel(item)}
+        </label>)}
+        {!target.length && <p>No other class times are available.</p>}
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" disabled={busy || !current.length || !target.length}>
+        {busy ? 'Saving…' : 'Save'}
+      </button>
+    </form>
+  </Sheet>
 }

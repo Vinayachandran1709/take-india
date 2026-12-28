@@ -79,12 +79,25 @@ test('shared sender keeps same-phone bookings template parameters links consent 
     expect((await control(a.request, 'whatsapp-status', { id: aLog.provider_id, status: 'delivered' })).result.status).toBe('duplicate');
     expect((await snapshot(a)).logs.find(row => row.provider_id === aLog.provider_id).status).toBe('delivered');
     expect(JSON.stringify((await snapshot(b)).logs) === JSON.stringify(bBefore.logs)).toBe(true);
-    const noConsent = await book(a, { start_time: '12:00', whatsapp_consent: false });
+    // The existing permission is household-wide within this business. An unchecked
+    // field on another booking does not revoke it. A new client has no permission.
+    const returning = await book(a, { start_time: '12:00', whatsapp_consent: false });
+    const noConsent = await book(a, { start_time: '13:00', customer_phone: '9000000014', whatsapp_consent: false });
     await control(a.request, 'idle', {});
     const noConsentState = await snapshot(a);
-    const added = noConsentState.logs.filter(row => row.booking_id === noConsentState.bookings.find(row => row.reference === noConsent.booking_reference).id);
-    expect(added.length === 1 && added[0].template === 'owner_new_booking_v1').toBe(true);
-    expect((await result(await a.call('GET', '/merchants/me/message-tasks'))).total).toBe(0);
+    for (const booking of [returning,noConsent]) {
+      const id=noConsentState.bookings.find(row=>row.reference===booking.booking_reference).id;
+      const added=noConsentState.logs.filter(row=>row.booking_id===id);
+      expect(added.map(row=>row.template)).toEqual(['owner_new_booking_v1']);
+    }
+    const returningId = await bookingId(a, returning.booking_reference);
+    const firstTimeId = await bookingId(a, noConsent.booking_reference);
+    const prepared = await result(await a.call('GET', '/merchants/me/message-tasks'));
+    expect(prepared.items.map(task=>[task.booking_id,task.kind])).toEqual([[returningId,'CONFIRMED']]);
+    const refused=await result(await a.call('POST', '/merchants/me/bookings/'+firstTimeId+'/message-preview', {kind:'CONFIRMED'}),409);
+    expect(refused.error.code).toBe('NO_CONSENT');
+    const providerInbox = await control(a.request, 'inbox');
+    expect(providerInbox.messages.every(message=>!['919000000002','919000000014'].includes(message.recipient))).toBe(true);
   } finally { await context.close(); }
 });
 

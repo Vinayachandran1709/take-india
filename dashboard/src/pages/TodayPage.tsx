@@ -177,8 +177,9 @@ export function TodayPage() {
         const number = item.customer_phone.replace(/\D/g, '')
         return <li key={'visit:' + item.id} className={'panel ' + (ended ? 'bg-[#f4f7f5]' : '')}>
           <p className="text-sm">{displayTime(item.start_time)}</p>
-          <Link className="flex min-h-11 items-center justify-between gap-3" to={'/dashboard/bookings/' + item.id}>
-            <h2 className="break-words">{item.customer_name}</h2><span className="tag shrink-0">{tag(item)}</span>
+          <Link className="flex min-h-11 flex-wrap items-start justify-between gap-x-3 gap-y-2" to={'/dashboard/bookings/' + item.id}>
+            <h2 className="min-w-0 max-w-full [overflow-wrap:anywhere]">{item.customer_name}</h2>
+            <span className="tag max-w-full break-words">{tag(item)}</span>
           </Link>
           <p className="break-words">{item.service_title}{daily.show_staff && item.staff_name ? ' · ' + item.staff_name : ''}</p>
           {!ended && item.booking_status === 'CONFIRMED' && <div className="mt-3 grid grid-cols-2 gap-2">

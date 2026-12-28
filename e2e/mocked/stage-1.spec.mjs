@@ -342,14 +342,7 @@ test('owner can replace a private link and the earlier link stops working', asyn
   await expect(page.getByRole('heading', { name: 'Manage your booking', exact: true })).toBeVisible();
 });
 
-test('payment cards show the agreed wording for each payment and refund state', async ({ page }) => {
-  const detail = '/dashboard/bookings/' + id;
-  let booking = {};
-  await page.route('**/api/v1/merchants/me/bookings/' + id, async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...await response.json(), ...booking } });
-  });
-  const samples = [
+const paymentCardSamples = [
     { name: 'pay-at-visit', data: { booking_status: 'CONFIRMED', advance_status: 'PAY_AT_VENUE' },
       text: ['₹100 to pay at the visit'] },
     { name: 'free', data: { booking_status: 'CONFIRMED', advance_status: 'PAY_AT_VENUE', total_amount: '0' },
@@ -380,10 +373,13 @@ test('payment cards show the agreed wording for each payment and refund state', 
       text: ['Payment of ₹25 not received', 'Expired'],
       buttons: ['Payment received (₹25). Booking stays closed, return the money'] },
   ];
-  for (const [index, sample] of samples.entries()) {
-    booking = sample.data;
-    if (!index) await login(page, detail);
-    else await page.reload();
+for (const sample of paymentCardSamples) {
+  test('payment card wording for ' + sample.name, async ({ page }) => {
+    await page.route('**/api/v1/merchants/me/bookings/' + id, async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), ...sample.data } });
+    });
+    await login(page, '/dashboard/bookings/' + id);
     for (const message of sample.text) await expect(page.getByText(message, { exact: true })).toBeVisible();
     const secondary = new Set(['Customer does not want messages','Remaining ₹75 received','Money returned',
       'Payment never arrived','Keep the money (customer accepted this rule)']);
@@ -405,8 +401,8 @@ test('payment cards show the agreed wording for each payment and refund state', 
     }
     await actions.getByRole('button',{name:'Close',exact:true}).click();
     await capture390(page, 'booking-card-' + sample.name);
-  }
-});
+  });
+}
 
 test('public policy screens describe direct payment and business messaging', async ({ page }) => {
   await page.goto('/privacy');

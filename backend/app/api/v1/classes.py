@@ -461,9 +461,8 @@ async def move_student(
             .with_for_update()
         )
     )
-    if len(old) != len(set(payload.old_batch_ids)) or set(payload.old_batch_ids) & set(
-        payload.batch_ids
-    ):
+    old_ids = set(payload.old_batch_ids)
+    if {row.batch_schedule_id for row in old} != old_ids or old_ids & set(payload.batch_ids):
         raise AppError("INVALID_BATCH", "Choose the existing and new batches", 400)
     for row in old:
         if row.from_date >= payload.from_date:

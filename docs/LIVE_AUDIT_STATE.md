@@ -145,3 +145,9 @@ The local Stage 2 branch remains separate from the Stage 1 release. Stage 2 sour
 ## 2026-12-27 21:59 IST | Stage 2 local verification correction
 
 At local commit `9df23a5`, Today identifies the specific claimed plan payment that an owner sees. The server scopes that ID to the plan and merchant, treats a repeated decision as idempotent, and refuses a stale contradictory decision. PostgreSQL verified the two claims were handled separately with no duplicate receipt. The same run verified that the last plan session was reserved once under concurrent requests. [Verification status](MVP_PROGRESS.md).
+
+## 2026-12-28 10:12 IST | Stage 2 staging preflight and review corrections
+
+The approved staging branch br-old-recipe-ax2f0gli still has a single 10ac00000007 revision with 10 businesses, 8 customer records and 18 bookings. All three staging Railway services are healthy on 0bd7767 and have no draft. The designated test store has a current trial. Production branch checks were read-only and found no Stage 2 production follower across the reviewed Railway and Vercel services. No migration or release was attempted. See the [read-only evidence](../work/stage-2-evidence/staging-readonly-20261228.json) and [tracker](MVP_PROGRESS.md).
+
+A protected CSV downloads only after the session PIN unlocks. Dashboard errors from download requests are JSON supplied as a blob, so the early Stage 2 app did not surface the PIN prompt at Export. The fix parses bounded JSON error blobs and retries the original request once after unlock. The earlier audited completion records remain in place. The 1032342 mobile regression proved one download after unlock and checked the ordinary staff booking path without an unlock. Local guarded database checks also confirmed that recurring plan payments observed in the 9be6ccc full browser run each registered one receipt and advanced the associated monthly deadline or session total.
