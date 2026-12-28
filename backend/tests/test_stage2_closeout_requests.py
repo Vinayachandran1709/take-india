@@ -1,12 +1,14 @@
-from datetime import timedelta
+from datetime import date, time, timedelta
+from uuid import uuid4
 
 from sqlalchemy import select
 
 from app.api.dependencies import get_clock, get_current_merchant
-from app.models import ClientPlan, PlanDue
+from app.models import BatchSchedule, Booking, ClientPlan, PlanDue, ScheduleException
+from app.models.enums import BookingMode
 from app.v1_main import app
 from tests.conftest import FIXED_NOW
-from tests.helpers import merchant, service
+from tests.helpers import merchant, monday_hours, service
 from tests.test_vertical_workflows import v1_client as v1_client
 
 OWNER = "/api/v1/merchants/me"
@@ -63,3 +65,106 @@ async def test_owner_request_without_upi_stays_open(v1_client, db, monkeypatch):
     again = await join(v1_client, path)
     assert again.status_code == 409
     assert again.json()["error"]["code"] == "PLAN_REQUEST_EXISTS"
+
+async def setup_class(v1_client, db, monkeypatch):
+    owner = await merchant(db)
+    owner.upi_id, owner.upi_payee_name = "localfixture@upi", "Local fixture"
+    offering = await service(db, owner.id, mode=BookingMode.BATCH, capacity=1, advance="0")
+    batch = BatchSchedule(
+        merchant_id=owner.id, service_id=offering.id, day_of_week=1,
+        start_time=time(13), end_time=time(14), max_capacity=1,
+    )
+    db.add_all([batch, monday_hours(owner.id)])
+    await db.commit()
+    monkeypatch.setitem(app.dependency_overrides, get_current_merchant, lambda: owner)
+    now = [FIXED_NOW]
+    monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: now[0])
+    offer = await v1_client.post(OWNER + "/plan-offers", json={
+        "name": "Local class plan", "kind": "MONTHLY", "price": "500", "months": 1,
+        "service_ids": [str(offering.id)],
+    })
+    assert offer.status_code == 201
+    return owner, offering, batch, now, f"/api/v1/storefront/{owner.slug}/plans/{offer.json()['id']}"
+
+
+async def book_class(v1_client, offering, batch, *, day="2030-01-07", phone="9000000002"):
+    return await v1_client.post("/api/v1/bookings/initiate", json={
+        "service_id": str(offering.id), "booking_date": day, "batch_schedule_id": str(batch.id),
+        "customer_name": "Local class client", "customer_phone": phone,
+    })
+
+
+async def test_expired_request_cannot_hold_an_already_filled_class(v1_client, db, monkeypatch):
+    owner, offering, batch, now, path = await setup_class(v1_client, db, monkeypatch)
+    first = await join(v1_client, path, batch_ids=[str(batch.id)])
+    assert first.status_code == 201
+    now[0] += timedelta(minutes=15)
+    assert (await book_class(v1_client, offering, batch)).status_code == 201
+    private = "/api/v1/plans/" + first.json()["token"]
+    renewed = await v1_client.post(private + "/renew")
+    assert renewed.status_code == 409
+    assert renewed.json()["error"]["message"] == "This class is full now. Please choose another class."
+    dues = list(await db.scalars(select(PlanDue).where(PlanDue.merchant_id == owner.id)))
+    assert len(dues) == 1
+
+
+async def test_owner_accepts_full_expired_class_only_with_override(v1_client, db, monkeypatch):
+    owner, offering, batch, now, path = await setup_class(v1_client, db, monkeypatch)
+    assert (await join(v1_client, path, batch_ids=[str(batch.id)])).status_code == 201
+    now[0] += timedelta(minutes=15)
+    assert (await book_class(v1_client, offering, batch)).status_code == 201
+    plan = await db.scalar(select(ClientPlan).where(ClientPlan.merchant_id == owner.id))
+    decision = f"{OWNER}/plans/{plan.id}/decision"
+    receipt = {
+        "action": "RECEIVED",
+        "payment": {"amount": "500", "method": "CASH", "request_id": str(uuid4())},
+    }
+    refused = await v1_client.post(decision, json=receipt)
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "BATCH_FULL"
+    assert refused.json()["error"]["details"]["taken"] == 1
+    assert refused.json()["error"]["details"]["capacity"] == 1
+    accepted = await v1_client.post(decision, json={**receipt, "over_capacity": True})
+    assert accepted.status_code == 200
+    assert accepted.json()["status"] == "ACTIVE"
+
+
+async def test_marked_class_booking_still_counts_as_occupied(v1_client, db, monkeypatch):
+    owner, offering, batch, now, _ = await setup_class(v1_client, db, monkeypatch)
+    assert (await book_class(v1_client, offering, batch)).status_code == 201
+    now[0] += timedelta(days=1, hours=7)
+    roster = f"{OWNER}/classes/{batch.id}/2030-01-07"
+    data = (await v1_client.get(roster)).json()
+    row = data["roster"][0]
+    saved = await v1_client.post(roster + "/marks", json={
+        "changes": [{"kind": row["kind"], "id": row["id"], "status": "ABSENT"}],
+    })
+    assert saved.status_code == 200
+    booking = await db.scalar(select(Booking).where(Booking.merchant_id == owner.id))
+    assert booking.booking_status == "NO_SHOW"
+    # The class has not begun, and a marked absence must not make a seat available.
+    from app.services.availability_service import class_seat_counts
+    assert (await class_seat_counts(db, owner.id, [batch.id], date(2030, 1, 7), now[0]))[
+        batch.id
+    ][0] == 1
+
+
+async def test_monthly_request_uses_next_running_class(v1_client, db, monkeypatch):
+    owner, _, batch, _, path = await setup_class(v1_client, db, monkeypatch)
+    db.add(ScheduleException(
+        merchant_id=owner.id, booking_date=date(2030, 1, 7),
+        kind="CANCEL_SESSION", batch_schedule_id=batch.id,
+        resources=[], intervals=[], request_id=uuid4(), request_hash="closeout-fixture",
+    ))
+    await db.commit()
+    requested = await join(v1_client, path, batch_ids=[str(batch.id)])
+    assert requested.status_code == 201
+
+
+async def test_later_booked_occurrence_blocks_monthly_enrolment(v1_client, db, monkeypatch):
+    _, offering, batch, _, path = await setup_class(v1_client, db, monkeypatch)
+    assert (await book_class(v1_client, offering, batch, day="2030-01-14")).status_code == 201
+    requested = await join(v1_client, path, batch_ids=[str(batch.id)])
+    assert requested.status_code == 409
+    assert requested.json()["error"]["code"] == "BATCH_FULL"
+    assert requested.json()["error"]["details"]["day"] == "2030-01-14"
