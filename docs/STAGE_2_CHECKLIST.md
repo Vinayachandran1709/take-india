@@ -338,7 +338,7 @@ Follow the [approved closeout](STAGE_2_CLOSEOUT_PROMPT.md). A line records a com
 - [x] Closeout 2.9 · Import and household limit · people.py shared limit, client_import.py grouped aliases and row-specific validation, clients.py owner guard and example; PostgreSQL eleven-person and first-name regression.
 - [x] Closeout 2.10 · Protect workshop creation · Workshop creation is PIN-protected in settings_pin.PROTECTED_ROUTES; test_workshop_creation_requires_owner_pin.
 - [x] Closeout 2.11 · Dates and words · Date and currency presentation in roster, plans, clients, follow up, sharing and timetable. Date/rupee formatting regression and browser labels.
-- [ ] Closeout 3.1 · Plan-ready draft on receipt
+- [x] Closeout 3.1 · Plan-ready draft on receipt · plans.decide_plan returns consent for a new receipt; TodayPage and PlansPage open PLAN_READY only with permission. Test test_paid_plan_prepares_a_ready_message_only_with_consent and guarded browser journeys.
 - [ ] Closeout 3.2 · Grouped store class choices
 - [ ] Closeout 3.3 · Grouped timetable
 - [ ] Closeout 3.4 · Grouped student move

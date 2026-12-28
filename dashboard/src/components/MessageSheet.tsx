@@ -4,6 +4,8 @@ import { api, errorMessage } from '../lib/api'
 import type { MessageKind } from '../lib/types'
 import { Sheet } from './Sheet'
 
+export const PLAN_NO_MESSAGE = 'Plan is active. No permission for WhatsApp messages yet.'
+
 type Draft = { kind: MessageKind; text: string; whatsapp_url: string; task_id: string | null }
 
 export function MessageSheet({ id, kind, name, phone, plan = false, onClose, onTaskChanged, onAdvance }: {

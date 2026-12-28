@@ -211,12 +211,12 @@ test('Stage 2 class students import and class attendance see the same household 
   const decision=page.waitForResponse(r=>r.url()===API+'/merchants/me/plans/'+student.id+'/decision' && r.request().method()==='POST');
   await attention.getByRole('button',{name:'Received',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
-  expect(await result(await decision)).toEqual({status:'ACTIVE'});
-  await expect(page.getByRole('status').filter({hasText:'Payment recorded.'})).toBeVisible();
+  expect(await result(await decision)).toEqual({status:'ACTIVE',can_prepare_message:false});
+  await expect(page.getByRole('status').filter({hasText:'Plan is active. No permission for WhatsApp messages yet.'})).toBeVisible();
   const renewed=await result(await owner.call('GET','/merchants/me/plans/'+student.id));
   expect(renewed.paid_till).toBe('2030-01-31');
   await page.goto(privatePlan.url);
-  await expect(page.getByText('active · Paid till 2030-01-31',{exact:true})).toBeVisible();
+  await expect(page.getByText(/^Active · Paid till 31 Jan(?: 2030)?$/)).toBeVisible();
   const alternative=await result(await owner.call('POST','/services/'+owner.service.id+'/batch-schedules',{
     day_of_week:2, start_time:'11:00', end_time:'12:00', max_capacity:25,
   }),201);
@@ -482,8 +482,10 @@ test('Stage 2 a ten-session plan is joined, paid, used and adjusted', async ({pa
   const decision=page.waitForResponse(r=>r.url().endsWith('/decision') && r.request().method()==='POST');
   await attention.getByRole('button',{name:'Received',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
-  expect(await result(await decision)).toEqual({status:'ACTIVE'});
-  await expect(page.getByRole('status').filter({hasText:'Payment recorded.'})).toBeVisible();
+  expect(await result(await decision)).toEqual({status:'ACTIVE',can_prepare_message:true});
+  const message=page.getByRole('dialog',{name:/Message/});
+  await expect(message.getByRole('textbox',{name:'Message'})).toHaveValue(/is active/);
+  await expect(message.getByRole('link',{name:'Open WhatsApp'})).toBeVisible();
   await page.goto(privatePage);
   await expect(page.getByText(/10 sessions left/)).toBeVisible();
   await shot(page,'active-private-plan');

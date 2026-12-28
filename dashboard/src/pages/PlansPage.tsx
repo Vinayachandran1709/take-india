@@ -10,7 +10,7 @@ import { displayDate, displayTime, paymentMethod, planStatus } from '../lib/time
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 import type { Service } from '../lib/types'
 import { GivePlanSheet } from '../components/GivePlanSheet'
-import { MessageSheet } from '../components/MessageSheet'
+import { MessageSheet, PLAN_NO_MESSAGE } from '../components/MessageSheet'
 import { Sheet } from '../components/Sheet'
 
 type Offer = { id: string; name: string; kind: 'MONTHLY' | 'SESSIONS'; price: string; months?: number;
@@ -93,6 +93,7 @@ export function PlanPage() {
   const { planId } = useParams()
   const [query] = useSearchParams()
   const [send, setSend] = useState(false)
+  const [notice, setNotice] = useState('')
   const [more, setMore] = useState(false)
   const [move, setMove] = useState(false)
   const plan = useDashboardQuery<OwnedPlan>('/merchants/me/plans/' + planId, undefined, Boolean(planId))
@@ -108,15 +109,19 @@ export function PlanPage() {
   const base = '/merchants/me/plans/' + planId
   if (!data) return <p role={plan.error ? 'alert' : 'status'}>{plan.error || 'Loading plan…'}</p>
   async function post(path: string, payload: object) {
-    setBusy(true); setError('')
+    setBusy(true); setError(''); setNotice('')
     try {
-      try { await api.post(base + path, payload) }
+      const submitChange = (body: object) => api.post<{can_prepare_message?: boolean}>(base + path, body)
+      let receipt
+      try { receipt = await submitChange(payload) }
       catch (error) {
         if (path !== '/decision' || !axios.isAxiosError<ApiError>(error) ||
           error.response?.data?.error?.code !== 'BATCH_FULL') throw error
         if (!(await confirm(errorMessage(error))).confirmed) return
-        await api.post(base + path, {...payload, over_capacity: true})
+        receipt = await submitChange({...payload, over_capacity: true})
       }
+      if (receipt.data.can_prepare_message === true) setSend(true)
+      if (receipt.data.can_prepare_message === false) setNotice(PLAN_NO_MESSAGE)
       plan.reload(); setMode(undefined)
     } catch (error) { setError(errorMessage(error)) } finally { setBusy(false) }
   }
@@ -143,6 +148,7 @@ export function PlanPage() {
     }
   }
   return <div className="mx-auto max-w-3xl space-y-4"><Link to="/dashboard/plans">All plans</Link>
+    {notice && <p role="status" className="owner-save-status">{notice}</p>}
     <section className="panel"><h1>{data.name}</h1><p>{data.person} · {planStatus(data.status)}</p>
       <p>{data.kind === 'MONTHLY' ? data.paid_till ? 'Paid till ' + displayDate(data.paid_till) : 'No fee recorded yet'
         : data.sessions_left + ' sessions left · ' + data.free_to_book + ' free to book'}</p>

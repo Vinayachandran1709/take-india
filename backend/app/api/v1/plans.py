@@ -14,6 +14,7 @@ from app.models import (
     Booking,
     ClientPlan,
     ClientPlanService,
+    Customer,
     Merchant,
     MoneyEntry,
     Person,
@@ -35,6 +36,7 @@ from app.schemas.plans import (
     SessionAdjustment,
 )
 from app.services.change_policy import cancel_booking
+from app.services.consents import message_permission
 from app.services.customer_messages import add_message_task
 from app.services.next_visits import next_visit_cancelled
 from app.services.plans import (
@@ -528,8 +530,15 @@ async def decide_plan(
         await receive_plan_money(db, plan, merchant, payment, clock())
     else:
         raise AppError("INVALID_STATE", "This plan cannot receive a payment", 409)
+    result = {"status": plan.status}
+    if payload.action == "RECEIVED":
+        consent = await db.scalar(select(Customer.id).where(
+            Customer.merchant_id == merchant.id, Customer.id == plan.customer_id,
+            message_permission(),
+        ))
+        result["can_prepare_message"] = consent is not None
     await db.commit()
-    return {"status": plan.status}
+    return result
 
 
 @router.post("/plans/{plan_id}/money/{entry_id}/void")

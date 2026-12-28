@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
+import { MessageSheet, PLAN_NO_MESSAGE } from '../components/MessageSheet'
 import { SetupNotice } from '../components/SetupNotice'
 import { DayTimeline, type OwnerDay } from '../components/DayTimeline'
 import { api, errorMessage } from '../lib/api'
@@ -33,6 +34,7 @@ export function TodayPage() {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
+  const [message, setMessage] = useState<Attention>()
   const confirm = useConfirm()
   const add = useQuickAdd()
   const online = useOnline()
@@ -62,9 +64,12 @@ export function TodayPage() {
       : '/merchants/me/bookings/' + card.id + '/payment/' + (received ? 'received' : 'not-received')
     setBusy(card.id); setError('')
     try {
-      await api.post(endpoint, plan ? { action: received ? 'RECEIVED' : 'NOT_RECEIVED', due_id: card.due_id }
-        : received ? { received: true } : {})
-      setSaved(received ? 'Payment recorded.' : 'Payment marked not received.')
+      const {data} = await api.post<{can_prepare_message?: boolean}>(endpoint,
+        plan ? { action: received ? 'RECEIVED' : 'NOT_RECEIVED', due_id: card.due_id }
+          : received ? { received: true } : {})
+      if (plan && received && data.can_prepare_message === true) setMessage(card)
+      setSaved(plan && received && data.can_prepare_message === false ? PLAN_NO_MESSAGE
+        : received ? 'Payment recorded.' : 'Payment marked not received.')
       q.reload()
     } catch (failure) { setError(errorMessage(failure)) }
     finally { setBusy('') }
@@ -146,6 +151,8 @@ export function TodayPage() {
       </section>}
     </>}
     <SetupNotice/>
+    {message && <MessageSheet plan name={message.name} id={message.id} kind="PLAN_READY"
+      onClose={() => setMessage(undefined)} onTaskChanged={q.reload}/>}
     {saved && <p role="status" className="owner-save-status">{saved}</p>}
   </div>
 }

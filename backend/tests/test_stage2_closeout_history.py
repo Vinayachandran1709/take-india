@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
 from app.api.dependencies import get_clock, get_current_merchant
@@ -135,3 +136,30 @@ async def test_repeat_session_adjustment_changes_balance_once(v1_client, db, mon
     second = await v1_client.post(path + "/sessions", json=input)
     assert first.status_code == second.status_code == 200
     assert first.json() == second.json() == {"sessions_left": 2}
+
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_paid_plan_prepares_a_ready_message_only_with_consent(
+    v1_client, db, monkeypatch, allowed,
+):
+    owner, customer, _, path, _ = await session_fixture(v1_client, db, monkeypatch)
+    if not allowed:
+        customer.messages_stopped_at = customer.messages_ok_at + timedelta(seconds=1)
+        await db.commit()
+    paid = await v1_client.post(path + "/decision", json={
+        "action": "RECEIVED",
+        "payment": {"amount": "200", "method": "CASH", "request_id": str(uuid4())},
+    })
+    assert paid.status_code == 200
+    assert paid.json() == {"status": "ACTIVE", "can_prepare_message": allowed}
+    preview = await v1_client.post(path + "/message-preview", json={"kind": "PLAN_READY"})
+    if allowed:
+        assert preview.status_code == 200
+        assert preview.json()["text"].startswith(
+            f"Hi Local, Sample sessions at {owner.business_name} is active."
+        )
+        assert "is active. 2 sessions, use them by" in preview.json()["text"]
+    else:
+        assert preview.status_code == 409
+        assert preview.json()["error"]["code"] == "NO_CONSENT"
