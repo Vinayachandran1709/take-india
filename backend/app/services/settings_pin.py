@@ -49,7 +49,7 @@ OPEN_ROUTES = {
     "GET /merchants/me/share/group", "GET /merchants/me/share/choices",
     "GET /merchants/me/classes/{schedule_id}/{day}",
     "POST /merchants/me/classes/{schedule_id}/{day}/marks",
-    "POST /merchants/me/plans/{plan_id}/move-student", "POST /merchants/me/classes/workshops",
+    "POST /merchants/me/plans/{plan_id}/move-student",
     "GET /merchants/me/schedule-exceptions", "POST /merchants/me/schedule-exceptions/preview",
     "POST /merchants/me/schedule-exceptions/confirm",
     "GET /merchants/me/plans", "POST /merchants/me/plans", "GET /merchants/me/plans/{plan_id}",
@@ -59,6 +59,7 @@ OPEN_ROUTES = {
 }
 
 PROTECTED_ROUTES = {
+    "POST /merchants/me/classes/workshops",
     "PUT /merchants/me/setup/mark", "POST /merchants/me/setup/test/{booking_id}/cancel",
     "POST /merchants/me/setup/services",
     "GET /merchants/me/clients/export.csv", "GET /merchants/me/clients/example.csv",
