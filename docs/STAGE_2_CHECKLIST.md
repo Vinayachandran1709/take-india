@@ -341,7 +341,7 @@ Follow the [approved closeout](STAGE_2_CLOSEOUT_PROMPT.md). A line records a com
 - [x] Closeout 3.1 · Plan-ready draft on receipt · plans.decide_plan returns consent for a new receipt; TodayPage and PlansPage open PLAN_READY only with permission. Test test_paid_plan_prepares_a_ready_message_only_with_consent and guarded browser journeys.
 - [x] Closeout 3.2 · Grouped store class choices · public_plans.joinable_days and JoinPlanForm group recurring class days, show the minimum remaining and require a choice when applicable. PostgreSQL test_store_groups_three_weekdays_and_requires_one_available_day.
 - [x] Closeout 3.3 · Grouped timetable · SchedulesPage groups matching days and retains individual editors. update_batch_schedule validates the whole group and saves it atomically; PostgreSQL test_group_edit_changes_all_days_and_one_day_can_still_be_edited.
-- [ ] Closeout 3.4 · Grouped student move
+- [x] Closeout 3.4 · Grouped student move · MoveClassGroups groups days and the move API refuses full targets before commit. PostgreSQL test_moving_into_full_class_leaves_student_in_current_class and the existing marked-history move journey.
 - [ ] Closeout 3.5 · Copyable schedule updates
 - [ ] Closeout 3.6 · Sessions-plan absence follow-up
 - [ ] Closeout 3.7 · Retired public offers

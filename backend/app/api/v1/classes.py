@@ -442,6 +442,11 @@ async def move_student(
     db: DatabaseSession,
     clock: CurrentClock,
 ):
+    await tenant_lock(db, merchant)
+    await db.execute(select(BatchSchedule.id).where(
+        BatchSchedule.merchant_id == merchant.id,
+        BatchSchedule.id.in_(set(payload.old_batch_ids + payload.batch_ids)),
+    ).order_by(BatchSchedule.id).with_for_update())
     plan = await owned_plan(db, merchant, plan_id)
     now = clock()
     if (

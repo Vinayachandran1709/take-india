@@ -224,3 +224,30 @@ async def test_group_edit_changes_all_days_and_one_day_can_still_be_edited(
     saved = await v1_client.patch(f"{base}/{friday.id}", json={"max_capacity": 6})
     assert saved.status_code == 200
     assert [row["max_capacity"] for row in (await v1_client.get(base)).json()] == [5, 5, 6]
+
+
+
+async def test_moving_into_full_class_leaves_student_in_current_class(
+    v1_client, db, monkeypatch,
+):
+    owner, offering, monday, _, path = await setup_class(v1_client, db, monkeypatch)
+    full = BatchSchedule(
+        merchant_id=owner.id, service_id=offering.id, day_of_week=1,
+        start_time=time(15), end_time=time(16), max_capacity=1,
+    )
+    db.add(full)
+    await db.commit()
+    assert (await join(v1_client, path, batch_ids=[str(monday.id)])).status_code == 201
+    plan = await db.scalar(select(ClientPlan).where(ClientPlan.merchant_id == owner.id))
+    base = f"{OWNER}/plans/{plan.id}"
+    activated = await v1_client.post(base + "/decision", json={"action": "ACTIVATE"})
+    assert activated.status_code == 200
+    assert (await book_class(v1_client, offering, full)).status_code == 201
+    move = await v1_client.post(base + "/move-student", json={
+        "from_date": "2030-01-07", "old_batch_ids": [str(monday.id)], "batch_ids": [str(full.id)],
+    })
+    assert move.status_code == 409
+    assert move.json()["error"]["code"] == "BATCH_FULL"
+    choices = (await v1_client.get(base)).json()["batch_choices"]
+    assert len({day["group"] for day in choices}) == 2
+    assert {day["id"] for day in choices if day["dates"]} == {str(monday.id)}

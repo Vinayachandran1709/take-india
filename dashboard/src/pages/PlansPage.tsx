@@ -18,6 +18,7 @@ type Offer = { id: string; name: string; kind: 'MONTHLY' | 'SESSIONS'; price: st
   services: { id: string; title: string }[] }
 type Summary = { id: string; person: string; name: string; status: string; price: string; paid_till?: string }
 type PlanBatch = { id:string; service:string; day:number; time:string; teacher?:string; active:boolean;
+  group:string; end_time:string;
   dates:{from:string; to:string|null}[] }
 type OwnedPlan = Summary & { kind: Offer['kind']; ends_on?: string; sessions_left?: number; free_to_book?: number;
   covers_till?: string; due?: { id: string; status: string; amount: string; reference: string };
@@ -200,8 +201,21 @@ export function PlanPage() {
 }
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-function batchLabel(batch: PlanBatch) {
-  return [batch.service, weekdays[batch.day], displayTime(batch.time), batch.teacher].filter(Boolean).join(' · ')
+function MoveClassGroups({ batches, field }: { batches: PlanBatch[]; field: 'old' | 'new' }) {
+  const groups = new Map<string, PlanBatch[]>()
+  for (const batch of batches) {
+    const days = groups.get(batch.group) ?? []
+    days.push(batch)
+    groups.set(batch.group, days)
+  }
+  return <>{[...groups].map(([key, days]) => <div key={key} className="grid gap-1 rounded-xl border p-2">
+    <p className="font-semibold">{days[0].service} · {days.map(batch => weekdays[batch.day]).join(', ')}
+      {' · ' + displayTime(days[0].time) + '–' + displayTime(days[0].end_time)}
+      {days[0].teacher && ' · ' + days[0].teacher}</p>
+    {days.map(item => <label key={item.id} className="control-label">
+      <input type="checkbox" name={field} value={item.id}/> {weekdays[item.day]} · {displayTime(item.time)}
+    </label>)}
+  </div>)}</>
 }
 
 function MoveStudentSheet({ batches, path, onClose, onSaved }: {
@@ -243,15 +257,11 @@ function MoveStudentSheet({ batches, path, onClose, onSaved }: {
       <label>Move from this date<input type="date" min={today} value={from} required
         onChange={event => setFrom(event.target.value)}/></label>
       <fieldset key={'current-' + from} className="grid gap-2"><legend>Current class times</legend>
-        {current.map(item => <label key={item.id} className="control-label">
-          <input type="checkbox" name="old" value={item.id}/> {batchLabel(item)}
-        </label>)}
+        <MoveClassGroups batches={current} field="old"/>
         {!current.length && <p>No current class times on or after this date.</p>}
       </fieldset>
       <fieldset key={'target-' + from} className="grid gap-2"><legend>New class times</legend>
-        {target.map(item => <label key={item.id} className="control-label">
-          <input type="checkbox" name="new" value={item.id}/> {batchLabel(item)}
-        </label>)}
+        <MoveClassGroups batches={target} field="new"/>
         {!target.length && <p>No other class times are available.</p>}
       </fieldset>
       {error && <p role="alert">{error}</p>}

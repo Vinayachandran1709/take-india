@@ -446,7 +446,10 @@ async def plan_batch_choices(db, merchant, plan, now):
     )
     return [
         {"id": item.id, "service": service, "day": item.day_of_week,
-         "time": item.start_time, "teacher": teacher,
+         "time": item.start_time, "end_time": item.end_time, "teacher": teacher,
+         "group": ":".join(map(str, (
+             item.service_id, item.start_time, item.end_time, item.staff_member_id,
+         ))),
          "active": item.is_active and service_active, "dates": dates.get(item.id, [])}
         for item, service, teacher, service_active in rows
     ]
