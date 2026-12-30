@@ -1,0 +1,80 @@
+# Release 3 checklist
+
+Source: `docs/RELEASE_3_PROMPT.md`. Branch `claude/release-3`, started from `4793866`.
+A line is ticked only when its named test passed.
+
+## Section 1. Set-up
+- [x] 1.1 Worktree `typein-release-3`, branch `claude/release-3` from `4793866`
+- [x] 1.2 Prompt saved as `docs/RELEASE_3_PROMPT.md`; `CLAUDE.md` saved
+- [x] 1.3 This checklist
+- [ ] 1.5 One additive migration `10ac00000009`; upgrade and downgrade rehearsed
+- [ ] 1.6 Staging and production SQL files with guards, both guards tested locally
+
+## Section 2. Fixes
+- [ ] 2.1 Service edits change only the fields that were sent
+- [ ] 2.2 Two Subscribe requests return one subscription
+- [ ] 2.3 Deleting a business cancels its Razorpay subscription first
+- [ ] 2.4 Plan payment saves the amount the owner entered
+- [ ] 2.5 Ending a plan with a payment waiting is refused
+- [ ] 2.6 "Entered by mistake" never re-opens an ended or declined plan
+- [ ] 2.7 A declined plan request can still report an open payment
+- [ ] 2.8 Quick add, Add another starts empty
+- [ ] 2.9 Removing staff with future bookings is refused with number and link
+- [ ] 2.10 Class change asks for a new preview when seats or bookings changed
+- [ ] 2.11 A public booking cannot turn offers on again
+- [ ] 2.12 Plan booking has a request id
+- [ ] 2.13 Short server errors never close the dashboard or a form
+- [ ] 2.14 Database tests run only against a local disposable database
+- [ ] 2.15 `deploy-vercel.ps1` refuses to run
+- [ ] 2.16 Job errors reach Sentry; failed alerts fail the run
+- [ ] 2.17 Failed trial reminders are tried again, never sent twice
+- [ ] 2.18 Login limits per account that survive a deploy
+- [ ] 2.19 Password reset ends every session
+- [ ] 2.20 Push safety reported (read only)
+
+## Section 3. Demo stores
+- [ ] 3.0 `/demo` page with nine cards, Start free trial and the marketing tag
+- [ ] 3.1 `is_demo_store`; names starting with `demo` reserved
+- [ ] 3.2 Demo bar on every demo page; not indexed
+- [ ] 3.3 Never locks; left out of alerts, reports, reminders, emails and counts
+- [ ] 3.4 No UPI ID, QR code or UPI button
+- [ ] 3.5 Demo Customer and reserved number, visitor limit
+- [ ] 3.6 Two labelled previews; claimed payment accepted by itself
+- [ ] 3.7 Daily step: old bookings removed, workshops 7 to 21 days ahead
+- [ ] 3.8 Invented names, safe content, image sources in `docs/DEMO_IMAGES.md`
+- [ ] 3.9 One repeatable command that refuses other businesses
+- [ ] 3.10 Nine stores tested at 390 px and 1280 px
+
+## Section 4. Help button
+- [ ] 4.1 Top bar on phone, side menu on desktop
+- [ ] 4.2 Sign-in, sign-up, set-up steps, Billing, locked page, error page
+- [ ] 4.3 Message text without customer data
+- [ ] 4.4 44 px, screen reader label, not on stores
+
+## Section 5. Subscription safety
+- [ ] 5.1 Manual access with record and command
+- [ ] 5.2 Billing page message when checkout cannot open
+- [ ] 5.3 Read-only Razorpay check and the failed test debit explained
+- [ ] 5.4 Razorpay test account journey on staging
+
+## Section 6. Small improvements
+- [ ] 6.1 Pricing page and header: Start free trial
+- [ ] 6.2 Staff hours for every business with staff
+- [ ] 6.3 Clients: Add client
+- [ ] 6.4 Client page: Give a plan
+- [ ] 6.5 Payment names UPI, Cash, Card, Other
+- [ ] 6.6 Old documents updated or marked
+- [ ] 6.7 Plans page: all plans, search
+
+## Section 7. Owner alerts
+- [ ] 7.1 Newer templates on staging, five alerts, email fallback, way back
+
+## Section 8. Checks
+- [ ] 8.1 All existing checks on one clean commit
+- [ ] 8.2 New tests for every change
+- [ ] 8.3 Nine business journeys
+- [ ] 8.4 Screens at 360, 390 and 1280 px
+- [ ] 8.5 Whole diff read again
+- [ ] 8.6 Staging release and journeys
+
+## Notes
