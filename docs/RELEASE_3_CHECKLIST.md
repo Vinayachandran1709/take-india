@@ -20,7 +20,7 @@ A line is ticked only when its named test passed.
 - [x] 2.7 A declined plan request can still report an open payment: `test_declined_request_can_still_report_an_open_payment`
 - [x] 2.8 Quick add, Add another starts empty: `Release 3 Add another starts an empty booking and keeps only the day`
 - [x] 2.9 Removing staff with future bookings is refused with number and link: `test_staff_with_future_bookings_cannot_be_removed`, `Release 3 staff with future bookings stay and the owner sees which bookings`
-- [ ] 2.10 Class change asks for a new preview when seats or bookings changed
+- [x] 2.10 Class change asks for a new preview when seats or bookings changed: `test_class_change_asks_for_a_new_preview_when_seats_changed`
 - [ ] 2.11 A public booking cannot turn offers on again
 - [ ] 2.12 Plan booking has a request id
 - [ ] 2.13 Short server errors never close the dashboard or a form

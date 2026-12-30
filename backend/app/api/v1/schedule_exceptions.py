@@ -305,10 +305,11 @@ async def keep_session(db, merchant, plan, operation, batch, affected, now):
     )
 
 
-def preview_fingerprint(operation, plan, old, batch, affected):
+def preview_fingerprint(operation, plan, old, batch, affected, effect):
     return digest(
         {
             "operation": operation.model_dump(mode="json"),
+            "effect": effect,
             "plan": vars(plan),
             "old": None
             if old is None
@@ -347,6 +348,24 @@ def preview_fingerprint(operation, plan, old, batch, affected):
     )
 
 
+async def preview_effect(db, merchant, plan, operation, batch, affected, now):
+    """What the owner is told: monthly students, used seats, and whether bookings stay."""
+    students = seats = 0
+    if batch is not None:
+        students = (await scheduled_students(
+            db, merchant.id, [batch.id], plan.booking_date,
+        )).get(batch.id, 0)
+    if batch is not None and plan.kind != "EXTRA_SESSION":
+        seats = (await class_seat_counts(
+            db, merchant.id, [batch.id], plan.booking_date, now,
+        ))[batch.id][0]
+    return {
+        "students": students,
+        "seats": int(seats),
+        "keep_bookings": await keep_session(db, merchant, plan, operation, batch, affected, now),
+    }
+
+
 @router.get("")
 async def list_exceptions(
     merchant: CurrentMerchant,
@@ -381,15 +400,13 @@ async def preview_exception(
     now = require_aware_utc(clock())
     plan, old, batch = await plan_operation(db, merchant, operation, now)
     affected = await affected_bookings(db, merchant, plan, old, operation, now)
-    students = (await scheduled_students(
-        db, merchant.id, [batch.id], plan.booking_date,
-    )).get(batch.id, 0) if batch is not None else 0
+    effect = await preview_effect(db, merchant, plan, operation, batch, affected, now)
     return {
-        "students": students,
-        "keep_bookings": await keep_session(db, merchant, plan, operation, batch, affected, now),
+        "students": effect["students"],
+        "keep_bookings": effect["keep_bookings"],
         "operation": operation.model_dump(mode="json"),
         "change": ExceptionDraft.model_validate(vars(plan)).model_dump(mode="json"),
-        "preview_hash": preview_fingerprint(operation, plan, old, batch, affected),
+        "preview_hash": preview_fingerprint(operation, plan, old, batch, affected, effect),
         "affected": [
             {
                 "id": str(booking.id),
@@ -435,7 +452,8 @@ async def confirm_exception(
     now = require_aware_utc(clock())
     plan, old, batch = await plan_operation(db, merchant, operation, now)
     affected = await affected_bookings(db, merchant, plan, old, operation, now, lock=True)
-    if preview_fingerprint(operation, plan, old, batch, affected) != payload.preview_hash:
+    effect = await preview_effect(db, merchant, plan, operation, batch, affected, now)
+    if preview_fingerprint(operation, plan, old, batch, affected, effect) != payload.preview_hash:
         raise AppError(
             "STALE_PREVIEW",
             "Affected bookings or the schedule changed. Preview again.",
@@ -478,7 +496,7 @@ async def confirm_exception(
             is_active=True,
         )
         db.add(result)
-    kept = await keep_session(db, merchant, plan, operation, batch, affected, now)
+    kept = effect["keep_bookings"]
     for booking, _ in affected:
         if kept and plan.kind != "BLOCK_HOURS":
             booking.staff_member_id = (
