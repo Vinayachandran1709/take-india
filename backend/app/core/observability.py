@@ -51,6 +51,19 @@ def initialize_error_reporting(settings):
     _capture = sentry_sdk.capture_exception
 
 
+def report_job_error(error):
+    """Send one job problem and wait for it, because the process ends right after."""
+    if _capture is None:
+        return
+    try:
+        import sentry_sdk
+
+        _capture(error)
+        sentry_sdk.flush(timeout=5)
+    except Exception:
+        logger.warning("Error reporting unavailable")
+
+
 class PrivateErrorBoundary:
     def __init__(self, app):
         self.app = app

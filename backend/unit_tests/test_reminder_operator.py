@@ -22,6 +22,7 @@ def settings(**changes):
         trial_reminder_merchant_slug="synthetic-studio",
         trial_reminder_test_recipient="owner@example.test",
         trial_reminder_delivery_enabled=False,
+        sentry_dsn=None,
     )
     return SimpleNamespace(**(values | changes))
 

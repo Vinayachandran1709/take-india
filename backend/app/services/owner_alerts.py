@@ -409,7 +409,7 @@ async def deliver_owner_alert(alert_id):
         return values["status"]
     except Exception:
         logger.warning("Owner alert delivery could not complete")
-        return "skipped"
+        return "error"
 
 
 def fallback_eligible(now):

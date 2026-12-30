@@ -6,6 +6,18 @@ import json
 import os
 
 
+class OwnerAlertJobFailed(Exception):
+    """Carries no details: counts are in the job log."""
+
+
+FAILURES = ("queued", "email_unconfirmed", "error", "attempts_exhausted")
+
+
+def exit_code(counts):
+    """An alert that reached nobody in this run is a failure, also when it will be retried."""
+    return int(any(counts.get(name) for name in FAILURES))
+
+
 def arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -47,14 +59,15 @@ async def run_operator(settings, args):
         return 2, {"mode": "refused", "ready": False}
     try:
         now = utc_now()
+        exhausted = 0
         if args.deliver_due:
             # Finish the queue sweep before taking merchant and booking locks.
             async with SessionLocal() as db, db.begin():
-                await db.execute(update(MessageLog).where(
+                exhausted = (await db.execute(update(MessageLog).where(
                     MessageLog.kind.is_not(None), MessageLog.status == "queued",
                     MessageLog.attempts == 5, MessageLog.locked_until < now,
                 ).values(status="failed", error_code="attempts_exhausted",
-                         locked_until=None, next_attempt_at=None))
+                         locked_until=None, next_attempt_at=None))).rowcount
                 await db.execute(update(MessageLog).where(
                     MessageLog.kind.is_not(None), MessageLog.payload.is_not(None),
                     MessageLog.created_at <= now - FALLBACK_AGE,
@@ -90,8 +103,9 @@ async def run_operator(settings, args):
             }
         counts = dict.fromkeys((
             "sent", "queued", "emailed", "resolved", "email_unconfirmed", "skipped",
-            "reminders_created",
+            "error", "reminders_created",
         ), 0)
+        counts["attempts_exhausted"] = exhausted
         counts["reminders_created"] = reminders
         counts["morning_created"] = morning
         counts["reports_created"] = reports
@@ -99,8 +113,7 @@ async def run_operator(settings, args):
             counts[await deliver_owner_alert(identifier)] += 1
         for identifier in fallback:
             counts[await fallback_outcome(identifier)] += 1
-        code = int(counts["email_unconfirmed"] > 0)
-        return code, {"mode": "delivery", **counts}
+        return exit_code(counts), {"mode": "delivery", **counts}
     finally:
         await engine.dispose()
 
@@ -108,11 +121,18 @@ async def run_operator(settings, args):
 async def main(argv=None):
     args = arguments(argv)
     os.environ["TAKE_INDIA_ENV_FILE"] = ""
+    from app.core import observability
+
     try:
         from app.core.config import get_settings
 
-        code, report = await run_operator(get_settings(), args)
-    except Exception:
+        settings = get_settings()
+        observability.initialize_error_reporting(settings)
+        code, report = await run_operator(settings, args)
+        if code:
+            observability.report_job_error(OwnerAlertJobFailed())
+    except Exception as error:
+        observability.report_job_error(error)
         code, report = 2, {"mode": "refused", "ready": False}
     print(json.dumps(report, sort_keys=True))
     return code
