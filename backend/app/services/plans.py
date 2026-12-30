@@ -223,7 +223,9 @@ async def receive_plan_money(db, plan, merchant, payment, now):
         "sessions_total": plan.sessions_total,
         "status": plan.status,
     }
-    if plan.kind == "MONTHLY":
+    if plan.status == "ENDED":
+        pass  # Money reported after the end is recorded, but the plan stays ended.
+    elif plan.kind == "MONTHLY":
         proposed = payment.covers_till or covers_till(plan)
         lower = plan.paid_till + timedelta(days=1) if plan.paid_till else plan.starts_on
         if proposed < lower:
@@ -236,7 +238,8 @@ async def receive_plan_money(db, plan, merchant, payment, now):
         plan.sessions_total += plan.sessions
         renewed = today + timedelta(days=plan.valid_days)
         plan.ends_on = max(plan.ends_on or renewed, renewed)
-    plan.status = "ACTIVE"
+    if plan.status != "ENDED":
+        plan.status = "ACTIVE"
     db.add(
         MoneyEntry(
             **({"id": entry_id} if entry_id else {}),
