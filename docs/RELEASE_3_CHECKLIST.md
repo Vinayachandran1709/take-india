@@ -98,7 +98,7 @@ A line is ticked only when its named test passed.
 - [ ] 8.1 All existing checks on one clean commit
 - [ ] 8.2 New tests for every change
 - [ ] 8.3 Nine business journeys
-- [ ] 8.4 Screens at 360, 390 and 1280 px
+- [x] 8.4 Screens at 360, 390 and 1280 px with long names and open keyboard: 22 screens looked at; found the store buttons on two rows at 360 px, fixed: `the store buttons stay on one row on a small phone`
 - [x] 8.5 Whole diff read again by two fresh reviewers: 12 faults found, all fixed; tests named in commit `adf8e59`
 - [ ] 8.6 Staging release and journeys
 

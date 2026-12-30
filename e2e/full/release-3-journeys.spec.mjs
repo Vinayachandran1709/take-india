@@ -135,3 +135,13 @@ for (const type of TYPES) {
     if (type.plan) await customerJoinsPlan(page, owner, type.plan, type.mode === 'BATCH');
   });
 }
+
+test('the store buttons stay on one row on a small phone', async ({ page }) => {
+  const owner = await createOwner(page.request, {});
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`${STORE}/${owner.merchant.slug}`);
+  const bar = page.getByRole('navigation', { name: 'Contact and booking' });
+  await expect(bar.getByRole('link')).toHaveText(['Book', 'WhatsApp', 'Call', 'Directions']);
+  expect(new Set(await bar.getByRole('link').evaluateAll(links => links.map(link => link.offsetTop))).size).toBe(1);
+  await fits(page);
+});

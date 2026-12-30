@@ -14,7 +14,7 @@ export function StorefrontHeader({ storefront }: { storefront: Storefront }) {
             {publicImage(storefront.merchant.logo_url) ? <Image src={publicImage(storefront.merchant.logo_url)!} width={44} height={44} unoptimized referrerPolicy="no-referrer" alt="" className="size-11 rounded-2xl object-cover" /> : <Sparkles aria-hidden="true" size={20} />}
           </span>
           <span className="min-w-0">
-            <span className="block [overflow-wrap:anywhere] text-2xl font-bold tracking-tight sm:text-3xl">
+            <span className="block [overflow-wrap:anywhere] text-xl font-bold tracking-tight sm:text-3xl">
               {storefront.merchant.business_name}
             </span>
             {storefront.merchant.address && <span className="flex items-start gap-1 text-xs text-[var(--muted)]">

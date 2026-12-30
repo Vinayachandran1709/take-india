@@ -25,9 +25,9 @@ export function BusinessDetails({ storefront }: { storefront: Storefront }) {
 export function BusinessActions({ merchant, bookHref }: { merchant: Storefront["merchant"]; bookHref: string }) {
   const phone = merchant.phone_number?.replace(/[^0-9+]/g, "");
   const map = directions(merchant);
-  return <nav aria-label="Contact and booking" className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap justify-center gap-2 border-t border-[var(--border)] bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm font-semibold">
-    {merchant.accepting_bookings && <a className="rounded-xl bg-[var(--brand)] px-4 py-3 text-white" href={bookHref}>Book</a>}
-    {phone && <><a className="rounded-xl border border-[var(--border)] px-4 py-3" href={`https://wa.me/${phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">WhatsApp</a><a className="rounded-xl border border-[var(--border)] px-4 py-3" href={`tel:${phone}`}>Call</a></>}
-    {map && <a className="rounded-xl border border-[var(--border)] px-4 py-3" href={map} target="_blank" rel="noopener noreferrer">Directions</a>}
+  return <nav aria-label="Contact and booking" className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap justify-center gap-1.5 sm:gap-2 border-t border-[var(--border)] bg-white px-2 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm font-semibold">
+    {merchant.accepting_bookings && <a className="rounded-xl bg-[var(--brand)] px-3 py-3 sm:px-4 text-white" href={bookHref}>Book</a>}
+    {phone && <><a className="rounded-xl border border-[var(--border)] px-3 py-3 sm:px-4" href={`https://wa.me/${phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">WhatsApp</a><a className="rounded-xl border border-[var(--border)] px-3 py-3 sm:px-4" href={`tel:${phone}`}>Call</a></>}
+    {map && <a className="rounded-xl border border-[var(--border)] px-3 py-3 sm:px-4" href={map} target="_blank" rel="noopener noreferrer">Directions</a>}
   </nav>;
 }
