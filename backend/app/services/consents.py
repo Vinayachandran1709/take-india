@@ -15,6 +15,13 @@ def offers_consent(customer):
     return bool(customer.offers_opt_in_at and not customer.offers_opt_out_at)
 
 
+def allow_offers_from_form(customer, now, version):
+    """A public form proves no phone, so it cannot undo an earlier stop."""
+    if customer.offers_opt_out_at is None:
+        customer.offers_opt_in_at = now
+        customer.offers_opt_in_version = version
+
+
 def message_permission():
     return Customer.messages_ok_at.is_not(None) & or_(
         Customer.messages_stopped_at.is_(None),

@@ -44,6 +44,7 @@ from app.services.booking_rules import (
     require_appointment_notice,
     require_booking_window,
 )
+from app.services.consents import allow_offers_from_form
 from app.services.custom_fields import validate_custom_field_responses
 from app.services.money_entries import record_booking_money, visit_snapshot
 from app.services.next_visits import next_visit_booked
@@ -642,9 +643,7 @@ async def initiate_booking(
         customer.messages_ok_at = now_utc
         customer.messages_ok_version = CONSENT_TEXT_VERSION
     if not manual and getattr(payload, "offers_consent", False):
-        customer.offers_opt_in_at = now_utc
-        customer.offers_opt_in_version = CONSENT_TEXT_VERSION
-        customer.offers_opt_out_at = None
+        allow_offers_from_form(customer, now_utc, CONSENT_TEXT_VERSION)
     person = None
     guest_names = getattr(payload, "guest_names" if manual else "attendee_names", ())
     if v1_offline:
@@ -711,7 +710,9 @@ async def initiate_booking(
             "customer_id": customer.id,
             "source": "PLAN" if requested_plan else ("OWNER" if manual else "STORE"),
             "client_plan_id": requested_plan,
-            "request_id": getattr(payload, "request_id", None) if manual else None,
+            "request_id": (
+                getattr(payload, "request_id", None) if manual and not plan_public else None
+            ),
             "person_id": person.id if person is not None else None,
             "seats": seats,
             "whatsapp_consent_at": now_utc if payload.whatsapp_consent else None,
