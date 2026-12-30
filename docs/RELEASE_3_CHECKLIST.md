@@ -90,14 +90,15 @@ A line is ticked only when its named test passed.
 - [x] A6 Command and SQL query with the founder's numbers: backend/tests/test_release3_affiliate.py test_numbers_are_read_only
 - [x] A6b Commission: Rs 1,000 for each of the first 6 captured payments of a business, by creator and month; refunds do not count: `backend/app/jobs/affiliate_commission.sql`, backend/tests/test_release3_affiliate.py test_commission_is_1000_for_each_of_the_first_six_payments, test_a_new_subscription_continues_the_count, test_refunded_and_failed_payments_do_not_count, test_commission_is_split_by_creator_and_indian_month, test_a_refund_of_any_month_is_saved_and_lowers_the_commission
 - [x] T1 Free trial 7 days; started trials and reminders unchanged; `BILLING_TRIAL_DAYS` changes only with the new code: backend/unit_tests/test_onboarding.py test_new_trial_is_seven_days_and_a_started_trial_keeps_its_end, backend/unit_tests/test_production_safety.py test_production_trial_policy_accepts_seven_days_and_rejects_old_override, backend/unit_tests/test_trial_reminders.py, e2e/mocked/flows.spec.mjs, docs/RELEASE_3_PRODUCTION_PLAN.md
-- [ ] A7 Tests 1 to 7
+- [x] A7 Tests 1 to 7, with a fake ReferralRocket server only (no test campaign exists): e2e/mocked/release-3-partner.spec.mjs and backend/tests/test_release3_affiliate.py, all passed on `f962ad4`
+- [x] W1 Way back for production: `docs/migrations/release_3_production_rollback.sql` and `docs/RELEASE_3_PRODUCTION_PLAN.md`. Run on disposable PostgreSQL on 30 December: the schema equals a fresh `10ac00000008`, old rows unchanged; refused with every kind of Release 3 data, on staging, on the wrong schema and on a busy table, each time without a change
 - [ ] A8 Report
 
 ## Section 7. Owner alerts
 - [ ] 7.1 Newer templates on staging, five alerts, email fallback, way back
 
 ## Section 8. Checks
-- [x] 8.1 All existing checks on one clean commit: `30f3da1`; lint and types clean, 511 unit, 42 waitlist, 511 database-free, 56 Node, 297 PostgreSQL, 142 mocked, 14 acceptance, 188 full browser (19 of them skipped on the second screen size on purpose), three rehearsals, release gates
+- [x] 8.1 All existing checks on one clean commit: `f962ad4`; lint and types clean, 117 gates, 513 unit, 42 waitlist, 513 database-free, 56 Node, 302 PostgreSQL, 142 mocked, 14 acceptance and 188 full browser (19 skipped on purpose on the second screen size), three schema rehearsals
 - [x] 8.2 New tests for every change: named at each point above
 - [x] 8.3 Nine business journeys: `e2e/full/release-3-journeys.spec.mjs`, on both screen sizes
 - [x] 8.4 Screens at 360, 390 and 1280 px with long names and open keyboard: 22 screens looked at; found the store buttons on two rows at 360 px, fixed: `the store buttons stay on one row on a small phone`
