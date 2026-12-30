@@ -14,7 +14,7 @@ A line is ticked only when its named test passed.
 - [x] 2.1 Service edits change only the fields that were sent: `test_partial_service_save_changes_only_the_sent_field`
 - [x] 2.2 Two Subscribe requests return one subscription: `test_two_subscribe_requests_return_the_same_subscription`
 - [x] 2.3 Deleting a business cancels its Razorpay subscription first: `test_deleting_a_business_cancels_its_subscription`, `test_business_stays_when_its_subscription_cannot_be_cancelled`
-- [ ] 2.4 Plan payment saves the amount the owner entered
+- [x] 2.4 Plan payment saves the amount the owner entered: `test_plan_payment_saves_the_amount_the_owner_entered`
 - [ ] 2.5 Ending a plan with a payment waiting is refused
 - [ ] 2.6 "Entered by mistake" never re-opens an ended or declined plan
 - [ ] 2.7 A declined plan request can still report an open payment

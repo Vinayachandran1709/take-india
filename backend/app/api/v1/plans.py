@@ -75,6 +75,10 @@ async def owned_plan(db, merchant, plan_id):
     return item
 
 
+def payment_waiting():
+    return AppError("PAYMENT_WAITING", "Check the payment first.", 409)
+
+
 async def offer_details(db, owner_id, *, public=False):
     query = select(PlanOffer).where(PlanOffer.merchant_id == owner_id)
     if public:
@@ -488,9 +492,11 @@ async def decide_plan(
     dues = select(PlanDue).where(
         PlanDue.client_plan_id == plan.id, PlanDue.merchant_id == merchant.id,
     )
-    if accepts_request and plan.status == "REQUESTED" and schedules and not payload.over_capacity:
+    if (accepts_request and plan.status in {"REQUESTED", "DECLINED"} and schedules
+            and not payload.over_capacity):
         live_payment = dues.with_only_columns(PlanDue.id).where(open_due(clock())).limit(1)
-        if not await db.scalar(live_payment):
+        # An open payment holds the seats of a request, but not of a declined one.
+        if plan.status == "DECLINED" or not await db.scalar(live_payment):
             await check_request_seats(db, merchant, plan, schedules, clock())
     if payload.due_id:
         if payload.action not in {"RECEIVED", "NOT_RECEIVED"}:
@@ -505,7 +511,10 @@ async def decide_plan(
     else:
         due = await db.scalar(dues.where(PlanDue.status == "CLAIMED")
                               .order_by(PlanDue.created_at.desc()).limit(1).with_for_update())
+    if payload.action == "DECLINE" and due:
+        raise payment_waiting()
     if payload.action in {"NOT_RECEIVED", "DECLINE"}:
+        # Declining leaves an unexpired payment open, so a customer who paid can still say so.
         if due:
             due.status, due.closed_at = "NOT_RECEIVED", clock()
         if plan.status == "REQUESTED":
@@ -516,12 +525,11 @@ async def decide_plan(
         if plan.status != "REQUESTED" or due:
             raise AppError("INVALID_STATE", "Record the verified decision for this plan", 409)
         activate_without_payment(plan)
-    elif plan.status in {"ACTIVE", "REQUESTED"}:
+    elif plan.status in {"ACTIVE", "REQUESTED"} or due:
         if due:
-            method = payload.payment.method if payload.payment else "UPI"
             payment = PlanReceipt(
-                amount=due.amount,
-                method=method,
+                amount=payload.payment.amount if payload.payment else due.amount,
+                method=payload.payment.method if payload.payment else "UPI",
                 request_id=due.id,
                 covers_till=payload.payment.covers_till if payload.payment else None,
             )
@@ -581,11 +589,13 @@ async def void_plan_payment(
     plan.paid_till = (
         date.fromisoformat(entry.before["paid_till"]) if entry.before["paid_till"] else None
     )
-    plan.ends_on = (
-        date.fromisoformat(entry.before["ends_on"]) if entry.before["ends_on"] else None
-    )
     plan.sessions_total = entry.before["sessions_total"]
-    plan.status = entry.before["status"]
+    if plan.status not in {"ENDED", "DECLINED"}:
+        # A closed plan keeps its status and last day: only the payment was a mistake.
+        plan.ends_on = (
+            date.fromisoformat(entry.before["ends_on"]) if entry.before["ends_on"] else None
+        )
+        plan.status = entry.before["status"]
     await db.commit()
     return {"status": plan.status}
 
@@ -641,6 +651,11 @@ async def end_plan(
         raise AppError(
             "INVALID_DATE", "Choose today or a later last day for an active plan", 400
         )
+    if await db.scalar(select(PlanDue.id).where(
+        PlanDue.merchant_id == merchant.id, PlanDue.client_plan_id == plan.id,
+        PlanDue.status == "CLAIMED",
+    ).limit(1)):
+        raise payment_waiting()
     affected = await future_plan_visits(db, merchant, plan, now, after=payload.last_day)
     ids = {item.id for item in affected}
     keep, cancel = set(payload.keep), set(payload.cancel)
