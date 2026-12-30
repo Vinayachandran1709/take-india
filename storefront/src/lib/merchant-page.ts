@@ -40,7 +40,7 @@ export function merchantMetadata(storefront: Storefront, service?: Storefront["s
   const description = service?.description || `Book ${verticalNames[m.business_vertical ?? ""]?.toLowerCase() || "services and classes"} with ${m.business_name}${m.city ? ` in ${m.city}` : ""}. View availability and booking policies.`;
   const url = `${SITE_CONFIG.SITE_URL}/${encodeURIComponent(m.slug)}${service ? `/services/${service.id}` : ""}`;
   const image = publicImage(m.cover_image_url) || publicImage(m.logo_url);
-  return { title: `${title} | typein`, description, alternates: { canonical: url },
+  return { title: `${title} | typein`, description, ...(m.is_demo_store ? { robots: { index: false, follow: false } } : {}), alternates: { canonical: url },
     openGraph: { title, description, url, type: "website", ...(image ? { images: [image] } : {}) } };
 }
 

@@ -8,9 +8,10 @@ import { TimeInput } from '@/components/time-input';
 import axios from "axios";
 import Link from "next/link";
 import { CalendarDays, LoaderCircle } from "lucide-react";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { apiBaseUrl } from "@/lib/api";
+import { DemoPreviews } from "@/components/demo-previews";
 import { PaymentChecking } from "@/components/payment-checking";
 import { PaymentPanel } from "@/components/payment-panel";
 import { PaymentTerms } from "@/components/payment-terms";
@@ -43,6 +44,8 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  const showDemoState = useCallback((data: ManagedBooking) => setBooking(data), []);
 
   async function stopUpdates() {
     if (busy) return;
@@ -177,11 +180,13 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
       {booking.booking_status === "PAYMENT_UNDER_REVIEW" && <PaymentChecking business={booking.business_name} phone={booking.business_phone}
         vertical={booking.business_vertical} service={booking.service_title} day={booking.booking_date} start={booking.start_time}
         name={booking.customer_name} amount={booking.amount_to_pay} reference={booking.booking_reference} />}
+      {initialBooking.demo_previews && <DemoPreviews<ManagedBooking> token={token} initial={initialBooking.demo_previews}
+        version={[booking.booking_status, booking.booking_date, booking.start_time].join()} onUpdate={showDemoState} />}
       {booking.refund_resolution === "retained" && <p>Advance retained under the cancellation policy you accepted.</p>}
       {booking.booking_status === "EXPIRED" && <p className="mt-4">This hold expired. Do not pay; contact the business if you already paid.</p>}
 
-      {booking.whatsapp_updates_enabled && <button type="button" disabled={!hydrated || busy} onClick={() => void stopUpdates()} className="mt-5 rounded-xl border border-[var(--border)] px-4 py-3 font-semibold">Stop WhatsApp messages from {booking.business_name}</button>}
-      {message && <p role="status" className="mt-5 rounded-2xl border border-[#b8dbc8] bg-[#f3fbf6] p-4 text-[var(--brand)]">{message}</p>}
+      {!booking.demo_previews && booking.whatsapp_updates_enabled && <button type="button" disabled={!hydrated || busy} onClick={() => void stopUpdates()} className="mt-5 rounded-xl border border-[var(--border)] px-4 py-3 font-semibold">Stop WhatsApp messages from {booking.business_name}</button>}
+      {message && <p role="status" className="mt-5 rounded-2xl border border-[var(--brand)]/30 bg-[var(--brand-soft)] p-4 text-[var(--brand)]">{message}</p>}
       {error && <p role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</p>}
 
       {locked && booking.booking_status === "CONFIRMED" && (
@@ -219,7 +224,7 @@ export function ManageClient({ token, initialBooking }: { token: string; initial
           ) : availabilityState === "ready" && slots.length > 0 ? (
             <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Available times">
               {slots.map((slot) => (
-                <button key={`${slot.start_time}-${slot.batch_schedule_id ?? ""}`} type="button" disabled={!hydrated} aria-pressed={selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "")} onClick={() => { setSelectedStart(slot.start_time.slice(0, 5)); setSelectedBatch(slot.batch_schedule_id ?? ""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "") ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
+                <button key={`${slot.start_time}-${slot.batch_schedule_id ?? ""}`} type="button" disabled={!hydrated} aria-pressed={selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "")} onClick={() => { setSelectedStart(slot.start_time.slice(0, 5)); setSelectedBatch(slot.batch_schedule_id ?? ""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedStart === slot.start_time.slice(0, 5) && selectedBatch === (slot.batch_schedule_id ?? "") ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--border)]"}`}>
                   {displayTime(slot.start_time)}{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}
                 </button>
               ))}

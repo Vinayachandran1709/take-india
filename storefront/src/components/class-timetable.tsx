@@ -41,7 +41,7 @@ export function ClassTimetable({ slug, services, today, lastDate, timezone }: { 
         const value = new Date(today + "T12:00:00Z");
         value.setUTCDate(value.getUTCDate() + offset);
         const key = value.toISOString().slice(0,10);
-        return <button type="button" key={key} className="min-h-11 rounded-lg border px-1 aria-pressed:bg-[#edf7f1]"
+        return <button type="button" key={key} className="min-h-11 rounded-lg border px-1 aria-pressed:bg-[var(--brand-soft)]"
           disabled={!hydrated || Boolean(lastDate && key>lastDate)} aria-pressed={key===date}
           onClick={() => {if (key!==date) {setDate(key);setRows([]);setState("loading");setTeacher("");}}}>
           {offset===0 ? "Today" : value.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",timeZone:"UTC"})}

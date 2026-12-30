@@ -51,6 +51,14 @@ export function PaymentPanel({ payment, expiresAt, serverNow, token, business, o
       } else setMessage("We could not save this. Refresh the page before you try again.");
     } finally { setBusy(false); }
   }
+  if (payment.mode === "DEMO") return <section className="mt-5 rounded-2xl border border-[var(--border)] bg-white p-5">
+    <h2 className="text-xl font-bold">{expired ? "This hold has expired" : "Pay " + rupees(payment.amount) + " to confirm"}</h2>
+    {!expired && <>
+      <p className="mt-3">In a real store your customer pays your UPI ID here. This is a demo, do not pay.</p>
+      <button type="button" disabled={!hydrated || busy} onClick={() => void claim()} className="mt-4 min-h-11 rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white disabled:opacity-50">{busy ? "Recording…" : "I've paid (demo)"}</button>
+    </>}
+    {message && <p role="status" className="mt-3 text-sm">{message}</p>}
+  </section>;
   return <section className="mt-5 rounded-2xl border border-[var(--border)] bg-white p-5">
     <h2 className="text-xl font-bold">{expired ? "This hold has expired" : "Pay " + rupees(payment.amount) + " to confirm"}</h2>
     {expired ? <p className="mt-3">Do not pay using these instructions. Contact the business if you already paid; this booking is not confirmed.</p> : <>

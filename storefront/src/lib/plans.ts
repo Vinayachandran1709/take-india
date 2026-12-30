@@ -1,5 +1,5 @@
 import { apiBaseUrl } from "./api";
-import type { PaymentInstructions } from "./types";
+import type { DemoPreviews, PaymentInstructions } from "./types";
 
 export type PlanOffer = {
   id: string; name: string; kind: "MONTHLY" | "SESSIONS"; price: string;
@@ -9,6 +9,7 @@ export type PlanPayment = {
   payment?: PaymentInstructions | null; expires_at?: string | null; server_now: string; status: string;
 };
 export type PrivatePlan = {
+  demo_previews?: DemoPreviews | null;
   name: string; business_name: string; person: string; customer_name: string; customer_phone: string;
   price: string; status: string; slug: string; today?: string; paid_till?: string; kind: PlanOffer["kind"];
   due?: { status: string } | null;

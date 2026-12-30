@@ -114,7 +114,7 @@ async def save_store(db, entry, merchant, now):
         "business_name": entry["name"], "owner_name": "typein demo",
         "business_type": entry["kind"], "business_vertical": entry["vertical"],
         "timezone": "Asia/Kolkata", "is_active": True, "onboarding_status": "complete",
-        "trial_ends_at": None, "change_cutoff_hours": 0, "advance_rule": "REFUND_UNTIL",
+        "trial_ends_at": None, "change_cutoff_hours": 2, "advance_rule": "REFUND_UNTIL",
         "advance_refund_hours": 0, "morning_message_hour": None, "monthly_report_email": False,
         "min_notice_minutes": 30, "slot_interval_minutes": 30, "booking_window_days": 60,
         "customer_cancellations_allowed": True, "show_staff_to_customers": True,

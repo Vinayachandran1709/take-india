@@ -53,9 +53,15 @@ export type Service = {
 
 export type PublicFaq = { question: string; answer: string };
 
+export type DemoPreviews = {
+  message: string | null;
+  owner: { title: string; when: string; customer: string; status: string; money: string };
+};
+
 export type Storefront = {
   faqs?: PublicFaq[];
   merchant: {
+    is_demo_store?: boolean;
   today?: string | null;
     advance_rule?: "REFUND_UNTIL" | "KEEP" | null;
     advance_refund_hours?: number | null;
@@ -133,6 +139,7 @@ export type BookingResult = {
 };
 
 export type ManagedBooking = {
+  demo_previews?: DemoPreviews | null;
   person_name?: string | null;
   attendee_names?: string[];
   plan_name?: string | null;
@@ -176,6 +183,7 @@ export type ManagedBooking = {
 };
 
 export type PaymentInstructions = {
+  mode?: "DEMO";
   upi_id: string; payee_name: string; amount: string; reference: string;
   upi_uri: string | null; qr_image: string;
 };

@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { BookingVerification } from "@/components/booking-verification";
+import { DemoPreviews } from "@/components/demo-previews";
 import { PaymentPanel } from "@/components/payment-panel";
 import { apiBaseUrl, rupees } from "@/lib/api";
+import { DEMO_CUSTOMER } from "@/lib/demo";
 import type { PlanOffer, PlanPayment, PrivatePlan } from "@/lib/plans";
 import { displayDate, displayTime, planStatus } from "@/lib/time";
 
@@ -18,8 +20,8 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const requestError = (error: unknown) => axios.isAxiosError(error)
   ? error.response?.data?.error?.message ?? "Please try again shortly." : "Please try again shortly.";
 
-export function JoinPlanForm({ slug, business, offer, today, latest, pet, gym }: {
-  slug: string; business: string; offer: PlanOffer; today: string; latest: string; pet: boolean; gym: boolean;
+export function JoinPlanForm({ demo = false, slug, business, offer, today, latest, pet, gym }: {
+  demo?: boolean; slug: string; business: string; offer: PlanOffer; today: string; latest: string; pet: boolean; gym: boolean;
 }) {
   const [verification, setVerification] = useState("");
   const [challenge, setChallenge] = useState(0);
@@ -40,6 +42,9 @@ export function JoinPlanForm({ slug, business, offer, today, latest, pet, gym }:
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const onToken = useCallback((value: string) => setVerification(value), []);
+  const showDemoState = useCallback((data: PrivatePlan) => setResult(current => current && {
+    ...current, status: data.status === "ACTIVE" && !data.due ? "ACTIVE" : current.status,
+  }), []);
   const path = apiBaseUrl + "/storefront/" + encodeURIComponent(slug) + "/plans/" + offer.id;
   useEffect(() => {
     if (!start || offer.kind !== "MONTHLY") return;
@@ -69,14 +74,16 @@ export function JoinPlanForm({ slug, business, offer, today, latest, pet, gym }:
     {result.payment && result.expires_at ? <PaymentPanel payment={result.payment} expiresAt={result.expires_at}
       serverNow={result.server_now} token={result.token} business={business} plan
       onClaimed={() => setResult({ ...result, status: "CLAIMED", payment: null })}/> :
-      <p role="status" className="my-4">{result.status === "CLAIMED" ? business + " will check your payment. Your seat stays held."
+      <p role="status" className="my-4">{result.status === "ACTIVE" ? "The plan is active." : result.status === "CLAIMED" ? business + " will check your payment. Your seat stays held."
         : "Request sent. " + business + " will contact you about the payment."}</p>}
-    <Link href={"/plan/" + result.token} className="underline" referrerPolicy="no-referrer">Save your private plan page</Link></>;
+    {demo && <DemoPreviews<PrivatePlan> plan token={result.token} version={result.status} onUpdate={showDemoState}/>}
+    <Link href={"/plan/" + result.token} className="mt-4 inline-flex min-h-11 items-center underline" referrerPolicy="no-referrer">Save your private plan page</Link></>;
   const field = "w-full rounded-xl border border-[var(--border)] p-3";
   return <form onSubmit={event => void join(event)} className="mt-4 grid gap-4 rounded-2xl border p-4">
-    <label>Full name<input className={field} name="name" required minLength={2} maxLength={160}/></label>
-    <label>Mobile number<input className={field} name="phone" type="tel" inputMode="tel" required/></label>
-    {!pet && <fieldset><legend>Who is this plan for?</legend>
+    <label>Full name<input className={field} name="name" readOnly={demo} defaultValue={demo ? DEMO_CUSTOMER.name : undefined} required minLength={2} maxLength={160}/></label>
+    <label>Mobile number<input className={field} name="phone" readOnly={demo} defaultValue={demo ? DEMO_CUSTOMER.phone : undefined} type="tel" inputMode="tel" required/></label>
+    {demo && <p className="text-sm">This demo uses a made-up name and number. Your own details are not needed.</p>}
+    {!pet && !demo && <fieldset><legend>Who is this plan for?</legend>
       <label className="mr-4"><input type="radio" name="who" checked={!someone} onChange={() => setSomeone(false)}/> Me</label>
       <label><input type="radio" name="who" checked={someone} onChange={() => setSomeone(true)}/> Someone else</label></fieldset>}
     {(pet || someone) && <label>{pet ? "Pet’s name" : "Their name"}<input className={field} name="person" required minLength={2} maxLength={160}/></label>}
@@ -103,8 +110,8 @@ export function JoinPlanForm({ slug, business, offer, today, latest, pet, gym }:
         </div>;
       })}
     </fieldset>}
-    <p>By confirming, you agree that {business} can message you on WhatsApp about your plan.</p>
-    <label><input type="checkbox" name="reminders"/> {business} can also send me reminders and offers on WhatsApp (optional)</label>
+    {!demo && <><p>By confirming, you agree that {business} can message you on WhatsApp about your plan.</p>
+    <label><input type="checkbox" name="reminders"/> {business} can also send me reminders and offers on WhatsApp (optional)</label></>}
     <BookingVerification key={challenge} onToken={onToken}/>
     {error && <p role="alert" className="text-red-700">{error}</p>}
     <button className="min-h-11 rounded-xl bg-[var(--brand)] px-4 font-bold text-white disabled:opacity-50" disabled={!verification || busy || loadingClasses}>
@@ -112,14 +119,20 @@ export function JoinPlanForm({ slug, business, offer, today, latest, pet, gym }:
   </form>;
 }
 
-export function PrivatePlanPanel({ initial, token, businessDay }: {
+export function PrivatePlanPanel({ initial: first, token, businessDay }: {
   initial: PrivatePlan; token: string; businessDay: string;
 }) {
+  const [initial, setPlan] = useState(first);
+  const demo = !!first.demo_previews;
   const [pay, setPay] = useState<PlanPayment>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reported, setReported] = useState(initial.due?.status === "CLAIMED");
   const { name, business_name: business, person } = initial;
+  const showDemoState = useCallback((data: PrivatePlan) => {
+    setPlan(data);
+    if (!data.due) setPay(current => current?.status === "CLAIMED" ? undefined : current);
+  }, []);
   async function startPayment() {
     setBusy(true); setError("");
     try { const { data } = await axios.post<PlanPayment>(apiBaseUrl + "/plans/" + encodeURIComponent(token) + "/renew"); setPay(data); }
@@ -145,6 +158,7 @@ export function PrivatePlanPanel({ initial, token, businessDay }: {
     {pay?.payment && pay.expires_at && <PaymentPanel payment={pay.payment} expiresAt={pay.expires_at} serverNow={pay.server_now}
       token={token} business={business} plan renewal onClaimed={() => setPay({ ...pay, status: "CLAIMED", payment: null })}/>}
     {pay?.status === "CLAIMED" && <p role="status">{business} will check your payment.</p>}
+    {demo && <DemoPreviews<PrivatePlan> plan token={token} version={pay?.status ?? ""} initial={first.demo_previews} onUpdate={showDemoState}/>}
     {error && <p role="alert">{error}</p>}
     {initial.status === "ACTIVE" && <section><h2 className="text-lg font-bold">Book with my plan</h2>
       {initial.services.map(service => <Link className="my-2 block min-h-11 rounded-xl border p-3" referrerPolicy="no-referrer"

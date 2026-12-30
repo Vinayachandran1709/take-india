@@ -8,9 +8,11 @@ import { TimeInput } from '@/components/time-input';
 import axios from "axios";
 import { CalendarDays, CheckCircle2, Clock3, LoaderCircle, Users } from "lucide-react";
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { apiBaseUrl } from "@/lib/api";
+import { DEMO_CUSTOMER } from "@/lib/demo";
+import { DemoPreviews } from "@/components/demo-previews";
 import { PaymentChecking } from "@/components/payment-checking";
 import { PaymentPanel } from "@/components/payment-panel";
 import { PaymentTerms, paymentChoice } from "@/components/payment-terms";
@@ -20,6 +22,7 @@ import type {
   Availability,
   AvailabilitySlot,
   BookingResult,
+  ManagedBooking,
   Service,
 } from "@/lib/types";
 
@@ -29,7 +32,7 @@ function shortTime(value: string): string {
   return displayTime(value);
 }
 
-export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllowed, slug, service, otherServices = [], businessName, businessPhone, businessVertical, minDate, maxDate, initialDate, initialSession, initialSelection, initialStaff, privatePlan }: { advanceRule?: "KEEP" | "REFUND_UNTIL" | null; refundHours?: number | null; cutoff?: number | null; cancellationAllowed?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; businessPhone?: string | null; businessVertical?: string | null; minDate: string; maxDate?: string | null; initialDate: string; initialSession: string; initialSelection?: AppointmentSelection; initialStaff?: string; privatePlan?: { token: string; name: string; phone: string } }) {
+export function BookingForm({ demo = false, advanceRule, refundHours, cutoff, cancellationAllowed, slug, service, otherServices = [], businessName, businessPhone, businessVertical, minDate, maxDate, initialDate, initialSession, initialSelection, initialStaff, privatePlan }: { demo?: boolean; advanceRule?: "KEEP" | "REFUND_UNTIL" | null; refundHours?: number | null; cutoff?: number | null; cancellationAllowed?: boolean; slug: string; service: Service; otherServices?: Service[]; businessName: string; businessPhone?: string | null; businessVertical?: string | null; minDate: string; maxDate?: string | null; initialDate: string; initialSession: string; initialSelection?: AppointmentSelection; initialStaff?: string; privatePlan?: { token: string; name: string; phone: string } }) {
   const hydrated = useHydrated();
   const [copyStatus, setCopyStatus] = useState("");
   const [selection, setSelection] = useState<AppointmentSelection>(initialSelection ?? { variant_id: null, add_on_ids: [], additional_service_ids: [] });
@@ -43,14 +46,14 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
   const [staffId, setStaffId] = useState("");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
-  const [name, setName] = useState(privatePlan?.name ?? "");
+  const [name, setName] = useState(demo ? DEMO_CUSTOMER.name : privatePlan?.name ?? "");
   const [someoneElse, setSomeoneElse] = useState(false);
   const [personName, setPersonName] = useState("");
   const [seats, setSeats] = useState(1);
   const [guests, setGuests] = useState<string[]>([]);
   const clinic = businessVertical === "BEAUTY_CLINIC" || businessVertical === "HEALTH_WELLNESS";
   const pet = businessVertical === "PET_GROOMING";
-  const [phone, setPhone] = useState(privatePlan?.phone ?? "");
+  const [phone, setPhone] = useState(demo ? DEMO_CUSTOMER.phone : privatePlan?.phone ?? "");
   const [note,setNote] = useState("");
   const [remember, setRemember] = useState(false);
   const [verification, setVerification] = useState("");
@@ -67,7 +70,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
   const intakeFields = service.custom_fields.filter(field => !(field.field_type === "TEXT" && /^(?:note:\s*)?anything we should know\??$/i.test(field.field_label.trim())));
 
   useEffect(() => {
-    if (privatePlan) return;
+    if (privatePlan || demo) return;
     let cancelled = false;
     Promise.resolve().then(() => {
       if (cancelled) return;
@@ -79,7 +82,11 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
       } catch { /* Storage denial must not block booking. */ }
     });
     return () => { cancelled = true; };
-  }, [slug, privatePlan]);
+  }, [slug, privatePlan, demo]);
+
+  const showDemoState = useCallback((data: ManagedBooking) => setResult(current => current && {
+    ...current, booking_status: data.booking_status as BookingResult["booking_status"],
+  }), []);
 
   useEffect(() => {
     if (!bookingDate) return;
@@ -108,7 +115,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
   const bookingSeats = service.booking_mode === "BATCH" && !useDemo ? seats : 1;
   const otherPerson = !privatePlan && (pet || someoneElse);
   const firstGuest = otherPerson ? personName : name;
-  const names = Array.from({ length: bookingSeats }, (_, index) => index === 0 ? firstGuest : guests[index] ?? "");
+  const names = Array.from({ length: bookingSeats }, (_, index) => index === 0 ? firstGuest : demo ? "Demo Guest " + (index + 1) : guests[index] ?? "");
   const validPeople = (!otherPerson || personName.trim().length >= 2)
     && (bookingSeats === 1 || (bookingSeats <= seatLimit && names.every(item => item.trim().length >= 2)));
   const advance = useDemo || privatePlan ? 0 : Number(quote?.advance ?? service.advance_token_amount) * bookingSeats;
@@ -177,7 +184,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
       const { data } = privatePlan ? await axios.post<BookingResult>(apiBaseUrl + "/plans/book", {
         ...planVisit, token: privatePlan.token, request_id: sent.current.id,
       }) : await axios.post<BookingResult>(apiBaseUrl + "/bookings/initiate", intent);
-      if (!privatePlan) try {
+      if (!privatePlan && !demo) try {
         if (remember) localStorage.setItem(`typein:booking:${slug}`, JSON.stringify({ name, phone }));
         else localStorage.removeItem(`typein:booking:${slug}`);
       } catch { /* Local prefill is optional; no credentials or consent stored. */ }
@@ -215,7 +222,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
       }
     }
     return (
-      <section className="rounded-3xl border border-[#b8dbc8] bg-[#f3fbf6] p-6 shadow-sm sm:p-8">
+      <section className="rounded-3xl border border-[var(--brand)]/30 bg-[var(--brand-soft)] p-6 shadow-sm sm:p-8">
         <CheckCircle2 className="text-[var(--brand)]" size={38} aria-hidden="true" />
         <p className="mt-5 text-sm font-semibold uppercase tracking-[0.16em] text-[var(--brand)]">
           {result.booking_status === "PENDING_PAYMENT" ? "Complete your advance payment" : result.booking_status === "PAYMENT_UNDER_REVIEW" ? "" : "Booking confirmed!"}
@@ -231,6 +238,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
           name={name} amount={result.amount_to_pay} reference={result.booking_reference} />}
         {result.payment && result.hold_expires_at && <PaymentPanel payment={result.payment} expiresAt={result.hold_expires_at} serverNow={result.server_now} token={result.management_token} business={businessName}
           onClaimed={() => setResult({ ...result, booking_status: "PAYMENT_UNDER_REVIEW", advance_status: "CLAIMED", payment: null, hold_expires_at: null })} />}
+        {demo && <DemoPreviews<ManagedBooking> token={result.management_token} version={result.booking_status} onUpdate={showDemoState} />}
         {confirmed && businessPhone && <a className="mt-5 inline-block rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white"
           href={waLink(businessPhone, message)} target="_blank" rel="noopener noreferrer">
           Send details to {businessName} on WhatsApp
@@ -243,7 +251,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
           {copyStatus && <p role="status" className="mt-2">{copyStatus}</p>}
           <a className="mt-4 block font-semibold text-[var(--brand)] underline" href={apiBaseUrl + managePath + "/calendar"} referrerPolicy="no-referrer">Add to calendar (.ics)</a>
         </>}
-        {confirmed && <p className="mt-5 text-sm">Save your booking link. {businessName} can message you on WhatsApp if anything changes.</p>}
+        {confirmed && <p className="mt-5 text-sm">{demo ? "This is a demo. Nobody will message you." : `Save your booking link. ${businessName} can message you on WhatsApp if anything changes.`}</p>}
       </section>
     );
   }
@@ -274,7 +282,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
             {service.booking_mode === "APPOINTMENT" && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {slots.filter((slot) => slot.available).map((slot) => (
-                  <button key={slot.start_time} type="button" onClick={() => { setSelectedSlot(slot); setStaffId(slot.available_staff?.some(person => person.id === initialStaff) ? initialStaff ?? "" : ""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedSlot?.start_time === slot.start_time ? "border-[var(--brand)] bg-[#edf7f1] text-[var(--brand)]" : "border-[var(--border)]"}`}>
+                  <button key={slot.start_time} type="button" onClick={() => { setSelectedSlot(slot); setStaffId(slot.available_staff?.some(person => person.id === initialStaff) ? initialStaff ?? "" : ""); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${selectedSlot?.start_time === slot.start_time ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]" : "border-[var(--border)]"}`}>
                     {shortTime(slot.start_time)}
                   </button>
                 ))}
@@ -283,7 +291,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
             {service.booking_mode === "BATCH" && (
               <div className="space-y-2">
                 {slots.filter((slot) => slot.available && (!useDemo || slot.demo_seats_remaining)).map((slot) => (
-                  <button key={slot.batch_schedule_id} type="button" onClick={() => { setSelectedSlot(slot); setSeats(1); setGuests([]); setAgreed(false); }} className={`flex w-full items-center justify-between rounded-xl border p-4 text-left ${selectedSlot?.batch_schedule_id === slot.batch_schedule_id ? "border-[var(--brand)] bg-[#edf7f1]" : "border-[var(--border)]"}`}>
+                  <button key={slot.batch_schedule_id} type="button" onClick={() => { setSelectedSlot(slot); setSeats(1); setGuests([]); setAgreed(false); }} className={`flex w-full items-center justify-between rounded-xl border p-4 text-left ${selectedSlot?.batch_schedule_id === slot.batch_schedule_id ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--border)]"}`}>
                     <span><span className="block font-semibold">{shortTime(slot.start_time)}–{shortTime(slot.end_time)}</span><span className="text-xs text-[var(--muted)]">{slot.remaining_capacity} seats remaining{slot.teacher_name ? ` · ${slot.teacher_name}` : ""}</span></span><Users size={18} />
                   </button>
                 ))}
@@ -305,10 +313,11 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
         <section className="min-w-0 overflow-hidden rounded-3xl border border-[var(--border)] bg-white p-5 shadow-sm sm:p-7">
           <h2 className="text-lg font-bold">Your details</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <label className="text-sm font-semibold">Full name<input required readOnly={!!privatePlan} value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
-            <label className="text-sm font-semibold">{businessVertical === "EDUCATION" ? "Parent's or student's mobile number" : "Mobile number"}<input required readOnly={!!privatePlan} type="tel" inputMode="tel" placeholder="9876543210" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
+            <label className="text-sm font-semibold">Full name<input required readOnly={demo || !!privatePlan} value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
+            <label className="text-sm font-semibold">{businessVertical === "EDUCATION" ? "Parent's or student's mobile number" : "Mobile number"}<input required readOnly={demo || !!privatePlan} type="tel" inputMode="tel" placeholder="9876543210" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-2 h-12 w-full rounded-xl border border-[var(--border)] px-4" /></label>
           </div>
-          {!privatePlan && !pet && <fieldset className="mt-4">
+          {demo && <p className="mt-3 text-sm">This demo uses a made-up name and number. Your own details are not needed.</p>}
+          {!privatePlan && !pet && !demo && <fieldset className="mt-4">
             <legend className="font-semibold">Who is this booking for?</legend>
             <div className="mt-2 flex flex-wrap gap-4">
               <label className="flex min-h-11 items-center gap-2"><input type="radio" name="who" checked={!someoneElse} onChange={() => setSomeoneElse(false)}/> Me</label>
@@ -329,7 +338,7 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
             {bookingSeats > 1 && <>
               <label className="block">Person 1<input className="ml-2 rounded-xl border p-2" readOnly value={firstGuest}/></label>
               {names.slice(1).map((guest, index) => <label key={index} className="block">Person {index + 2}
-                <input className="ml-2 rounded-xl border p-2" required minLength={2} maxLength={160}
+                <input className="ml-2 rounded-xl border p-2" required minLength={2} maxLength={160} readOnly={demo}
                   value={guest} onChange={event => setGuests(values => {
                     const next = [...values]; next[index + 1] = event.target.value; return next;
                   })}/>
@@ -337,9 +346,9 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
               <p className="text-sm">All {bookingSeats} seats move or cancel together.</p>
             </>}
           </div>}
-          {!clinic && <label className="mt-3 block">Anything we should know? (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>}
+          {!clinic && !demo && <label className="mt-3 block">Anything we should know? (optional)<textarea className="block w-full rounded-xl border p-3" maxLength={500} value={note} onChange={event => setNote(event.target.value)} /></label>}
 
-          {!privatePlan && <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>}
+          {!privatePlan && !demo && <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>}
           {privatePlan ? <p className="mt-4 font-semibold">Included in your plan</p> :
             (!selectedOptions || quote) && <p className="mt-4 text-sm font-semibold">{paymentChoice(advance, Number(quote?.total_price ?? service.price) * bookingSeats)}</p>}
           {advance > 0 && <PaymentTerms business={businessName} amount={advance} rule={advanceRule} hours={refundHours}
@@ -356,11 +365,11 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
 
         {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
         {!privatePlan && <BookingVerification key={verificationAttempt} onToken={setVerification} />}
-        {!privatePlan && <><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox"
+        {!privatePlan && !demo && <><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox"
           checked={offers} onChange={event => setOffers(event.target.checked)} />
           {businessName} can also send me reminders and offers on WhatsApp (optional)</label>
         <p className="text-sm leading-6">By confirming, you agree that {businessName} can message you on WhatsApp about this booking. You can stop this any time from your booking page.</p></>}
-        <button type="submit" disabled={!canSubmit || submitting || (!privatePlan && !verification)} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] font-bold text-white shadow-lg transition hover:bg-[#0b583c] disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="submit" disabled={!canSubmit || submitting || (!privatePlan && !verification)} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] font-bold text-white shadow-lg transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
           {submitting ? <><LoaderCircle className="animate-spin" size={19} /> Confirming booking…</> : <><Clock3 size={19} /> {advance > 0 ? "Hold my time and pay" : "Confirm booking"}</>}
         </button>
       </fieldset>

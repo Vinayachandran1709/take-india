@@ -23,7 +23,7 @@ export function StorefrontHeader({ storefront }: { storefront: Storefront }) {
             </span>}
           </span>
         </Link>
-        {verticalNames[storefront.merchant.business_vertical ?? ""] && <span className="shrink-0 rounded-full bg-[#eef7f1] px-3 py-1.5 text-xs font-semibold text-[var(--brand)]">
+        {verticalNames[storefront.merchant.business_vertical ?? ""] && <span className={`${storefront.merchant.is_demo_store ? "hidden sm:inline" : ""} shrink-0 rounded-full bg-[var(--brand-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--brand)]`}>
           {verticalNames[storefront.merchant.business_vertical ?? ""]}
         </span>}
       </div>

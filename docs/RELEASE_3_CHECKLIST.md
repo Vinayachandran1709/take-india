@@ -33,17 +33,17 @@ A line is ticked only when its named test passed.
 - [x] 2.20 Push safety reported (read only): [RELEASE_3_PUSH_SAFETY.md](RELEASE_3_PUSH_SAFETY.md); the founder checks the Railway switch
 
 ## Section 3. Demo stores
-- [ ] 3.0 `/demo` page with nine cards, Start free trial and the marketing tag
-- [ ] 3.1 `is_demo_store`; names starting with `demo` reserved
-- [ ] 3.2 Demo bar on every demo page; not indexed
-- [ ] 3.3 Never locks; left out of alerts, reports, reminders, emails and counts
-- [ ] 3.4 No UPI ID, QR code or UPI button
-- [ ] 3.5 Demo Customer and reserved number, visitor limit
-- [ ] 3.6 Two labelled previews; claimed payment accepted by itself
-- [ ] 3.7 Daily step: old bookings removed, workshops 7 to 21 days ahead
-- [ ] 3.8 Invented names, safe content, image sources in `docs/DEMO_IMAGES.md`
-- [ ] 3.9 One repeatable command that refuses other businesses
-- [ ] 3.10 Nine stores tested at 390 px and 1280 px
+- [x] 3.0 `/demo` page with nine cards, Start free trial and the marketing tag: e2e/full/demo-stores.spec.mjs "the demo page lists all nine stores"
+- [x] 3.1 `is_demo_store`; names starting with `demo` reserved: backend/tests/test_release3_demo_stores.py test_nobody_can_register_or_reset_a_demo_store, test_database_refuses_payment_details_on_a_demo_store
+- [x] 3.2 Demo bar on every demo page; not indexed: e2e/full/demo-stores.spec.mjs checkPage on every page
+- [x] 3.3 Never locks; left out of alerts, reports, reminders, emails and counts: backend/tests/test_release3_demo_stores.py test_stores_never_lock_and_stay_out_of_everything
+- [x] 3.4 No UPI ID, QR code or UPI button: backend/tests/test_release3_demo_stores.py test_advance_shows_both_states_and_is_accepted_by_itself; e2e/full/demo-stores.spec.mjs payInDemo
+- [x] 3.5 Demo Customer and reserved number, visitor limit: backend/tests/test_release3_demo_stores.py test_one_number_never_blocks_visitors_but_an_address_is_limited, test_demo_number_is_refused_in_a_real_store
+- [x] 3.6 Two labelled previews; claimed payment accepted by itself: backend/tests/test_release3_demo_stores.py test_plan_payment_is_accepted_by_itself, test_real_claim_is_never_accepted_by_itself; e2e/full/demo-stores.spec.mjs previews
+- [x] 3.7 Daily step: old bookings removed, workshops 7 to 21 days ahead: backend/tests/test_release3_demo_stores.py test_daily_step_keeps_new_visits_and_never_touches_a_real_business, test_daily_step_removes_old_plans
+- [x] 3.8 Invented names, safe content, image sources in `docs/DEMO_IMAGES.md`: docs/DEMO_IMAGES.md; pictures and texts read by eye
+- [x] 3.9 One repeatable command that refuses other businesses: backend/tests/test_release3_demo_stores.py test_command_creates_nine_stores_and_can_run_again, test_command_refuses_a_real_business_before_any_change
+- [x] 3.10 Nine stores tested at 390 px and 1280 px: e2e/full/demo-stores.spec.mjs nine stores at 390 px and 1280 px
 
 ## Section 4. Help button
 - [ ] 4.1 Top bar on phone, side menu on desktop

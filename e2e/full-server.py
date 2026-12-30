@@ -80,7 +80,8 @@ from app.core import auth_limits, booking_limits, observability
 from app.core.auth_limits import AuthRateLimiter
 from app.core.database import SessionLocal, engine
 from app.models import BillingPayment, Booking, Merchant, MessageLog, Service
-from app.services import media, owner_alerts
+from app.services import demo_stores, media, owner_alerts
+from app.services.demo_upkeep import create_demo_stores
 from app.services.trial_reminders import run_trial_reminders
 from app.jobs import data_deletion
 from app.v1_main import app
@@ -278,6 +279,7 @@ async def scenario():
     photo_storage.objects.clear()
     auth_limits.limiter = AuthRateLimiter()
     booking_limits.creation_limiter = AuthRateLimiter()
+    demo_stores.demo_limiter = AuthRateLimiter()
     return {"now": state.now.isoformat()}
 
 
@@ -297,6 +299,14 @@ async def clock(request: Request):
         return JSONResponse({"error": "Clock outside isolated window"}, status_code=400)
     state.now = chosen
     return {"now": state.now.isoformat()}
+
+
+@control.post("/demo-stores")
+async def create_demo():
+    async with SessionLocal() as db:
+        report = await create_demo_stores(db, state.now)
+        await db.commit()
+    return report
 
 
 @control.post("/provider-mode")

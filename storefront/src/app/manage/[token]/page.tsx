@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { DemoFrame } from "@/components/demo-frame";
 import { ManageClient } from "@/components/manage-client";
 import { apiBaseUrl } from "@/lib/api";
 import type { ManagedBooking } from "@/lib/types";
@@ -30,9 +31,11 @@ export default async function ManagePage({ params }: PageProps<"/manage/[token]"
 
   const booking = (await response.json()) as ManagedBooking;
   return (
+    <DemoFrame demo={!!booking.demo_previews} slug={booking.merchant_slug}>
     <main className="mx-auto max-w-2xl px-5 py-12 sm:px-8">
       <meta name="referrer" content="no-referrer" />
       <ManageClient token={token} initialBooking={booking} />
     </main>
+    </DemoFrame>
   );
 }
