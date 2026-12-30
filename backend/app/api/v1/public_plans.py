@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from types import SimpleNamespace
 from typing import Annotated
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy import func, select
@@ -15,7 +15,7 @@ from app.api.v1.plans import offer_details, plan_view, tenant_lock
 from app.api.v1.storefront import public_merchant
 from app.core.booking_limits import limit_public_booking
 from app.core.exceptions import AppError
-from app.core.management_token import new_management_token
+from app.core.management_token import new_management_token, repeatable_management_token
 from app.core.waitlist_rate_limit import client_address
 from app.models import (
     BatchSchedule,
@@ -43,6 +43,7 @@ from app.services.booking_service import (
     resolve_person,
     upsert_customer,
 )
+from app.services.consents import allow_offers_from_form
 from app.services.customer_messages import add_message_task
 from app.services.owner_alerts import (
     NEW,
@@ -312,8 +313,7 @@ async def join_plan(
     if payload.whatsapp_consent:
         customer.messages_ok_at, customer.messages_ok_version = now, "stage-1-a"
     if payload.offers_consent:
-        customer.offers_opt_in_at, customer.offers_opt_in_version = now, "stage-1-a"
-        customer.offers_opt_out_at = None
+        allow_offers_from_form(customer, now, "stage-1-a")
     plan, service_ids = await snapshot_plan(
         db, offer, person, payload.starts_on, "STORE", request_id
     )
@@ -552,6 +552,28 @@ async def claim_plan_payment(
     return {"status": due.status}
 
 
+def plan_booking_token(payload):
+    if payload.request_id is None:
+        return new_management_token()
+    return repeatable_management_token(payload.token.get_secret_value(), payload.request_id)
+
+
+def repeated_plan_booking(booking, payload, link, now):
+    same = (
+        booking.service_id == payload.service_id
+        and booking.booking_date == payload.booking_date
+        and booking.batch_schedule_id == payload.batch_schedule_id
+        and (payload.start_time is None or booking.start_time == payload.start_time)
+    )
+    if not same:
+        raise AppError("REQUEST_CONFLICT", "This booking was already sent. Refresh the page.", 409)
+    token, digest = link
+    return BookingInitiateResponse.model_validate(booking).model_copy(update={
+        "management_token": token if booking.management_token_hash == digest else None,
+        "server_now": now,
+    })
+
+
 @router.post(
     "/plans/book",
     status_code=201,
@@ -580,10 +602,18 @@ async def book_with_plan(
     customer = await db.scalar(select(Customer).where(
         Customer.id == plan.customer_id, Customer.merchant_id == merchant.id,
     ))
+    request_id = uuid5(plan.id, str(payload.request_id)) if payload.request_id else None
+    if request_id is not None:
+        # The merchant row is locked, so two copies of one request arrive one after another.
+        saved = await db.scalar(select(Booking).where(
+            Booking.merchant_id == merchant.id, Booking.customer_request_id == request_id,
+        ))
+        if saved is not None:
+            return repeated_plan_booking(saved, payload, plan_booking_token(payload), clock())
     booking = await confirm_booking_without_payment(
         db,
         OwnerBookingRequest(
-            **payload.model_dump(exclude={"token"}),
+            **payload.model_dump(exclude={"token", "request_id"}),
             customer_id=customer.id,
             customer_name=customer.full_name,
             customer_phone=customer.phone_number,
@@ -595,7 +625,8 @@ async def book_with_plan(
         plan_public=True,
         public_limit=merchant.public_booking_limit,
     )
-    token, booking.management_token_hash = new_management_token()
+    token, booking.management_token_hash = plan_booking_token(payload)
+    booking.customer_request_id = request_id
     await add_message_task(db, booking, "CONFIRMED", clock())
     alert = await queue_booking_alert(
         db, booking, NEW, f"new:{booking.id}", clock(), payment=f"Uses plan: {plan.name}",

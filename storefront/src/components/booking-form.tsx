@@ -8,7 +8,7 @@ import { TimeInput } from '@/components/time-input';
 import axios from "axios";
 import { CalendarDays, CheckCircle2, Clock3, LoaderCircle, Users } from "lucide-react";
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { apiBaseUrl } from "@/lib/api";
 import { PaymentChecking } from "@/components/payment-checking";
@@ -60,6 +60,8 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
   const whatsappConsent = true; // Explicitly disclosed booking-submit opt-in; never inferred from phone.
   const [responses, setResponses] = useState<Record<string, string | boolean>>({});
   const [submitting, setSubmitting] = useState(false);
+  // The same choices keep the same id, so pressing again after a lost reply cannot book twice.
+  const sent = useRef({ choices: "", id: "" });
   const [error, setError] = useState("");
   const [result, setResult] = useState<BookingResult | null>(null);
   const intakeFields = service.custom_fields.filter(field => !(field.field_type === "TEXT" && /^(?:note:\s*)?anything we should know\??$/i.test(field.field_label.trim())));
@@ -164,11 +166,16 @@ export function BookingForm({ advanceRule, refundHours, cutoff, cancellationAllo
         intent.start_time = customStart;
         intent.end_time = customEnd;
       }
-      const { data } = privatePlan ? await axios.post<BookingResult>(apiBaseUrl + "/plans/book", {
-        token: privatePlan.token, service_id: service.id, booking_date: bookingDate,
+      const planVisit = {
+        service_id: service.id, booking_date: bookingDate,
         start_time: intent.start_time, end_time: intent.end_time, staff_member_id: intent.staff_member_id,
         batch_schedule_id: intent.batch_schedule_id, customer_note: intent.customer_note,
         custom_field_responses: responses,
+      };
+      const choices = JSON.stringify(planVisit);
+      if (sent.current.choices !== choices) sent.current = { choices, id: crypto.randomUUID() };
+      const { data } = privatePlan ? await axios.post<BookingResult>(apiBaseUrl + "/plans/book", {
+        ...planVisit, token: privatePlan.token, request_id: sent.current.id,
       }) : await axios.post<BookingResult>(apiBaseUrl + "/bookings/initiate", intent);
       if (!privatePlan) try {
         if (remember) localStorage.setItem(`typein:booking:${slug}`, JSON.stringify({ name, phone }));

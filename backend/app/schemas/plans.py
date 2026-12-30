@@ -110,3 +110,4 @@ class PrivatePlanBooking(PublicPlanInput):
     staff_member_id: UUID | None = None
     customer_note: str | None = Field(default=None, max_length=500)
     custom_field_responses: dict = Field(default_factory=dict)
+    request_id: UUID | None = None

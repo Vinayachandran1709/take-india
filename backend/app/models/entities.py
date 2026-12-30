@@ -78,6 +78,11 @@ class Merchant(TimestampMixin, Base):
         CheckConstraint("station_limit BETWEEN 1 AND 50", name="station_limit"),
         CheckConstraint("public_booking_limit IN (3,5,10)", name="public_booking_limit"),
         CheckConstraint("morning_message_hour BETWEEN 6 AND 11", name="morning_message_hour"),
+        CheckConstraint(
+            "NOT is_demo_store OR (slug LIKE 'demo-%' AND upi_id IS NULL"
+            " AND razorpay_subscription_id IS NULL AND owner_alert_phone IS NULL)",
+            name="demo_store",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -136,6 +141,10 @@ class Merchant(TimestampMixin, Base):
     review_url: Mapped[str | None] = mapped_column(String(2048))
     setup_marks: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     setup_hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_demo_store: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    manual_access_until: Mapped[date | None] = mapped_column(Date)
 
     @property
     def settings_pin_set(self) -> bool:
@@ -473,6 +482,9 @@ class Booking(TimestampMixin, Base):
         CheckConstraint("seats BETWEEN 1 AND 6", name="seats"),
         CheckConstraint("source IN ('STORE','OWNER','PLAN')", name="source"),
         UniqueConstraint("merchant_id", "request_id", name="uq_bookings_request"),
+        UniqueConstraint(
+            "merchant_id", "customer_request_id", name="uq_bookings_customer_request"
+        ),
         Index("ix_bookings_series_id", "series_id"),
         UniqueConstraint("booking_reference", name="uq_bookings_reference"),
         UniqueConstraint("management_token_hash", name="uq_bookings_management_token_hash"),
@@ -522,6 +534,8 @@ class Booking(TimestampMixin, Base):
     seats: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     source: Mapped[str] = mapped_column(String(8), server_default=text("'STORE'"))
     request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # Set when the customer books with a private plan link; request_id belongs to the owner.
+    customer_request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     series_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     client_plan_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     original_total: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))

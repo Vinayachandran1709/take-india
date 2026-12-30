@@ -20,6 +20,7 @@ from app.models.payments import (
     PaymentTransaction,
     PaymentWebhookEvent,
 )
+from app.models.release_3 import LoginAttempt, ManualAccessRecord
 from app.models.scheduling import ScheduleException
 from app.models.stage_1 import (
     ContactCheck,
@@ -49,6 +50,8 @@ from app.models.waitlist import WaitlistEntry
 
 __all__ = [
     "Base",
+    "LoginAttempt",
+    "ManualAccessRecord",
     "AuthSession",
     "PasswordReset",
     "BillingPayment",
