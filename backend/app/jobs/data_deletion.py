@@ -4,9 +4,10 @@ import argparse
 import asyncio
 import json
 import os
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from secrets import token_hex
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 
 class SubscriptionNotCancelled(Exception):
@@ -62,6 +63,16 @@ def arguments(argv):
 
 
 def locked_since(merchant, now):
+    """The 60 days count from the last day the business could be used."""
+    start = subscription_locked_since(merchant, now)
+    if start is None or merchant.manual_access_until is None:
+        return start
+    zone = ZoneInfo(merchant.timezone)
+    closed = datetime.combine(merchant.manual_access_until + timedelta(days=1), time(), zone)
+    return max(start, closed)
+
+
+def subscription_locked_since(merchant, now):
     from app.services.billing_service import billing_summary
 
     billing = billing_summary(merchant, now)
@@ -242,6 +253,7 @@ async def erase_merchant(db, merchant, *, apply):
         Customer,
         CustomerMessageTask,
         ImportRun,
+        ManualAccessRecord,
         MediaAsset,
         MerchantFaq,
         MerchantPaymentConfig,
@@ -302,7 +314,7 @@ async def erase_merchant(db, merchant, *, apply):
         PlanOfferService, PlanOffer, Person, ImportRun, ScheduleException, BatchSchedule,
         ServiceCustomField,
         ServiceStaff, Service, StaffMember, OperatingHour, Customer, MerchantFaq, MerchantSlugAlias,
-        ContactCheck, AuthSession, PasswordReset,
+        ContactCheck, AuthSession, PasswordReset, ManualAccessRecord,
     ):
         await db.execute(delete(model).where(model.merchant_id == mid))
     if report["billing_payments_kept"]:
@@ -328,6 +340,7 @@ async def erase_merchant(db, merchant, *, apply):
         merchant.morning_message_hour = None
         merchant.monthly_report_email = False
         merchant.setup_marks = {}
+        merchant.manual_access_until = None
     else:
         await db.delete(merchant)
     return report, objects

@@ -1,6 +1,6 @@
 """Public billing response contracts. Secret credentials never appear here."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,6 +16,7 @@ class BillingSummary(BaseModel):
     cancel_at_period_end: bool
     has_subscription: bool
     locked: bool
+    manual_access_until: date | None = None
     authorization_confirmed: bool
     processing: bool
 

@@ -6,8 +6,9 @@ Only the billing API calls Razorpay; importing this module never makes a request
 import hashlib
 import hmac
 import math
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -31,7 +32,23 @@ def bound_subscription_price(merchant, settings):
     return None, None
 
 
+def manual_access(merchant, now):
+    """The last day typein keeps this business open by hand, or None when it has passed."""
+    until = getattr(merchant, "manual_access_until", None)
+    if not isinstance(until, date) or now.astimezone(ZoneInfo(merchant.timezone)).date() > until:
+        return None
+    return until
+
+
 def billing_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
+    """The subscription as Razorpay reported it, opened by hand while that date lasts."""
+    summary = subscription_summary(merchant, now)
+    if until := manual_access(merchant, require_aware_utc(now)):
+        summary.update(locked=False, manual_access_until=until)
+    return summary
+
+
+def subscription_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
     now = require_aware_utc(now)
     if getattr(merchant, "is_demo_store", False) is True:
         return {

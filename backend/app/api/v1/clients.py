@@ -44,6 +44,16 @@ class ClientEdit(BaseModel):
     phone: str = Field(min_length=1, max_length=40)
 
 
+class NewClient(ClientEdit):
+    """The browser chooses the id, so a repeated save finds the same client."""
+
+    id: UUID
+    people: list[Annotated[str, Field(min_length=1, max_length=160)]] = Field(
+        default_factory=list, max_length=10,
+    )
+    permission: bool = False
+
+
 class PersonEdit(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     note: str | None = Field(default=None, max_length=500)
@@ -54,6 +64,29 @@ def clean_name(name):
     if not (value := " ".join(name.split())):
         raise AppError("INVALID_NAME", "Enter a name.", 400)
     return value
+
+
+def client_phone(value):
+    try:
+        return normalize_phone_number(value)
+    except ValueError as exc:
+        raise AppError("INVALID_PHONE", "Enter a valid mobile number.", 400) from exc
+
+
+async def refuse_saved_phone(db, merchant, phone, *, except_for=None):
+    query = select(Customer).where(
+        Customer.merchant_id == merchant.id, Customer.phone_number == phone,
+    )
+    if except_for is not None:
+        query = query.where(Customer.id != except_for)
+    duplicate = await db.scalar(query)
+    if duplicate:
+        raise AppError(
+            "PHONE_EXISTS",
+            f"This number is already saved for {duplicate.full_name}.",
+            409,
+            {"id": duplicate.id, "name": duplicate.full_name},
+        )
 
 
 def private(response):
@@ -211,6 +244,38 @@ async def list_clients(
             for row in clients
         ],
     }
+
+
+@router.post("", status_code=201)
+async def add_client(
+    payload: NewClient,
+    merchant: CurrentMerchant,
+    db: DatabaseSession,
+    clock: CurrentClock,
+    response: Response,
+):
+    private(response)
+    await lock_client_tables(db, merchant)
+    phone = client_phone(payload.phone)
+    saved = await db.get(Customer, payload.id)
+    if saved is not None:
+        if saved.merchant_id == merchant.id and saved.phone_number == phone:
+            return {"id": saved.id}
+        raise AppError("REQUEST_USED", "Open Add client again and save once more.", 409)
+    await refuse_saved_phone(db, merchant, phone)
+    name = clean_name(payload.name)
+    people = {person.casefold(): person for person in map(clean_name, payload.people)}
+    client = Customer(id=payload.id, merchant_id=merchant.id, phone_number=phone, full_name=name)
+    if payload.permission:
+        client.messages_ok_at, client.messages_ok_version = clock(), "owner-1"
+    db.add(client)
+    await db.flush()
+    db.add_all(
+        Person(merchant_id=merchant.id, customer_id=client.id, name=person)
+        for person in (people.values() or [name])
+    )
+    await db.commit()
+    return {"id": client.id}
 
 
 @router.get("/example.csv")
@@ -536,24 +601,8 @@ async def update_client(
     private(response)
     await lock_client_tables(db, merchant)
     client = await find_client(db, merchant, client_id)
-    try:
-        phone = normalize_phone_number(payload.phone)
-    except ValueError as exc:
-        raise AppError("INVALID_PHONE", "Enter a valid mobile number.", 400) from exc
-    duplicate = await db.scalar(
-        select(Customer).where(
-            Customer.merchant_id == merchant.id,
-            Customer.phone_number == phone,
-            Customer.id != client_id,
-        )
-    )
-    if duplicate:
-        raise AppError(
-            "PHONE_EXISTS",
-            f"This number is already saved for {duplicate.full_name}.",
-            409,
-            {"id": duplicate.id, "name": duplicate.full_name},
-        )
+    phone = client_phone(payload.phone)
+    await refuse_saved_phone(db, merchant, phone, except_for=client_id)
     if phone != client.phone_number:
         client.messages_ok_at = client.messages_ok_version = None
         client.offers_opt_in_at = client.offers_opt_in_version = None

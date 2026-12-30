@@ -59,6 +59,9 @@ async def month_report(
     }
 
 
+METHOD_NAMES = {"UPI": "UPI", "CASH": "Cash", "CARD": "Card", "OTHER": "Other"}
+
+
 @router.get("/month.csv")
 async def download_report(
     merchant: CurrentMerchant,
@@ -124,7 +127,7 @@ async def download_report(
                         csv_cell(name),
                         csv_cell(detail),
                         str(amount),
-                        csv_cell(method),
+                        METHOD_NAMES.get(method, "Other"),
                         csv_cell(kind),
                     ]
                 )

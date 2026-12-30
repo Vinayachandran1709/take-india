@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from html import escape
 
-from sqlalchemy import select, text
+from sqlalchemy import Date, cast, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import require_aware_utc
@@ -60,6 +60,10 @@ def candidate_query(now: datetime, merchant_slug: str | None = None):
         Merchant.subscription_status == "trialing",
         Merchant.subscription_authenticated_at.is_(None),
         Merchant.is_demo_store.is_(False),
+        or_(
+            Merchant.manual_access_until.is_(None),
+            Merchant.manual_access_until < cast(func.timezone(Merchant.timezone, now), Date),
+        ),
     ).order_by(Merchant.trial_ends_at, Merchant.id)
     return query.where(Merchant.slug == merchant_slug) if merchant_slug else query
 

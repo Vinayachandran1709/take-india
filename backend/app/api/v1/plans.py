@@ -1,9 +1,10 @@
 """Owner plan offers and decisions, scoped to the current business."""
 
 from datetime import timedelta
+from typing import Annotated
 from uuid import UUID, uuid5
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 from sqlalchemy import delete, func, or_, select, update
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
@@ -322,14 +323,31 @@ async def plan_view(db, merchant, plan, now):
     }
 
 
+def matching_plans(merchant, text):
+    clients = select(Customer.id).where(
+        Customer.merchant_id == merchant.id,
+        or_(
+            Customer.full_name.icontains(text, autoescape=True),
+            Customer.phone_number.contains(text, autoescape=True),
+        ),
+    )
+    return or_(
+        Person.name.icontains(text, autoescape=True),
+        ClientPlan.name.icontains(text, autoescape=True),
+        ClientPlan.customer_id.in_(clients),
+    )
+
+
 @router.get("/plans")
 async def list_plans(
     merchant: CurrentMerchant,
     db: DatabaseSession,
     response: Response,
     customer_id: UUID | None = None,
-    offset: int = 0,
+    offset: Annotated[int, Query(ge=0, le=100000)] = 0,
+    search: Annotated[str, Query(max_length=160)] = "",
 ):
+    """Newest first, 50 at a time. A full page means there may be more."""
     response.headers["Cache-Control"] = "no-store"
     rows = (
         await db.execute(
@@ -342,9 +360,10 @@ async def list_plans(
             .where(
                 ClientPlan.merchant_id == merchant.id,
                 *([ClientPlan.customer_id == customer_id] if customer_id else []),
+                *([matching_plans(merchant, text)] if (text := search.strip()) else []),
             )
             .order_by(ClientPlan.created_at.desc(), ClientPlan.id)
-            .offset(max(offset, 0))
+            .offset(offset)
             .limit(50)
         )
     ).all()
