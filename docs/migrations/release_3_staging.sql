@@ -1,14 +1,15 @@
 BEGIN;
 
 -- typein Release 3, STAGING database only.
+
+-- Give up after 10 seconds instead of making the app wait.
+SET LOCAL lock_timeout = '10s';
+
 DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM merchants WHERE slug = 'stage-one-test') THEN
         RAISE EXCEPTION 'Wrong database: this file is for staging. Nothing was changed.';
     END IF;
 END $$;
-
--- Give up after 10 seconds instead of making the app wait.
-SET LOCAL lock_timeout = '10s';
 
 DO $$ BEGIN
     IF (SELECT count(*) FROM alembic_version) <> 1

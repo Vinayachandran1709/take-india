@@ -35,14 +35,15 @@ def release_sql(place, raw=None):
     guard = f"""BEGIN;
 
 -- typein Release 3, {place.upper()} database only.
+
+-- Give up after 10 seconds instead of making the app wait.
+SET LOCAL lock_timeout = '10s';
+
 DO $$ BEGIN
     IF {'NOT ' if staging else ''}EXISTS (SELECT FROM merchants WHERE slug = '{STAGING_BUSINESS}') THEN
         RAISE EXCEPTION 'Wrong database: this file is for {place}. Nothing was changed.';
     END IF;
 END $$;
-
--- Give up after 10 seconds instead of making the app wait.
-SET LOCAL lock_timeout = '10s';
 """
     return sql.replace("BEGIN;\n", guard, 1)
 

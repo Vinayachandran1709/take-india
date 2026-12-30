@@ -9,7 +9,9 @@ export function MarketingTag() {
   const pathname = usePathname();
   if (!PUBLIC_PATHS.some((path) => path === pathname)) return null;
 
+  // The ready-made component loads too early, so its lint hint does not apply here.
   return (
+    // eslint-disable-next-line @next/next/next-script-for-ga
     <script
       id="typein-gtm-init"
       dangerouslySetInnerHTML={{
