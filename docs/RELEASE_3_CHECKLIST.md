@@ -16,7 +16,7 @@ A line is ticked only when its named test passed.
 - [x] 2.3 Deleting a business cancels its Razorpay subscription first: `test_deleting_a_business_cancels_its_subscription`, `test_business_stays_when_its_subscription_cannot_be_cancelled`
 - [x] 2.4 Plan payment saves the amount the owner entered: `test_plan_payment_saves_the_amount_the_owner_entered`
 - [x] 2.5 Ending a plan with a payment waiting is refused: `test_plan_with_a_payment_waiting_cannot_be_ended`, `test_payment_reported_after_the_plan_ended_is_recorded_only`
-- [ ] 2.6 "Entered by mistake" never re-opens an ended or declined plan
+- [x] 2.6 "Entered by mistake" never re-opens an ended or declined plan: `test_entered_by_mistake_keeps_an_ended_plan_ended`, `test_entered_by_mistake_keeps_a_declined_plan_declined`
 - [ ] 2.7 A declined plan request can still report an open payment
 - [ ] 2.8 Quick add, Add another starts empty
 - [ ] 2.9 Removing staff with future bookings is refused with number and link
