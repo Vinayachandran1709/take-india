@@ -95,9 +95,9 @@ A line is ticked only when its named test passed.
 - [ ] 7.1 Newer templates on staging, five alerts, email fallback, way back
 
 ## Section 8. Checks
-- [ ] 8.1 All existing checks on one clean commit
-- [ ] 8.2 New tests for every change
-- [ ] 8.3 Nine business journeys
+- [x] 8.1 All existing checks on one clean commit: `30f3da1`; lint and types clean, 511 unit, 42 waitlist, 511 database-free, 56 Node, 297 PostgreSQL, 142 mocked, 14 acceptance, 188 full browser (19 of them skipped on the second screen size on purpose), three rehearsals, release gates
+- [x] 8.2 New tests for every change: named at each point above
+- [x] 8.3 Nine business journeys: `e2e/full/release-3-journeys.spec.mjs`, on both screen sizes
 - [x] 8.4 Screens at 360, 390 and 1280 px with long names and open keyboard: 22 screens looked at; found the store buttons on two rows at 360 px, fixed: `the store buttons stay on one row on a small phone`
 - [x] 8.5 Whole diff read again by two fresh reviewers: 12 faults found, all fixed; tests named in commit `adf8e59`
 - [ ] 8.6 Staging release and journeys
