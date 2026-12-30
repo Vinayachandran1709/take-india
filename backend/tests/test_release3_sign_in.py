@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from app.api.dependencies import get_clock
 from app.api.v1 import auth
-from app.core.auth_limits import limiter
+from app.core import auth_limits
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.models import AuthSession, LoginAttempt, PasswordReset
@@ -29,7 +29,7 @@ def now(monkeypatch):
     value = [NOW]
     monkeypatch.setitem(app.dependency_overrides, get_clock, lambda: lambda: value[0])
     # A deploy starts with an empty memory: only the database limit is under test.
-    monkeypatch.setattr(limiter, "check", _allow)
+    monkeypatch.setattr(auth_limits.limiter, "check", _allow)
     return value
 
 

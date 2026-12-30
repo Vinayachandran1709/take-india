@@ -7,8 +7,8 @@ A line is ticked only when its named test passed.
 - [x] 1.1 Worktree `typein-release-3`, branch `claude/release-3` from `4793866`
 - [x] 1.2 Prompt saved as `docs/RELEASE_3_PROMPT.md`; `CLAUDE.md` saved
 - [x] 1.3 This checklist
-- [ ] 1.5 One additive migration `10ac00000009`; upgrade and downgrade rehearsed
-- [ ] 1.6 Staging and production SQL files with guards, both guards tested locally
+- [x] 1.5 One additive migration `10ac00000009`; upgrade and downgrade rehearsed: `e2e/release-3-schema-rehearsal.cjs`
+- [x] 1.6 Staging and production SQL files with guards, both guards tested locally: `e2e/release-3-schema-rehearsal.cjs`
 
 ## Section 2. Fixes
 - [x] 2.1 Service edits change only the fields that were sent: `test_partial_service_save_changes_only_the_sent_field`
@@ -99,7 +99,7 @@ A line is ticked only when its named test passed.
 - [ ] 8.2 New tests for every change
 - [ ] 8.3 Nine business journeys
 - [ ] 8.4 Screens at 360, 390 and 1280 px
-- [ ] 8.5 Whole diff read again
+- [x] 8.5 Whole diff read again by two fresh reviewers: 12 faults found, all fixed; tests named in commit `adf8e59`
 - [ ] 8.6 Staging release and journeys
 
 ## Notes
