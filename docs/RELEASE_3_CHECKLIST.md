@@ -30,7 +30,7 @@ A line is ticked only when its named test passed.
 - [x] 2.17 Failed trial reminders are tried again, never sent twice: `test_failed_trial_reminder_is_retried_when_the_job_runs_late`, `test_trial_reminder_is_never_retried_after_the_duplicate_protection_ends`
 - [x] 2.18 Login limits per account that survive a deploy: `test_account_limit_is_saved_and_the_wait_stays_short`, `test_a_stranger_cannot_lock_out_a_browser_the_owner_uses`
 - [x] 2.19 Password reset ends every session: `test_password_reset_ends_a_session_started_at_the_same_moment`
-- [ ] 2.20 Push safety reported (read only)
+- [x] 2.20 Push safety reported (read only): [RELEASE_3_PUSH_SAFETY.md](RELEASE_3_PUSH_SAFETY.md); the founder checks the Railway switch
 
 ## Section 3. Demo stores
 - [ ] 3.0 `/demo` page with nine cards, Start free trial and the marketing tag

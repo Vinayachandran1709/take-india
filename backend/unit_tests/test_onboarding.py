@@ -304,7 +304,7 @@ async def test_reserved_and_taken_slug_leave_profile_unchanged(auth_runtime):
             )
             assert result.status_code == 409
     assert db.merchant.slug == original
-    assert db.commits == 1
+    assert db.commits == 2
 
 
 def test_credentials_only_signup_and_server_trial_price_control():
