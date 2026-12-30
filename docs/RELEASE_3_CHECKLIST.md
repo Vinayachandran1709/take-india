@@ -55,7 +55,7 @@ A line is ticked only when its named test passed.
 - [x] 5.1 Manual access with record and command: backend/tests/test_release3_access_and_clients.py four test_manual_access tests
 - [x] 5.2 Billing page message when checkout cannot open: e2e/mocked/release-3-owner.spec.mjs "Billing never shows a technical error"
 - [x] 5.3 Read-only Razorpay check and the failed test debit explained: backend/unit_tests/test_razorpay_diagnostic.py; docs/RAZORPAY_STATUS.md
-- [ ] 5.4 Razorpay test account journey on staging
+- [ ] 5.4 Razorpay test account journey on staging. Setup check on 30 December: test key, secrets, plan at Rs 1,999 and Subscriptions all "yes". Open: the founder's test subscription; one successful monthly charge (ticket 22448753)
 
 ## Section 6. Small improvements
 - [x] 6.1 Pricing page and header: Start free trial: e2e/full/helpers.mjs verifyTrialLinks, used in mocked and acceptance
@@ -92,10 +92,10 @@ A line is ticked only when its named test passed.
 - [x] T1 Free trial 7 days; started trials and reminders unchanged; `BILLING_TRIAL_DAYS` changes only with the new code: backend/unit_tests/test_onboarding.py test_new_trial_is_seven_days_and_a_started_trial_keeps_its_end, backend/unit_tests/test_production_safety.py test_production_trial_policy_accepts_seven_days_and_rejects_old_override, backend/unit_tests/test_trial_reminders.py, e2e/mocked/flows.spec.mjs, docs/RELEASE_3_PRODUCTION_PLAN.md
 - [x] A7 Tests 1 to 7, with a fake ReferralRocket server only (no test campaign exists): e2e/mocked/release-3-partner.spec.mjs and backend/tests/test_release3_affiliate.py, all passed on `f962ad4`
 - [x] W1 Way back for production: `docs/migrations/release_3_production_rollback.sql` and `docs/RELEASE_3_PRODUCTION_PLAN.md`. Run on disposable PostgreSQL on 30 December: the schema equals a fresh `10ac00000008`, old rows unchanged; refused with every kind of Release 3 data, on staging, on the wrong schema and on a busy table, each time without a change
-- [ ] A8 Report
+- [x] A8 Report: given to the founder on 30 December
 
 ## Section 7. Owner alerts
-- [ ] 7.1 Newer templates on staging, five alerts, email fallback, way back
+- [ ] 7.1 Newer templates on staging, five alerts, email fallback, way back. The settings are on; the founder's phone test is open
 
 ## Section 8. Checks
 - [x] 8.1 All existing checks on one clean commit: `f962ad4`; lint and types clean, 117 gates, 513 unit, 42 waitlist, 513 database-free, 56 Node, 302 PostgreSQL, 142 mocked, 14 acceptance and 188 full browser (19 skipped on purpose on the second screen size), three schema rehearsals
@@ -103,6 +103,6 @@ A line is ticked only when its named test passed.
 - [x] 8.3 Nine business journeys: `e2e/full/release-3-journeys.spec.mjs`, on both screen sizes
 - [x] 8.4 Screens at 360, 390 and 1280 px with long names and open keyboard: 22 screens looked at; found the store buttons on two rows at 360 px, fixed: `the store buttons stay on one row on a small phone`
 - [x] 8.5 Whole diff read again by two fresh reviewers: 12 faults found, all fixed; tests named in commit `adf8e59`
-- [ ] 8.6 Staging release and journeys
+- [ ] 8.6 Staging release and journeys. Released on 30 December: API, both jobs, dashboard and store; public pages and nine demo stores checked. Open: journeys and Billing with the founder signed in
 
 ## Notes
