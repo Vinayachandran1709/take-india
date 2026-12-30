@@ -9,6 +9,34 @@ from secrets import token_hex
 from uuid import uuid4
 
 
+class SubscriptionNotCancelled(Exception):
+    """The provider did not confirm the cancellation, so the business must stay."""
+
+
+async def provider_request(settings, method, path, payload=None):
+    from app.services.billing_service import razorpay_request
+
+    return await razorpay_request(settings, method, path, payload)
+
+
+async def cancel_subscription(settings, subscription_id):
+    """Stop future charges now. Anything except a confirmed end raises."""
+    from app.core.exceptions import AppError
+
+    finished = {"cancelled", "completed", "expired"}
+    try:
+        current = await provider_request(settings, "GET", f"/subscriptions/{subscription_id}")
+        if current.get("id") == subscription_id and current.get("status") not in finished:
+            current = await provider_request(
+                settings, "POST", f"/subscriptions/{subscription_id}/cancel",
+                {"cancel_at_cycle_end": False},
+            )
+    except AppError as exc:
+        raise SubscriptionNotCancelled from exc
+    if current.get("id") != subscription_id or current.get("status") not in finished:
+        raise SubscriptionNotCancelled
+
+
 def arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -306,6 +334,16 @@ async def erase_merchant(db, merchant, *, apply):
 
 
 async def run_operator(args, settings, sessions, now):
+    try:
+        return await run_request(args, settings, sessions, now)
+    except SubscriptionNotCancelled:
+        return 2, {"mode": "stopped", "reason": (
+            "The Razorpay subscription could not be cancelled. Nothing was deleted. "
+            "Cancel it in Razorpay or try again later."
+        )}
+
+
+async def run_request(args, settings, sessions, now):
     from sqlalchemy import select, text
     from starlette.concurrency import run_in_threadpool
 
@@ -340,10 +378,19 @@ async def run_operator(args, settings, sessions, now):
             if (args.apply and settings.environment.lower() == "production"
                     and not args.owner_requested and not qualifies_for_retirement(merchant, now)):
                 return 2, {"mode": "refused"}
+            subscription = merchant.razorpay_subscription_id
+            # "cancelled" is stored only after Razorpay confirmed it.
+            if merchant.subscription_status == "cancelled":
+                subscription = None
             result, photo_keys = await erase_merchant(db, merchant, apply=args.apply)
+            result["subscription_to_cancel"] = int(subscription is not None)
             if photo_keys and not all(media_config(settings).values()):
                 # Roll the database back rather than orphaning photos with no storage access.
                 raise RuntimeError("Storage configuration unavailable")
+            if args.apply and subscription:
+                # Last step before the commit: a failure here rolls the whole deletion back.
+                await db.flush()
+                await cancel_subscription(settings, subscription)
     failed = await run_in_threadpool(delete_objects, photo_keys) if photo_keys else 0
     return int(bool(failed)), {"mode": mode, **result, "photo_cleanup_failed": failed}
 
