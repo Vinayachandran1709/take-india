@@ -1,3 +1,5 @@
+> **Old, do not use.** This file is history. Use [CLAUDE.md](../CLAUDE.md) and [README.md](../README.md).
+
 # Phase 1 API contract
 
 Base URL: `/api/v1`. JSON errors consistently use:

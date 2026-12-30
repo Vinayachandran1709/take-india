@@ -55,6 +55,7 @@ export type BillingSummary = {
   cancel_at_period_end: boolean
   has_subscription: boolean
   locked: boolean
+  manual_access_until?: string | null
   authorization_confirmed: boolean
   processing: boolean
 }

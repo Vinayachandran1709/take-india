@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 
+import { HelpButton } from '../components/HelpButton'
 import { api, errorMessage } from '../lib/api'
 
 export function PasswordRecoveryPage({ mode }: { mode: 'forgot' | 'reset' }) {
@@ -37,6 +38,7 @@ export function PasswordRecoveryPage({ mode }: { mode: 'forgot' | 'reset' }) {
     finally { setBusy(false) }
   }
   return <main className="flex min-h-svh items-center justify-center bg-[#f4f7f5] px-5 py-10"><section className="panel w-full max-w-md">
+    <div className="mb-3 flex justify-end"><HelpButton/></div>
     <h1 className="text-3xl font-bold">{mode === 'forgot' ? 'Reset your password' : 'Choose a new password'}</h1>
     <p className="mt-3 text-sm text-[#66736c]">{mode === 'forgot' ? 'Use the email address for your typein owner account.' : 'Reset links expire in 30 minutes and work once. Signing in again will be required on your devices.'}</p>
     {mode === 'reset' && !token && !done ? <p role="alert" className="mt-4">Open the link from your reset email, or request a new one.</p> : !done && <form onSubmit={submit} className="mt-6 grid gap-4">

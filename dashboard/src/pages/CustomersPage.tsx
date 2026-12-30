@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 
+import { AddClientSheet } from '../components/AddClientSheet'
 import { businessWords } from '../lib/business-types'
 import { useSession } from '../lib/session'
 import { api, errorMessage } from '../lib/api'
@@ -16,6 +17,8 @@ export function CustomersPage() {
   const [offset, setOffset] = useState(0)
   const [view,setView] = useState('all')
   const [exporting, setExporting] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const navigate = useNavigate()
   const [exportError, setError] = useState('')
   const { data: page, loading, error: queryError } = useDashboardQuery<ClientList>('/merchants/me/clients', { search: query, offset, view })
   const error = exportError || queryError
@@ -46,8 +49,9 @@ export function CustomersPage() {
   return <div className="mx-auto max-w-5xl">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div><h1 className="text-3xl font-bold">{words.clients}</h1><p className="mt-2 text-[#68756e]">Find people, visits and plans.</p></div>
-      <div className="flex flex-wrap gap-2"><Link className="secondary" to="/dashboard/clients/import">Import from Excel</Link><button className="secondary" disabled={exporting} onClick={() => void exportCsv()}>{exporting ? 'Preparing…' : 'Export CSV'}</button></div>
+      <div className="flex flex-wrap gap-2"><button className="primary" onClick={() => setAdding(true)}>Add client</button><Link className="secondary" to="/dashboard/clients/import">Import from Excel</Link><button className="secondary" disabled={exporting} onClick={() => void exportCsv()}>{exporting ? 'Preparing…' : 'Export CSV'}</button></div>
     </div>
+    {adding && <AddClientSheet onClose={() => setAdding(false)} onSaved={id => navigate('/dashboard/clients/' + id)}/>}
     <form onSubmit={find} className="panel mt-6 flex flex-wrap items-end gap-4">
       <label className="min-w-48 flex-1">Customer name or phone<input maxLength={120} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       <label>Show<select value={view} onChange={event => {setView(event.target.value);setOffset(0)}}>

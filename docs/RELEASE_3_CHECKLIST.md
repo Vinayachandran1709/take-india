@@ -46,25 +46,50 @@ A line is ticked only when its named test passed.
 - [x] 3.10 Nine stores tested at 390 px and 1280 px: e2e/full/demo-stores.spec.mjs nine stores at 390 px and 1280 px
 
 ## Section 4. Help button
-- [ ] 4.1 Top bar on phone, side menu on desktop
-- [ ] 4.2 Sign-in, sign-up, set-up steps, Billing, locked page, error page
-- [ ] 4.3 Message text without customer data
-- [ ] 4.4 44 px, screen reader label, not on stores
+- [x] 4.1 Top bar on phone, side menu on desktop: e2e/mocked/release-3-owner.spec.mjs "Help in the app sits in the frame"
+- [x] 4.2 Sign-in, sign-up, set-up steps, Billing, locked page, error page: e2e/mocked/release-3-owner.spec.mjs "Help on signed-out pages", "Help is on every setup step", "Help is on the locked page and the error page"
+- [x] 4.3 Message text without customer data: e2e/mocked/release-3-owner.spec.mjs exact text, no ids
+- [x] 4.4 44 px, screen reader label, not on stores: e2e/mocked/release-3-owner.spec.mjs helpText checks size and label; the button is only in the owner app
 
 ## Section 5. Subscription safety
-- [ ] 5.1 Manual access with record and command
-- [ ] 5.2 Billing page message when checkout cannot open
-- [ ] 5.3 Read-only Razorpay check and the failed test debit explained
+- [x] 5.1 Manual access with record and command: backend/tests/test_release3_access_and_clients.py four test_manual_access tests
+- [x] 5.2 Billing page message when checkout cannot open: e2e/mocked/release-3-owner.spec.mjs "Billing never shows a technical error"
+- [x] 5.3 Read-only Razorpay check and the failed test debit explained: backend/unit_tests/test_razorpay_diagnostic.py; docs/RAZORPAY_STATUS.md
 - [ ] 5.4 Razorpay test account journey on staging
 
 ## Section 6. Small improvements
-- [ ] 6.1 Pricing page and header: Start free trial
-- [ ] 6.2 Staff hours for every business with staff
-- [ ] 6.3 Clients: Add client
-- [ ] 6.4 Client page: Give a plan
-- [ ] 6.5 Payment names UPI, Cash, Card, Other
-- [ ] 6.6 Old documents updated or marked
-- [ ] 6.7 Plans page: all plans, search
+- [x] 6.1 Pricing page and header: Start free trial: e2e/full/helpers.mjs verifyTrialLinks, used in mocked and acceptance
+- [x] 6.2 Staff hours for every business with staff: e2e/mocked/release-3-owner.spec.mjs "More has Staff hours"
+- [x] 6.3 Clients: Add client: backend/tests/test_release3_access_and_clients.py three test_add_client tests; e2e/mocked/release-3-owner.spec.mjs
+- [x] 6.4 Client page: Give a plan: e2e/mocked/release-3-owner.spec.mjs "Give a plan opens on the client page"
+- [x] 6.5 Payment names UPI, Cash, Card, Other: e2e/mocked/release-3-owner.spec.mjs "payment names are UPI, Cash, Card and Other"
+- [x] 6.6 Old documents updated or marked: README.md and e2e/README.md rewritten, ten files marked
+- [x] 6.7 Plans page: all plans, search: backend/tests/test_release3_access_and_clients.py test_plans_load_in_parts_and_can_be_searched; e2e/mocked/release-3-owner.spec.mjs
+
+## Affiliate tracking (docs/AFFILIATE_TRACKING_PROMPT.md)
+- [ ] A2.1 Code read only on marketing pages, /demo, demo stores and sign-up
+- [ ] A2.2 Only 1 to 64 letters, digits, - and _
+- [ ] A2.3 Cookie for 60 days, first creator, one setting
+- [ ] A2.4 Works with cookies blocked, code passed in the link
+- [ ] A2.5 No ReferralRocket script
+- [ ] A2.6 Code removed from the address before the marketing tag
+- [ ] A3.1 Code and date saved at sign-up, never changed
+- [ ] A3.2 Existing accounts get no code
+- [ ] A3.3 Demo stores never get a code or count
+- [ ] A3.4 Own sign-up is marked, not blocked
+- [ ] A4.0 ReferralRocket documentation read, sign-in method found or asked
+- [ ] A4.1 addParticipant after the email is confirmed
+- [ ] A4.2 qualifyParticipant only after a real captured payment
+- [ ] A4.3 AFFILIATE_COMMISSION_MODE, first payment by default
+- [ ] A4.4 Refund or reversal
+- [ ] A4.5 Only email, code and amount are sent
+- [ ] A4.6 Queue in the same transaction, unique key, retry
+- [ ] A4.7 No second Razorpay webhook
+- [ ] A4.8 Settings, off by default, key never printed
+- [ ] A5 Privacy page and the line on sign-up
+- [ ] A6 Command and SQL query with the founder's numbers
+- [ ] A7 Tests 1 to 7
+- [ ] A8 Report
 
 ## Section 7. Owner alerts
 - [ ] 7.1 Newer templates on staging, five alerts, email fallback, way back

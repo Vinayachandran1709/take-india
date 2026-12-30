@@ -40,6 +40,8 @@ label > select:focus, label > textarea:focus, input.refund-cutoff:focus { border
 .primary, .secondary { display: flex; min-height: 2.85rem; align-items: center; justify-content: center; gap: 0.45rem; border-radius: 0.75rem; padding: 0.65rem 1rem; font-size: 0.875rem; font-weight: 700; }
 .primary { background: #176848; color: white; }
 .secondary { border: 1px solid #ccd8d1; background: white; color: #176848; }
+.help-button { display: inline-flex; min-height: 44px; min-width: 44px; align-items: center; justify-content: center; gap: .4rem; border: 1px solid #ccd8d1; border-radius: .75rem; padding: .4rem .75rem; background: white; color: #176848; font-size: .875rem; font-weight: 700; white-space: nowrap; }
+.help-button-dark { display: inline-flex; min-height: 44px; min-width: 44px; align-items: center; gap: .4rem; border-radius: .75rem; padding: .4rem .5rem; color: white; font-size: .875rem; font-weight: 700; white-space: nowrap; }
 .icon-button { display: grid; place-items: center; border-radius: 0.65rem; padding: 0.55rem; color: #68756e; }
 .icon-button:hover { background: #edf3ef; color: #176848; }
 .tag { border-radius: 999px; background: #edf6f1; padding: 0.3rem 0.6rem; font-size: 0.68rem; font-weight: 700; color: #176848; }

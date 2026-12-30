@@ -1,3 +1,5 @@
+> **Old, do not use.** This file is history. Use [CLAUDE.md](../CLAUDE.md) and [README.md](../README.md).
+
 # Phase 4 • typein live execution and deploy sheet
 
 **Owner only. None of these release actions has run for this candidate.** Use Windows CMD, one block and one environment at a time. Stop on any nonzero exit, unexpected target, missing backup, stale source, unreviewed provider diff or lost evidence. Record PASS or FAIL, IST time, operator and a redacted evidence reference for each checkbox. Never paste credentials, raw URLs containing private tokens, request bodies, or customer details in this sheet.

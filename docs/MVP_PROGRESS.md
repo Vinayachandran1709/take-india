@@ -20,7 +20,7 @@ Verified means local code review and applicable automated tests only. See [test 
 | --- | --- | --- |
 | 1 | WhatsApp store positioning. Copy-only home edits. Existing design, video and marketing tag preserved | Source diff and browser/build suites |
 | 2 | 14 days from completion, original expiry retained | Solo signup and populated rehearsal |
-| 3 | INR only, monthly ₹1,499. No in-repo PDF generator found for a glyph change | Currency review and subscription tests |
+| 3 | INR only, monthly ₹1,999. No in-repo PDF generator found for a glyph change | Currency review and subscription tests |
 | 4 | Claim holds capacity, confirmation only on receipt, offline balance | Full UPI and acceptance journeys |
 | 5 | 15/30-minute holds, one claim per phone and business until resolution, release on rejection | Full API and UI flows |
 | 6 | Disclosed customer cancellations only. No business/late retention | Retention unit cases and full API flows |

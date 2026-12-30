@@ -1,6 +1,6 @@
 import {
   ArrowLeft, CalendarCheck, CalendarDays, CalendarRange, CircleHelp, CreditCard, Download,
-  Image, Link as LinkIcon, LogOut, Menu, Plus, Settings, Store, Users, type LucideIcon,
+  Clock, Image, Link as LinkIcon, LogOut, Menu, Plus, Settings, Store, Users, type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
@@ -12,8 +12,9 @@ import { useInstall } from '../lib/install'
 import { QuickAddContext, type QuickAddSeed } from '../lib/quick-add'
 import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
-import type { Service } from '../lib/types'
+import type { Service, Staff } from '../lib/types'
 import { ConfirmProvider } from './ConfirmProvider'
+import { HelpButton } from './HelpButton'
 import { InstallPanel } from './InstallPanel'
 import { PinProvider } from './PinProvider'
 import { QuickAdd } from './QuickAdd'
@@ -27,6 +28,7 @@ const links = {
   more: { to: base + '/more', label: 'More', icon: Menu },
   services: { to: base + '/services', label: 'Services and staff', icon: Store },
   blockTime: { to: base + '/block-time', label: 'Block time', icon: CalendarRange },
+  staffHours: { to: base + '/staff-hours', label: 'Staff hours', icon: Clock },
   timetable: { to: base + '/schedules', label: 'Class timetable', icon: CalendarRange },
   share: { to: base + '/share', label: 'Share', icon: LinkIcon },
   photos: { to: base + '/settings#photos', label: 'Photos', icon: Image },
@@ -52,13 +54,15 @@ function NavigationLink({ item }: { item: NavItem }) {
 export function MorePage() {
   const session = useSession()
   const q = useDashboardQuery<Service[]>(session.merchant?.settings_pin_set ? '/merchants/me/quick-services' : '/services', {}, !session.merchant?.billing?.locked)
+  const staff = useDashboardQuery<Pick<Staff, 'id' | 'is_active'>[]>(session.merchant?.settings_pin_set ? '/merchants/me/quick-staff' : '/staff', {}, !session.merchant?.billing?.locked)
   const [install, setInstall] = useState(false)
   const [err, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
   const hasClasses = q.data?.some(service => service.is_active && service.booking_mode === 'BATCH')
+  const hasStaff = staff.data?.some(member => member.is_active !== false)
   const options = [
-    links.followUp, links.plans, links.services, ...(hasClasses ? [links.timetable] : []),
+    links.followUp, links.plans, links.services, ...(hasStaff ? [links.staffHours] : []), ...(hasClasses ? [links.timetable] : []),
     links.blockTime, links.share, links.questions, links.photos, links.money, links.settings, links.billing,
   ].filter(item => !session.merchant?.billing?.locked || item === links.billing)
   async function signOut() {
@@ -96,6 +100,7 @@ function Frame({ children }: { children: ReactNode }) {
   const today = location.pathname === base || location.pathname === base + '/'
   const isBilling = location.pathname.startsWith(base + '/billing')
   const isMore = location.pathname === links.more.to
+  const helpPage = billing?.locked && !isBilling && !isMore ? 'Account locked' : undefined
   const included = [bookingsLink, clientsLink, ...Object.values(links)].find(link => link.to === location.pathname)
   const nested = [
     [base + '/clients/import', 'Import from Excel', links.clients.to],
@@ -109,21 +114,23 @@ function Frame({ children }: { children: ReactNode }) {
 
   return <QuickAddContext.Provider value={openAdd}>
     <div className="min-h-svh bg-[#f4f7f5] lg:grid lg:grid-cols-[clamp(250px,15.625rem,34vw)_minmax(0,1fr)]">
-      <aside className="hidden min-h-svh bg-[#123c2d] p-6 text-white lg:block">
+      <aside className="sticky top-0 hidden h-svh flex-col bg-[#123c2d] p-6 text-white lg:flex">
         <div className="flex items-center gap-3 font-bold"><img src="/favicon.svg" alt="" width="40" height="40"/>typein</div>
-        <button className="primary mt-6 w-full" disabled={!online || billing?.locked} onClick={() => openAdd()}><Plus size={20}/>Quick add</button>
-        <nav className="owner-desktop-nav mt-6 space-y-2" aria-label="Dashboard">
+        <button className="primary mt-6 w-full shrink-0" disabled={!online || billing?.locked} onClick={() => openAdd()}><Plus size={20}/>Quick add</button>
+        <nav className="owner-desktop-nav mt-6 min-h-0 flex-1 space-y-2 overflow-y-auto" aria-label="Dashboard">
           {[links.today, bookingsLink, clientsLink, links.followUp, links.plans,
             { ...links.share, label: 'Store' }, links.money, links.settings, links.billing, links.more]
             .map(item => <NavigationLink key={item.to} item={item}/>)}
         </nav>
+        <div className="shrink-0 pt-3"><HelpButton page={helpPage} className="help-button-dark"/></div>
       </aside>
       <header className="flex h-14 items-center gap-2 bg-[#123c2d] px-4 text-white lg:hidden">
         {nested && <Link to={nested[2]} className="grid min-h-11 min-w-11 place-items-center" aria-label="Back"><ArrowLeft size={21}/></Link>}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate font-bold">{today ? 'Today' : included?.label ?? nested?.[1]}</p>
           {today && <p className="truncate text-[13px] text-[#dce4df]">{merchant?.business_name} · {date}</p>}
         </div>
+        <HelpButton page={helpPage} className="help-button-dark shrink-0"/>
       </header>
       <main className="owner-main min-w-0 p-4 sm:p-6 lg:p-10">
         {!online && <p role="status" className="mb-4 rounded-xl bg-[#fff8e9] p-3 text-[#614819]">No internet. Saving is paused.</p>}

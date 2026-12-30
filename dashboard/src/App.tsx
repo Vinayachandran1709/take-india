@@ -23,6 +23,7 @@ const BlockTimePage = lazy(() => import('./components/ScheduleExceptions').then(
   default: () => <div className="mx-auto max-w-4xl"><h1>Block time</h1><module.ScheduleExceptions closuresOnly/></div>,
 })))
 const SchedulesPage = lazy(() => import('./pages/SchedulesPage').then(module => ({ default: module.SchedulesPage })))
+const StaffHoursPage = lazy(() => import('./pages/StaffHoursPage').then(module => ({ default: module.StaffHoursPage })))
 const FollowUpPage = lazy(() => import('./pages/FollowUpPage').then(module => ({ default: module.FollowUpPage })))
 const PlansPage = lazy(() => import('./pages/PlansPage').then(module => ({ default: module.PlansPage })))
 const PlanPage = lazy(() => import('./pages/PlansPage').then(module => ({ default: module.PlanPage })))
@@ -75,6 +76,7 @@ export default function App() {
       <Route path="setup" element={<SetupPage/>}/>
       <Route path="settings" element={<SettingsPage/>}/>
       <Route path="block-time" element={<BlockTimePage/>}/>
+      <Route path="staff-hours" element={<StaffHoursPage/>}/>
       <Route path="schedules" element={<SchedulesPage/>}/>
       <Route path="share" element={<ShareRoute/>}/>
       <Route path="billing" element={<BillingPage/>}/>

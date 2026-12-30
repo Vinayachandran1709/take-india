@@ -10,7 +10,7 @@ import type { OwnerBooking } from '../lib/types'
 import { Sheet } from './Sheet'
 
 const methodKey = 'typein.recent-payment-method'
-const methods = ['UPI', 'Cash', 'Card']
+const methods = ['UPI', 'Cash', 'Card', 'Other']
 const weeks = [2, 3, 4, 6, 8]
 
 function dateAfter(day: string, after: number) {

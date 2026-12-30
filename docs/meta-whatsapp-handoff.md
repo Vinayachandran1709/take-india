@@ -1,3 +1,5 @@
+> **Old, do not use.** This file is history. Use [CLAUDE.md](../CLAUDE.md) and [README.md](../README.md). Do not change anything in Meta.
+
 # typein WhatsApp handoff (6 December 2026)
 
 This document records the permitted Meta account audit and the original **v1-booking branch** code. The later local staging integration and revised migration parent are documented in [whatsapp-integration-local.md](whatsapp-integration-local.md). No migration was applied, no service was deployed, and no message was sent.

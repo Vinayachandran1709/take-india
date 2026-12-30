@@ -153,19 +153,6 @@ a { text-decoration: none; }
 .early-access-section { background: #eaf1e6; }
 .early-access-layout { display: grid; grid-template-columns: .8fr 1.2fr; align-items: center; gap: 80px; }
 .early-access-layout > div > p:not(.site-eyebrow) { max-width: 390px; margin-top: 18px; color: #526459; line-height: 1.7; }
-.early-access-aside { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; color: #276848; font-size: 13px; font-weight: 700; }
-.waitlist-panel { padding: 27px; border: 1px solid #d9e6d7; border-radius: 19px; background: white; box-shadow: 0 18px 45px rgba(33,79,46,.07); }
-.waitlist-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 15px; }
-.waitlist-grid label { display: grid; gap: 7px; color: #26362b; font-size: 12px; font-weight: 750; }
-.waitlist-grid input, .waitlist-grid select { width: 100%; height: 48px; padding: 0 12px; border: 1px solid #d4dfd3; border-radius: 9px; background: white; color: #1f3125; font-size: 14px; }
-.waitlist-grid input::placeholder { color: #69776d; }
-.waitlist-grid input:disabled, .waitlist-grid select:disabled { background: #f6f7f3; }
-.waitlist-grid .site-button { align-self: end; min-height: 48px; }
-.waitlist-consent { margin: 15px 0 0; color: #526459; font-size: 12px; line-height: 1.5; }
-.waitlist-consent a { color: var(--brand); font-weight: 750; text-decoration: underline; }
-.waitlist-status { min-height: 1.4em; margin: 10px 0 0; color: #5a675c; font-size: 13px; line-height: 1.5; }
-.waitlist-status.success { padding: 12px; border-radius: 9px; background: #e4f3e7; color: #185432; font-weight: 700; }
-.waitlist-status.error { color: #a33325; font-weight: 650; }
 
 .page-hero { padding-block: 76px 40px; text-align: center; }
 .page-hero h1 { margin-inline: auto; }
@@ -244,8 +231,6 @@ a { text-decoration: none; }
   .steps-grid h3 { margin-top: 25px; }
   .pricing-teaser { display: block; padding: 32px 24px; }
   .pricing-teaser .site-button { margin-top: 24px; }
-  .waitlist-panel { margin-top: 28px; padding: 20px; }
-  .waitlist-grid { grid-template-columns: 1fr; }
   .page-hero { padding-block: 58px 32px; }
   .pricing-cards { padding-bottom: 48px; }
   .included-section { padding-block: 50px 65px; }

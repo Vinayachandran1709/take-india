@@ -1,3 +1,5 @@
+> **Old, do not use.** This file is history. Use [CLAUDE.md](../CLAUDE.md) and [README.md](../README.md). Never run `scripts/deploy-vercel.ps1`.
+
 # Vercel deployment
 
 Three Vercel projects are connected to the GitHub repository:

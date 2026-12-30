@@ -31,7 +31,7 @@ export function PlansPage() {
   const give = query.get('give')
   const navigate = useNavigate()
   const offers = useDashboardQuery<Offer[]>('/merchants/me/plan-offers')
-  const plans = useDashboardQuery<Summary[]>('/merchants/me/plans')
+  const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<Offer | true>()
   return <div className="mx-auto max-w-4xl space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><h1>Plans</h1>
@@ -42,12 +42,32 @@ export function PlansPage() {
         <div><p className="font-bold">{offer.name} · {rupees(offer.price)}</p>
           <p>{offer.kind === 'MONTHLY' ? offer.months + ' month(s)' : offer.sessions + ' sessions'} · {offer.is_active && offer.show_on_store ? 'On the store' : 'Hidden'}</p></div>
         <button className="secondary" onClick={() => setEditing(offer)}>Edit</button></div>)}</section>
-    <section className="panel"><h2>Client plans</h2>{plans.error && <p role="alert">{plans.error}</p>}
-      {plans.data?.map(plan => <Link className="owner-more-row" key={plan.id} to={'/dashboard/plans/' + plan.id}>{plan.person} · {plan.name} · {planStatus(plan.status)}</Link>)}</section>
+    <section className="panel"><h2>Client plans</h2>
+      <form className="mb-3 mt-2 flex flex-wrap items-end gap-2" role="search" onSubmit={event => {
+        event.preventDefault(); setSearch(String(new FormData(event.currentTarget).get('search')).trim())
+      }}><label className="min-w-0 flex-1">Name, phone or plan<input name="search" type="search" maxLength={120}/></label>
+        <button className="secondary">Search</button></form>
+      <ClientPlans key={search} search={search} offset={0}/></section>
     {give && <GivePlanSheet person={give} onClose={() => setQuery({})}
       onSaved={id => navigate('/dashboard/plans/' + id)}/>}
     {editing && <OfferSheet offer={editing === true ? undefined : editing}
       onClose={() => setEditing(undefined)} onSaved={() => { offers.reload(); setEditing(undefined) }}/>}</div>
+}
+
+const PLANS_AT_ONCE = 50
+
+/** One part of the list. A full part offers the next one. */
+function ClientPlans({ search, offset }: { search: string; offset: number }) {
+  const plans = useDashboardQuery<Summary[]>('/merchants/me/plans', { search, offset })
+  const [more, setMore] = useState(false)
+  if (!plans.data) return <p role={plans.error ? 'alert' : 'status'}>{plans.error || 'Loading plans…'}</p>
+  if (!plans.data.length) return offset ? null : <p>{search ? 'No plans match your search.' : 'No client plans yet.'}</p>
+  return <>
+    {plans.data.map(plan => <Link className="owner-more-row break-words" key={plan.id} to={'/dashboard/plans/' + plan.id}>
+      {plan.person} · {plan.name} · {planStatus(plan.status)}</Link>)}
+    {plans.data.length === PLANS_AT_ONCE && (more ? <ClientPlans search={search} offset={offset + PLANS_AT_ONCE}/>
+      : <button className="secondary mt-3 w-full" onClick={() => setMore(true)}>Show more plans</button>)}
+  </>
 }
 
 function OfferSheet({ offer, onClose, onSaved }: { offer?: Offer; onClose: () => void; onSaved: () => void }) {
@@ -188,7 +208,7 @@ export function PlanPage() {
         {mode === 'PAY' && <><input type="hidden" name="request_id" value={data.due?.id ?? paymentId}/>
           <p>Check your bank or UPI app first.</p>
           <label>Amount<input type="number" min="0.01" step="0.01" name="amount" defaultValue={data.due?.amount ?? data.price} required/></label>
-          <label>Method<select name="method"><option>UPI</option><option>CASH</option><option>CARD</option><option>OTHER</option></select></label>
+          <label>Method<select name="method"><option>UPI</option><option value="CASH">Cash</option><option value="CARD">Card</option><option value="OTHER">Other</option></select></label>
           {data.kind === 'MONTHLY' && <label>Covers till<input type="date" name="covers_till" defaultValue={data.covers_till}/></label>}</>}
         {mode === 'SESSIONS' && <><label>Change<select name="change"><option value="1">Add one session</option><option value="-1">Take back one session</option></select></label>
           <label>Reason<input name="reason" minLength={2} maxLength={120} required/></label></>}

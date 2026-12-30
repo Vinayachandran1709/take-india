@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { HelpButton } from '../components/HelpButton'
 import { api, errorMessage } from '../lib/api'
 import { useSession } from '../lib/session'
 
@@ -41,6 +42,7 @@ export function VerifyEmailPage() {
 
   return <main className="flex min-h-svh items-center justify-center bg-[#f4f7f5] px-5 py-10">
     <section className="panel w-full max-w-md">
+      <div className="mb-3 flex justify-end"><HelpButton/></div>
       <h1 className="text-3xl font-bold">Confirm email</h1>
       {done ? <>
         <p role="status" className="mt-4">Email confirmed.</p>

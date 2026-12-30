@@ -1,9 +1,10 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom'
 import './index.css'
 import App from './App.tsx'
 import { SessionProvider } from './components/SessionProvider'
+import { ErrorPage } from './pages/ErrorPage'
 
 window.addEventListener('vite:preloadError', event => {
   const lastReload = Number(sessionStorage.getItem('typein.last-release-reload') ?? 0)
@@ -18,7 +19,11 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   }, { once: true })
 }
 
-const router = createBrowserRouter([{ path: '*', element: <SessionProvider><App /></SessionProvider> }])
+const router = createBrowserRouter([{
+  element: <SessionProvider><Outlet /></SessionProvider>,
+  errorElement: <ErrorPage />,
+  children: [{ path: '*', element: <App />, errorElement: <ErrorPage /> }],
+}])
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

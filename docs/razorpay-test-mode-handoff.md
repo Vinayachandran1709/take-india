@@ -1,3 +1,5 @@
+> **Old, do not use.** This file is history. Use [CLAUDE.md](../CLAUDE.md) and [README.md](../README.md). The present state is in [RAZORPAY_STATUS.md](RAZORPAY_STATUS.md).
+
 # Merchant billing: Test Mode handoff
 
 Historical snapshot from 11 November 2026. For the 14-day release, use

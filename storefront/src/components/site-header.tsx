@@ -21,17 +21,15 @@ export function SiteHeader() {
         <nav className="site-desktop-nav" aria-label="Main navigation">
           {links.map((link) => <Link key={link.href} href={link.href}>{link.label}</Link>)}
         </nav>
-        <Link className="site-header-cta" href={SITE_CONFIG.SIGNUP_ENABLED ? SITE_CONFIG.SIGNUP_URL : "/#early-access"}>
-          {SITE_CONFIG.SIGNUP_ENABLED ? `Start ${SITE_CONFIG.PRICING.trialDays} days free` : "Join early access"}
+        <a className="site-header-cta" href={SITE_CONFIG.SIGNUP_URL}>
+          Start free trial
           <ArrowUpRight aria-hidden="true" size={16} />
-        </Link>
+        </a>
         <details className="site-mobile-nav">
           <summary aria-label="Open navigation"><Menu aria-hidden="true" size={22} /></summary>
           <nav aria-label="Mobile navigation">
             {links.map((link) => <Link key={link.href} href={link.href}>{link.label}</Link>)}
-            <Link href={SITE_CONFIG.SIGNUP_ENABLED ? SITE_CONFIG.SIGNUP_URL : "/#early-access"}>
-              {SITE_CONFIG.SIGNUP_ENABLED ? `Start ${SITE_CONFIG.PRICING.trialDays} days free` : "Join early access"}
-            </Link>
+            <a href={SITE_CONFIG.SIGNUP_URL}>Start free trial</a>
           </nav>
         </details>
       </div>

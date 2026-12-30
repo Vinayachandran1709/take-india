@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { API, STORE, verifySeparateWaitlist } from '../full/helpers.mjs';
+import { API, STORE, verifyTrialLinks } from '../full/helpers.mjs';
 
 const bookingFilterCases = [
   ['CONFIRMED', 'Confirmed'], ['COMPLETED', 'Attended'], ['NO_SHOW', 'No-show'],
@@ -87,8 +87,8 @@ test.beforeEach(async ({ page, request }) => {
   });
 });
 
-test('separate early-access transport preserves V1 booking transport', async ({ page }) => {
-  const count = await verifySeparateWaitlist(page);
+test('public pages link to signup and preserve V1 booking transport', async ({ page }) => {
+  await verifyTrialLinks(page);
   await page.goto(`${STORE}/synthetic-studio`);
   await page.getByRole('link', { name: /Synthetic appointment/ }).click();
   await page.getByLabel('Booking date', { exact: true }).fill('2030-01-07');
@@ -98,7 +98,6 @@ test('separate early-access transport preserves V1 booking transport', async ({ 
   const response = page.waitForResponse(row => row.url() === `${API}/bookings/initiate` && row.request().method() === 'POST');
   await page.getByRole('button', { name: 'Hold my time and pay', exact: true }).click();
   expect((await response).status()).toBe(201);
-  expect(count()).toBe(4);
 });
 
 test('homepage links to signup and loads the portrait film only on play', async ({ page }) => {

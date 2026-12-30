@@ -1,3 +1,5 @@
+> **Old, do not use.** This file is history. Use [CLAUDE.md](../CLAUDE.md) and [README.md](../README.md).
+
 # Railway backend history
 
 **Current status (10 November 2026):** The dedicated waitlist API runs on

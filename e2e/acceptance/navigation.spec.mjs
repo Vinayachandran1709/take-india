@@ -1,9 +1,9 @@
 import { openDashboardPage } from '../dashboard-nav.mjs';
 import { test, expect, signIn } from './fixtures.mjs';
-import { API, DASH, STORE, createOwner, book, bookingId, clock, control, verifySeparateWaitlist } from '../full/helpers.mjs';
+import { API, DASH, STORE, createOwner, book, bookingId, clock, control, verifyTrialLinks } from '../full/helpers.mjs';
 
-test('early-access transport remains separate from V1 with explicit acknowledgement and failures', async ({ page }) => {
-  await verifySeparateWaitlist(page);
+test('public pages offer the free trial and never the early-access list', async ({ page }) => {
+  await verifyTrialLinks(page);
 });
 
 const tabs = [['Today', 'Today'], ['Bookings', 'Bookings'], ['Clients', 'Clients'],

@@ -1,6 +1,8 @@
 import { CreditCard, LoaderCircle } from 'lucide-react'
+import { isAxiosError } from 'axios'
 import { useCallback, useEffect, useState } from 'react'
 
+import { HelpButton } from '../components/HelpButton'
 import { api, errorMessage } from '../lib/api'
 import type { BillingDetail } from '../lib/types'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
@@ -49,6 +51,15 @@ function displayDate(value: string | null): string {
   return value ? new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 }
 
+const NO_PAYMENT = 'Online payment is not available now. Message us and we will help.'
+
+/** Only a rule the owner can act on keeps its own words. A provider or setup fault never does. */
+function ownerMessage(error: unknown, fallback: string): string {
+  if (!navigator.onLine) return 'No internet. Try again when you are connected.'
+  const ownRule = isAxiosError(error) && error.response && error.response.status < 500 && error.response.data?.error?.message
+  return ownRule ? errorMessage(error) : fallback
+}
+
 export function BillingPage() {
   const { data: billing, loading, error: queryError, reload } = useDashboardQuery<BillingDetail>('/billing')
   const { merchant } = useSession()
@@ -93,13 +104,12 @@ export function BillingPage() {
           api.post('/billing/confirm', result).then(() => {
             void refresh()
           }).catch((requestError) => {
-            setError(errorMessage(requestError))
+            setError(ownerMessage(requestError, 'We could not check your payment yet. Do not pay again. Message us and we will help.'))
           }).finally(() => setBusy(false))
         },
       }).open()
     } catch (requestError) {
-      setError(errorMessage(requestError) === 'Something went wrong.'
-        ? 'Checkout could not open. Please try again.' : errorMessage(requestError))
+      setError(ownerMessage(requestError, NO_PAYMENT))
     } finally {
       setBusy(false)
     }
@@ -114,13 +124,14 @@ export function BillingPage() {
       setConfirmCancel(false)
       await refresh()
     } catch (requestError) {
-      setError(errorMessage(requestError))
+      setError(ownerMessage(requestError, 'We could not cancel this now. Message us and we will help.'))
     } finally {
       setBusy(false)
     }
   }
 
   const summary = billing?.summary
+  const openByHand = summary?.manual_access_until
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
@@ -128,7 +139,7 @@ export function BillingPage() {
         <h1 className="mt-2 text-3xl font-bold text-[#123c2d]">Your subscription</h1>
       </header>
       {loading && <div role="status" aria-label="Loading billing details" className="panel h-48 animate-pulse" />}
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>}
+      {error && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800"><p role="alert" className="min-w-48 flex-1">{error}</p><HelpButton/></div>}
       {summary && <section className="rounded-3xl border border-[#dce4df] bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-xl font-bold text-[#123c2d]">typein monthly</h2><p className="mt-1 text-[#456254]">{billing.summary.has_subscription ? billing.summary.subscription_amount_paise ? `${rupees(billing.summary.subscription_amount_paise / 100)} per month · your subscription` : "Existing subscription · price requires verification" : "₹1,999 per month"}</p></div>
@@ -143,11 +154,12 @@ export function BillingPage() {
         {summary.processing && <p role="status" className="mt-5 rounded-xl bg-[#fff8e9] p-4 text-sm text-[#614819]"><LoaderCircle className="mr-2 inline animate-spin" size={16} />Payment authorization is processing. Access updates after Razorpay confirms it.</p>}
         {summary.authorization_confirmed && summary.effective_status === 'trialing' && <p role="status" className="mt-5 rounded-xl bg-[#eaf5ee] p-4 text-sm text-[#166b4a]">Subscription authorization received. Your free trial continues; paid access begins when Razorpay starts the billing cycle.</p>}
         {summary.cancel_at_period_end && <p role="status" className="mt-5 rounded-xl bg-[#fff8e9] p-4 text-sm text-[#614819]">Cancellation is scheduled for the end of your current billing cycle.</p>}
-        {summary.effective_status === 'past_due' && <p role="status" className="mt-5 rounded-xl bg-[#fff8e9] p-4 text-sm text-[#614819]">{summary.grace_ends_at && !summary.locked ? `Your payment needs attention. You can keep using typein until ${displayDate(summary.grace_ends_at)}.` : 'Your account is locked until billing is resolved. Your billing page remains available.'}</p>}
+        {openByHand && <p role="status" className="mt-5 rounded-xl bg-[#eaf5ee] p-4 text-sm text-[#166b4a]">typein keeps your account open until {displayDate(openByHand)}.</p>}
+        {summary.effective_status === 'past_due' && !openByHand && <p role="status" className="mt-5 rounded-xl bg-[#fff8e9] p-4 text-sm text-[#614819]">{summary.grace_ends_at && !summary.locked ? `Your payment needs attention. You can keep using typein until ${displayDate(summary.grace_ends_at)}.` : 'Your account is locked until billing is resolved. Your billing page remains available.'}</p>}
         {summary.effective_status === 'cancelled' && !summary.locked && <p role="status" className="mt-5 rounded-xl bg-[#eaf5ee] p-4 text-sm text-[#166b4a]">Your subscription is cancelled. Your existing trial or paid access continues until its scheduled end.</p>}
         <p className="mt-5 text-sm">New subscriptions and resubscriptions cost ₹1,999 per month. Existing subscription prices and captured payments shown above remain unchanged.</p>
         <div className="mt-6 flex flex-wrap gap-3">
-          {!summary.cancel_at_period_end && !summary.processing && ((!summary.authorization_confirmed && summary.effective_status === 'trialing') || (summary.effective_status === 'cancelled' && !summary.current_period_end) || summary.locked) && <button type="button" onClick={() => void subscribe()} disabled={busy || !merchant} className="rounded-xl bg-[#166b4a] px-5 py-3 font-bold text-white disabled:opacity-50">{busy ? 'Please wait…' : 'Subscribe'}</button>}
+          {!summary.cancel_at_period_end && !summary.processing && ((!summary.authorization_confirmed && summary.effective_status === 'trialing') || (summary.effective_status === 'cancelled' && !summary.current_period_end) || summary.locked || (openByHand && summary.effective_status !== 'active')) && <button type="button" onClick={() => void subscribe()} disabled={busy || !merchant} className="rounded-xl bg-[#166b4a] px-5 py-3 font-bold text-white disabled:opacity-50">{busy ? 'Please wait…' : 'Subscribe'}</button>}
           {summary.has_subscription && (summary.effective_status === 'trialing' || summary.effective_status === 'active') && !summary.cancel_at_period_end && !confirmCancel && <button type="button" onClick={() => setConfirmCancel(true)} className="rounded-xl border border-[#c7d5cd] px-5 py-3 font-semibold text-[#123c2d]">Cancel subscription</button>}
           {confirmCancel && <div className="w-full rounded-xl border border-[#e6cf9b] bg-[#fff8e9] p-4"><p className="text-sm text-[#614819]">{summary.effective_status === 'trialing' ? 'Cancel now? Your free trial will continue until its original end date.' : 'Cancel at the end of this billing cycle? You can keep using typein until then.'}</p><div className="mt-3 flex gap-3"><button type="button" onClick={() => void cancel()} disabled={busy} className="rounded-lg bg-[#123c2d] px-4 py-2 font-semibold text-white disabled:opacity-50">Confirm cancellation</button><button type="button" onClick={() => setConfirmCancel(false)} className="rounded-lg px-4 py-2 font-semibold text-[#123c2d]">Keep subscription</button></div></div>}
         </div>

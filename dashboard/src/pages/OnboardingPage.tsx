@@ -2,6 +2,7 @@ import { TimeInput } from '../components/TimeInput'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 
+import { HelpButton } from '../components/HelpButton'
 import { SharePage } from '../components/SharePage'
 import { ServicePaymentFields } from '../components/ServicePaymentFields'
 import { businessTypeChoices, businessWords } from '../lib/business-types'
@@ -119,8 +120,12 @@ export function OnboardingPage() {
   }
   const current = setup?.merchant
   const cutoff = current?.change_cutoff_hours ?? 24
+  const helpPage = {
+    profile: 'Set up, your business', service: 'Set up, first service',
+    policy: 'Set up, booking changes', complete: 'Set up, finished',
+  }[current?.onboarding_status ?? 'profile']
   return <main className="min-h-svh bg-[#f4f7f5] px-5 py-10"><div className="mx-auto max-w-3xl">
-    <p className="font-bold text-[#176848]">typein</p>
+    <div className="flex items-center justify-between gap-3"><p className="font-bold text-[#176848]">typein</p><HelpButton page={helpPage}/></div>
     <h1 className="mt-3 text-3xl font-bold">{!current ? 'Loading your setup…' : current.onboarding_status === 'complete' ? 'Setup saved' : current.onboarding_status === 'profile' ? 'Step 2 of 4 · Your business' : current.onboarding_status === 'service' ? 'Step 3 of 4 · First service' : 'Step 4 of 4 · Booking changes'}</h1>
     {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
     {current?.billing?.locked ? <section className="panel mt-6"><p>Your trial or subscription needs attention before setup can continue.</p><Link className="primary mt-4" to="/dashboard/billing">Open billing</Link></section> : <>

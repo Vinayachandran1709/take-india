@@ -1,30 +1,32 @@
-# Take-India
+# typein
 
-Take-India Phase 1 is a multi-tenant booking foundation for Indian local businesses. It supports staff appointments, capacity-limited batches, and lead-time-validated custom orders through a FastAPI API, public Next.js storefront, and React/Vite merchant dashboard.
+Booking stores and an owner dashboard for small Indian businesses. Customers book and pay the
+business directly by UPI. typein never holds that money.
 
-Public initiation creates an unpaid temporary hold only. Payments, WhatsApp automation, notifications, reviews, retention, deployment, POS, inventory, CRM, and analytics are intentionally outside Phase 1.
+| Folder | What it is | Runs at |
+| --- | --- | --- |
+| `backend/` | FastAPI and PostgreSQL 18, owner alerts and reminder jobs | Railway, `api.typein.co` |
+| `dashboard/` | Owner app, React and Vite | Vercel, `app.typein.co` |
+| `storefront/` | Customer stores and public site, Next.js | Vercel, `typein.co` |
+| `e2e/` | Browser tests and database rehearsals | your computer |
+| `landing/` | Old waitlist page, do not change | separate project |
+| `docs/` | Plans and evidence. Files marked "Old, do not use" are history | |
 
-## Repository layout
+Rules, commands and the release steps are in [CLAUDE.md](CLAUDE.md).
 
-- `backend/` — FastAPI, SQLAlchemy async, Alembic, seed, and PostgreSQL tests.
-- `storefront/` — public Next.js App Router experience.
-- `dashboard/` — merchant React/Vite configuration workspace.
-- `docs/` — setup, API, booking semantics, and future Meta preparation.
+- Production follows `codex/stage-2`. Nothing goes live before the founder writes GO LIVE for one commit.
+- Browser tests: [e2e/README.md](e2e/README.md).
+- Razorpay: [docs/RAZORPAY_STATUS.md](docs/RAZORPAY_STATUS.md).
+- Release 3: [checklist](docs/RELEASE_3_CHECKLIST.md).
+- Demo stores and their pictures: [docs/DEMO_IMAGES.md](docs/DEMO_IMAGES.md).
 
-## Start here
+## Commands run by hand
 
-Follow [Local development](docs/local-development.md), then see the [API contract](docs/api.md) and [booking engine rules](docs/booking-engine.md).
+Run these where the settings are, for example in the Railway API service. The first two only check
+unless `--apply` is added. Production use needs the founder's approval each time.
 
-Demo storefronts after seeding:
-
-- `http://localhost:3000/glow-salon-spa`
-- `http://localhost:3000/beatz-dance-studio`
-- `http://localhost:3000/sweet-crumbs`
-
-The development-only demo accounts use the password `TakeIndiaLocal123!` with the emails documented in the local setup guide.
-
-## Stage 2 owner tools
-
-Stage 2 adds the phone dashboard, quick booking, clients and households, class attendance, plans, follow-up and an offline payment ledger. The dashboard helps an owner prepare customer messages and leaves sending to the owner's own WhatsApp. Customer UPI payments go directly to the business. Razorpay bills the business for its typein subscription.
-
-Start with the [founder guide](docs/stage-2-founder-guide.md), [API reference](docs/api.md) and the [release checklist](docs/STAGE_2_CHECKLIST.md). Stage 2 uses Alembic revision `10ac00000008`. Only the release runbook authorizes applying the guarded SQL to a shared environment.
+```
+python -m app.jobs.demo_stores
+python -m app.jobs.manual_access --business LINK-NAME --until 2027-01-31 --reason "Paid by bank transfer" --by "Founder"
+python -m app.jobs.check_razorpay
+```

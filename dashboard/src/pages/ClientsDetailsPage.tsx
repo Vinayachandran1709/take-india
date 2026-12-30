@@ -2,6 +2,7 @@ import { isAxiosError } from 'axios'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
+import { GivePlanSheet } from '../components/GivePlanSheet'
 import { Sheet } from '../components/Sheet'
 import { api, errorMessage } from '../lib/api'
 import { useConfirm } from '../lib/confirm'
@@ -44,6 +45,7 @@ function ClientFiles({ id }: {id:string}) {
   const [editing,setEditing] = useState(false)
   const [more,setMore] = useState(false)
   const [person,setPerson] = useState<Person>()
+  const [giving,setGiving] = useState<Person | 'choose'>()
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   const [message,setMessage] = useState('')
@@ -95,6 +97,11 @@ function ClientFiles({ id }: {id:string}) {
       <a className="secondary" target="_blank" rel="noreferrer" href={'https://wa.me/' + client.phone.replace(/\D/g,'')}>Chat</a>
       <button className="secondary" onClick={() => {setMore(false);setEditing(true);setPerson(undefined)}}>Edit name or phone</button>
     </div></Sheet>}
+    {giving === 'choose' && <Sheet title="Who is the plan for?" onClose={() => setGiving(undefined)}><div className="grid gap-3 py-3">
+      {people.map(item => <button className="secondary break-words" key={item.id} onClick={() => setGiving(item)}>{item.name}</button>)}
+    </div></Sheet>}
+    {giving && giving !== 'choose' && <GivePlanSheet person={giving.id} name={giving.name} onClose={() => setGiving(undefined)}
+      onSaved={plan => navigate('/dashboard/plans/' + plan)}/>}
     {(editing || person) && <form className="panel grid gap-3" onSubmit={event => void save(event)} key={person?.id ?? 'client'}>
       <h2>{person ? 'Person' : 'Edit client'}</h2><label>Name<input name="name" required maxLength={160} defaultValue={person?.name ?? client.name}/></label>
       {person ? <><label className="control-label"><input name="active" type="checkbox" defaultChecked={person.active}/> Active</label>
@@ -113,6 +120,8 @@ function ClientFiles({ id }: {id:string}) {
       {plan.paid_till && <p>Paid till {displayDate(plan.paid_till)}</p>}
       {plan.sessions_left !== null && <p>{plan.sessions_left} sessions left</p>}
     </li>)}</ul> : <p>No plans yet.</p>}
+      {people.length ? <button className="secondary mt-3" onClick={() => setGiving(people.length === 1 ? people[0] : 'choose')}>Give a plan</button>
+        : <p>Add a person to give a plan.</p>}
       <h3 className="mt-4 font-bold">Next visit</h3><p>{client.next_visit ? displayDate(client.next_visit.date) : 'No next visit planned.'}</p></section>
     <section className="panel"><h2>Upcoming</h2><VisitList entries={client.upcoming}/></section>
     <section className="panel"><h2>Past visits</h2><VisitList entries={client.past}/><nav aria-label="Past visits pages" className="mt-3 flex gap-2">

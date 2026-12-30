@@ -1,3 +1,5 @@
+> **Old, do not use.** This file is history. Use [CLAUDE.md](../CLAUDE.md) and [README.md](../README.md).
+
 # typein MVP owner release handoff
 
 ## 22 December 2026 — reminder operator and production readiness proposal

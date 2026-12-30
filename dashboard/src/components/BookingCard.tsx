@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { bookingStatusLabels } from '../lib/booking-labels'
 import { useOnline } from '../lib/connection'
 import { rupees } from '../lib/money'
-import { displayTime, whenText } from '../lib/time'
+import { displayTime, paymentMethod, whenText } from '../lib/time'
 import type { MessageKind, OwnerBooking } from '../lib/types'
 import type { useBookingCardActions } from '../lib/useBookingCardActions'
 import { FinishVisitSheet } from './FinishVisitSheet'
@@ -133,7 +133,7 @@ export function BookingCard({ booking, actions, compact = false }: {
       {booking.reference_used_before && <p className="mt-2 rounded-xl bg-[#fff8e9] p-3 text-[#614819]">This UPI reference was also used on another booking. Check carefully.</p>}
       {booking.payment_txn_ref && <p className="break-words text-sm">UPI reference given by customer: {booking.payment_txn_ref}</p>}
       {!compact && booking.money?.map(entry => <div key={entry.id} className="flex flex-wrap items-center gap-2 text-sm"><p>
-        {whenText(entry.received_on, '').replace(/, $/, '')} · {rupees(entry.amount)} · {entry.method === 'UPI' ? 'UPI' : entry.method[0] + entry.method.slice(1).toLowerCase()}
+        {whenText(entry.received_on, '').replace(/, $/, '')} · {rupees(entry.amount)} · {paymentMethod(entry.method)}
       </p>{entry.can_void && <button className="secondary" disabled={disabled}
         onClick={() => void actions.voidMoney(booking, entry.id)}>Entered by mistake</button>}</div>)}
     </div>

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
 
-import { EarlyAccessCTA } from "@/components/early-access-cta";
 import { PublicShell } from "@/components/public-shell";
 import { SITE_CONFIG, publicMetadata } from "@/lib/site-config";
 
@@ -23,6 +22,6 @@ export default function PricingPage() {
       <details><summary>Are subscription fees refundable?<span aria-hidden="true">+</span></summary><p>Generally no. A mistaken charge, such as a duplicate charge, is refunded to the original payment method. Read the <Link href="/refund-policy">Refund & Cancellation policy</Link>.</p></details>
       <details><summary>Will typein hold customer payments?<span aria-hidden="true">+</span></summary><p>Customers pay the business directly at the venue or to its own UPI ID.</p></details>
     </div></div></section>
-    <section className="site-section early-access-section" id="early-access"><div className="site-container early-access-layout"><div><h2>Open your store.</h2><p>Set up your services and start your {SITE_CONFIG.PRICING.trialDays}-day trial.</p><a className="site-button site-button-primary" href={SITE_CONFIG.SIGNUP_URL}>Start free trial</a></div><details><summary>Prefer an early-access invitation?</summary><EarlyAccessCTA /></details></div></section>
+    <section className="site-section early-access-section"><div className="site-container early-access-layout"><div><h2>Open your store.</h2><p>Set up your services and start your {SITE_CONFIG.PRICING.trialDays}-day trial.</p><a className="site-button site-button-primary" href={SITE_CONFIG.SIGNUP_URL}>Start free trial</a></div></div></section>
   </PublicShell>;
 }

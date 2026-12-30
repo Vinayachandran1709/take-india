@@ -69,6 +69,7 @@ export function GivePlanSheet({ person, name, onClose, onSaved }: {
     <form onSubmit={event => void save(event)} className="grid gap-3 py-3">
       <label>Plan<select required value={offer} onChange={event => setOffer(event.target.value)}><option value="">Choose a plan</option>
         {offers.data?.filter(item => item.is_active).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      {offers.data && !offers.data.some(item => item.is_active) && <p>Add a plan you sell in Plans first.</p>}
       <label>Start date<input type="date" name="start" defaultValue={today} required/></label>
       {value?.kind === 'MONTHLY' && value.services.map(service => <PlanBatchChoices service={service} key={service.id}/>)}
       <label><input type="checkbox" checked={paid} onChange={event => setPaid(event.target.checked)}/> Payment received</label>

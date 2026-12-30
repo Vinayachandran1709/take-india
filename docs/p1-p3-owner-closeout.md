@@ -1,3 +1,5 @@
+> **Old, do not use.** This file is history. Use [CLAUDE.md](../CLAUDE.md) and [README.md](../README.md).
+
 # P1-P3 close-out: owner handoff
 
 Provider evidence checked 15 December 2026; local follow-up 16 December 2026

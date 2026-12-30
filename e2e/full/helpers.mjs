@@ -145,50 +145,16 @@ export async function providerRoutes(page) {
   });
 }
 
-export async function verifySeparateWaitlist(page) {
-  const fakeWaitlist = 'http://127.0.0.1:3997/api/v1/waitlist';
-  const requests = [];
-  let mode = 'invalid', wrongDestination = 0;
-  await page.route(`${API}/waitlist`, route => { wrongDestination++; return route.abort(); });
-  await page.route(fakeWaitlist, route => {
-    const request = route.request();
-    const headers = { 'Access-Control-Allow-Origin': STORE,
-      'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
-    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    requests.push({ url: request.url(), method: request.method(), data: request.postDataJSON() });
-    return route.fulfill({ status: mode === 'invalid' ? 400 : mode === 'limited' ? 429 : 200,
-      headers, contentType: 'application/json', body: JSON.stringify({ accepted: mode === 'accepted' }) });
-  });
-  await page.goto(`${STORE}/pricing#early-access`);
-  await page.getByText("Prefer an early-access invitation?", { exact: true }).click();
-  const form = page.locator('form').filter({ has: page.getByLabel('Name', { exact: true }) });
-  const submit = form.getByRole('button', { name: 'Join early access', exact: true });
-  await submit.click();
-  expect(requests.length).toBe(0);
-  expect(await form.locator(':invalid').count()).toBeGreaterThan(0);
-  await expect(form.locator('option[value="Custom baker"]')).toHaveCount(0);
-  await form.getByLabel('Name', { exact: true }).fill('Synthetic Early Access');
-  await form.getByRole('combobox', { name: 'Business type', exact: true }).selectOption('Salon & hair studio');
-  await form.getByLabel('WhatsApp number', { exact: true }).fill('9000000007');
-  for (const [selected, message] of [['invalid', 'Check your name, business type and Indian WhatsApp number.'],
-    ['limited', 'Too many attempts. Please wait a little before trying again.'],
-    ['unacknowledged', 'Your registration could not be confirmed. Please try again; your details are still here.']]) {
-    mode = selected;
-    await submit.click();
-    await expect(form.getByRole('status')).toHaveText(message);
-    await expect(form.getByLabel('Name', { exact: true })).toHaveValue('Synthetic Early Access');
+export async function verifyTrialLinks(page) {
+  await page.route(/\/api\/v1\/waitlist/, route => route.abort());
+  let waitlist = 0;
+  page.on('request', request => { if (request.url().includes('/waitlist')) waitlist++; });
+  for (const path of ['/', '/pricing', '/demo', '/contact']) {
+    await page.goto(STORE + path);
+    await expect(page.getByText(/join early access|early-access invitation/i)).toHaveCount(0);
+    const links = page.locator('a').filter({ hasText: 'Start free trial' });
+    expect(await links.count()).toBeGreaterThan(0);
+    for (const link of await links.all()) await expect(link).toHaveAttribute('href', 'https://app.typein.co/signup');
   }
-  mode = 'accepted';
-  await submit.click();
-  await expect(form.getByRole('status')).toContainText("You're on the early-access list.");
-  await expect(form.getByLabel('Name', { exact: true })).toHaveValue('');
-  expect(requests.length).toBe(4);
-  expect(wrongDestination).toBe(0);
-  expect(requests.every(row => row.url === fakeWaitlist && row.method === 'POST' &&
-    JSON.stringify(row.data) === JSON.stringify({ name: 'Synthetic Early Access',
-      business_type: 'Salon & hair studio', whatsapp: '9000000007' }))).toBe(true);
-  await expect(form.locator('a[href="https://app.typein.co/signup"]')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Start free trial', exact: true }).first())
-    .toHaveAttribute('href', 'https://app.typein.co/signup');
-  return () => requests.length;
+  expect(waitlist).toBe(0);
 }
