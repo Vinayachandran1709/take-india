@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { ReferralLinks, ReferralTag } from "@/components/referral";
 import { MarketingTag } from "@/components/marketing-tag";
 import { SITE_CONFIG } from "@/lib/site-config";
 import "./globals.css";
@@ -24,9 +25,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
       <head>
+        <ReferralTag />
         {process.env.VERCEL_ENV === "production" && <MarketingTag />}
       </head>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">{children}<ReferralLinks /></body>
     </html>
   );
 }

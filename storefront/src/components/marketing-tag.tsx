@@ -10,16 +10,17 @@ export function MarketingTag() {
   if (!PUBLIC_PATHS.some((path) => path === pathname)) return null;
 
   return (
-    <>
-      <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W7N97WVJ" />
-      <script
-        id="typein-gtm-init"
-        dangerouslySetInnerHTML={{
-          __html: `window.dataLayer = window.dataLayer || [];
+    <script
+      id="typein-gtm-init"
+      dangerouslySetInnerHTML={{
+        // Loaded from here, not with <script src>: React would move that above the script
+        // that takes a partner code out of the address.
+        __html: `window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());`,
-        }}
-      />
-    </>
+gtag('js', new Date());
+(function(){var s=document.createElement('script');s.async=true;
+s.src='https://www.googletagmanager.com/gtm.js?id=GTM-W7N97WVJ';document.head.appendChild(s)})();`,
+      }}
+    />
   );
 }

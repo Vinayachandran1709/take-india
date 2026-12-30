@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.core import auth_limits
 from app.core.exceptions import AppError
 from app.models import ContactCheck, Merchant
+from app.services import affiliate
 from app.services.email_service import send_email
 from app.services.session_service import token_hash
 
@@ -88,6 +89,7 @@ async def consume_email(db, raw, now):
         if valid_check(check, now) and merchant.email == check.target:
             merchant.email_verified_at = now
             check.used_at = now
+            await affiliate.queue_signup(db, merchant, now)
             return
     raise AppError("VERIFY_INVALID", INVALID_EMAIL, 400)
 

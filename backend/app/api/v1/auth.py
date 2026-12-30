@@ -14,6 +14,7 @@ from app.models import Merchant
 from app.models.enums import BusinessType
 from app.schemas.api import AuthResponse, LoginRequest, MerchantOut, SignupRequest
 from app.schemas.billing import BillingSummary
+from app.services import affiliate
 from app.services.billing_service import billing_summary
 from app.services.login_limits import (
     DEVICE_COOKIE,
@@ -80,6 +81,7 @@ async def signup(
         auth_version=0,
         onboarding_status="profile",
         trial_ends_at=None,
+        **affiliate.signup_values(payload.referral_code, payload.referral_captured_at, clock()),
     )
     db.add(merchant)
     try:

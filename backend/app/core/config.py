@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     trial_reminder_merchant_slug: str | None = Field(
         default=None, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=100,
     )
+    affiliate_tracking_enabled: bool = False
+    affiliate_commission_mode: Literal["first_payment", "every_payment"] = "first_payment"
+    affiliate_campaign_id: str | None = None
+    affiliate_api_key: SecretStr | None = None
+    affiliate_api_url: str = "https://app.referralrocket.io/api/v1"
+    affiliate_alert_email: str | None = None
     razorpay_key_id: str | None = None
     razorpay_key_secret: SecretStr | None = None
     razorpay_webhook_secret: SecretStr | None = None

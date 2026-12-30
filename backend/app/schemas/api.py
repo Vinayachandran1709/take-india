@@ -57,6 +57,9 @@ class SignupRequest(ApiModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     timezone: str = "Asia/Kolkata"
+    # Any value is allowed here: a wrong partner code is ignored and never stops a sign-up.
+    referral_code: Any = None
+    referral_captured_at: Any = None
 
     @field_validator("phone_number")
     @classmethod

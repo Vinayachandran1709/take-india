@@ -67,27 +67,27 @@ A line is ticked only when its named test passed.
 - [x] 6.7 Plans page: all plans, search: backend/tests/test_release3_access_and_clients.py test_plans_load_in_parts_and_can_be_searched; e2e/mocked/release-3-owner.spec.mjs
 
 ## Affiliate tracking (docs/AFFILIATE_TRACKING_PROMPT.md)
-- [ ] A2.1 Code read only on marketing pages, /demo, demo stores and sign-up
-- [ ] A2.2 Only 1 to 64 letters, digits, - and _
-- [ ] A2.3 Cookie for 60 days, first creator, one setting
-- [ ] A2.4 Works with cookies blocked, code passed in the link
-- [ ] A2.5 No ReferralRocket script
-- [ ] A2.6 Code removed from the address before the marketing tag
-- [ ] A3.1 Code and date saved at sign-up, never changed
-- [ ] A3.2 Existing accounts get no code
-- [ ] A3.3 Demo stores never get a code or count
-- [ ] A3.4 Own sign-up is marked, not blocked
-- [ ] A4.0 ReferralRocket documentation read, sign-in method found or asked
-- [ ] A4.1 addParticipant after the email is confirmed
-- [ ] A4.2 qualifyParticipant only after a real captured payment
-- [ ] A4.3 AFFILIATE_COMMISSION_MODE, first payment by default
-- [ ] A4.4 Refund or reversal
-- [ ] A4.5 Only email, code and amount are sent
-- [ ] A4.6 Queue in the same transaction, unique key, retry
-- [ ] A4.7 No second Razorpay webhook
-- [ ] A4.8 Settings, off by default, key never printed
-- [ ] A5 Privacy page and the line on sign-up
-- [ ] A6 Command and SQL query with the founder's numbers
+- [x] A2.1 Code read only on marketing pages, /demo, demo stores and sign-up: e2e/mocked/release-3-partner.spec.mjs "a real store, booking page, private link and the owner app never read a code"
+- [x] A2.2 Only 1 to 64 letters, digits, - and _: e2e/mocked/release-3-partner.spec.mjs "wrong codes are ignored"; backend/tests/test_release3_affiliate.py test_wrong_or_expired_codes
+- [x] A2.3 Cookie for 60 days, first creator, one setting: e2e/mocked/release-3-partner.spec.mjs "the first creator keeps the credit"; scripts/partner_links.test.cjs
+- [x] A2.4 Works with cookies blocked, code passed in the link: e2e/mocked/release-3-partner.spec.mjs "with cookies blocked"
+- [x] A2.5 No ReferralRocket script: e2e/mocked/release-3-partner.spec.mjs "no page loads a ReferralRocket script"
+- [x] A2.6 Code removed from the address before the marketing tag: scripts/partner_links.test.cjs; order read in a real build
+- [x] A3.1 Code and date saved at sign-up, never changed: backend/tests/test_release3_affiliate.py test_sign_up_saves_the_code_and_its_date
+- [x] A3.2 Existing accounts get no code: only sign-up reads a code; same test
+- [x] A3.3 Demo stores never get a code or count: backend/tests/test_release3_affiliate.py test_a_demo_store_can_never_hold_a_code
+- [x] A3.4 Own sign-up is marked, not blocked: backend/tests/test_release3_affiliate.py test_own_sign_up_is_marked_and_not_blocked; by email only, ReferralRocket gives no phone
+- [x] A4.0 ReferralRocket documentation read, sign-in method found or asked: docs/AFFILIATE_TRACKING.md, header x-api-key; 10 questions for their support
+- [x] A4.1 addParticipant after the email is confirmed: backend/tests/test_release3_affiliate.py test_one_sign_up_call_after_the_email_is_confirmed
+- [x] A4.2 qualifyParticipant only after a real captured payment: backend/tests/test_release3_affiliate.py test_only_a_captured_payment_makes_one_sale
+- [x] A4.3 AFFILIATE_COMMISSION_MODE, first payment by default: backend/tests/test_release3_affiliate.py test_every_payment_mode_reports_each_month_once
+- [x] A4.4 Refund or reversal: no call exists, so the founder gets an email: backend/tests/test_release3_affiliate.py test_the_founder_gets_one_email
+- [x] A4.5 Only email, code and amount are sent: backend/tests/test_release3_affiliate.py exact bodies; test_a_business_without_a_code_is_never_sent
+- [x] A4.6 Queue in the same transaction, unique key, retry: backend/tests/test_release3_affiliate.py down, lost answer and refused tests
+- [x] A4.7 No second Razorpay webhook: the existing webhook queues the sale
+- [x] A4.8 Settings, off by default, key never printed: backend/tests/test_release3_affiliate.py test_nothing_is_saved_or_sent_while_tracking_is_off, test_logs_hold_no_code_email_or_key
+- [x] A5 Privacy page and the line on sign-up: e2e/mocked/release-3-partner.spec.mjs
+- [x] A6 Command and SQL query with the founder's numbers: backend/tests/test_release3_affiliate.py test_numbers_are_read_only
 - [ ] A7 Tests 1 to 7
 - [ ] A8 Report
 

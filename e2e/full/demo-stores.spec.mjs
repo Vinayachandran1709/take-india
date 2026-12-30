@@ -177,3 +177,16 @@ test('a demo booking can be changed and cancelled', async ({ page, request }, in
   await expect(area.getByText(/^Hi Demo/)).toContainText('cancelled');
   await checkPage(page);
 });
+
+test('a partner code goes from a demo store to the sign-up page', async ({ page, request, context }) => {
+  await control(request, '/scenario', {});
+  await control(request, '/demo-stores', {});
+  await page.route('https://app.typein.co/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: 'sign-up' }));
+  await page.goto(`${STORE}/demo-salon?referralCode=Creator_1`);
+  await expect(page).toHaveURL(`${STORE}/demo-salon`);
+  expect((await context.cookies(STORE)).find(cookie => cookie.name === 'typein_ref').value).toMatch(/^Creator_1\.\d+$/);
+  await page.locator('#services').getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/demo-salon\/services\//);
+  await page.getByRole('link', { name: 'Start free trial' }).first().click();
+  await expect(page).toHaveURL('https://app.typein.co/signup?referralCode=Creator_1');
+});

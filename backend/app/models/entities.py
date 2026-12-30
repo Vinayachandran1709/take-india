@@ -145,6 +145,10 @@ class Merchant(TimestampMixin, Base):
         Boolean, nullable=False, default=False, server_default=text("false")
     )
     manual_access_until: Mapped[date | None] = mapped_column(Date)
+    # The partner link used at sign-up. Saved once, never changed.
+    referral_code: Mapped[str | None] = mapped_column(String(64))
+    referral_captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    referral_note: Mapped[str | None] = mapped_column(String(40))
 
     @property
     def settings_pin_set(self) -> bool:

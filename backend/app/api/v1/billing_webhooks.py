@@ -16,6 +16,7 @@ from app.api.dependencies import DatabaseSession
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.models import BillingPayment, BillingWebhookEvent, Merchant
+from app.services import affiliate
 from app.services.billing_service import bound_subscription_price, verify_webhook_signature
 
 router = APIRouter(prefix="/webhooks", tags=["billing webhooks"])
@@ -91,14 +92,17 @@ async def _record_charge(
     if not valid_charge(payment, amount_paise):
         return False
     payment_id = payment["id"]
-    await db.execute(
+    saved = await db.execute(
         insert(BillingPayment).values(
             id=uuid.uuid4(), merchant_id=merchant.id,
             razorpay_payment_id=payment_id, razorpay_subscription_id=subscription_id,
             amount_paise=amount_paise, currency="INR", status="captured",
             paid_at=_timestamp(payment.get("created_at")),
         ).on_conflict_do_nothing(constraint="uq_billing_payments_razorpay_payment_id")
+        .returning(BillingPayment.id)
     )
+    if saved.scalar_one_or_none() is not None:
+        await affiliate.queue_sale(db, merchant, payment_id, amount_paise, datetime.now(UTC))
     return True
 
 

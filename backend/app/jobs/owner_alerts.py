@@ -45,6 +45,7 @@ async def run_operator(settings, args):
     from app.core.clock import utc_now
     from app.core.database import SessionLocal, engine
     from app.models import MessageLog
+    from app.services import affiliate
     from app.services.demo_upkeep import refresh_demo_stores
     from app.services.money_reports import queue_monthly_reports
     from app.services.owner_alerts import (
@@ -122,7 +123,18 @@ async def run_operator(settings, args):
         except Exception as error:
             observability.report_job_error(error)
             demo = {"demo_refresh": "failed"}
-        return exit_code(counts), {"mode": "delivery", **counts, **demo}
+        # The partner programme is also last, for the same reason.
+        partner = {}
+        if affiliate.ready(settings):
+            try:
+                partner["partner_calls"] = await affiliate.deliver_due(SessionLocal, now)
+                partner["partner_refunds"] = await affiliate.check_refunds(SessionLocal, now)
+                if partner["partner_calls"]["failed"]:
+                    observability.report_job_error(affiliate.AffiliateDeliveryFailed())
+            except Exception as error:
+                observability.report_job_error(error)
+                partner["partner_error"] = True
+        return exit_code(counts), {"mode": "delivery", **counts, **demo, **partner}
     finally:
         await engine.dispose()
 

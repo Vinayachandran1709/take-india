@@ -5,6 +5,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { HelpButton } from '../components/HelpButton'
 import { useSession } from '../lib/session'
 import { api, errorMessage } from '../lib/api'
+import { referral } from '../lib/referral'
 import type { Merchant } from '../lib/types'
 
 const trialDays = 14
@@ -15,6 +16,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const location = useLocation()
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const partner = mode === 'signup' ? referral() : null
   const from = (location.state as { from?: string } | null)?.from
   const destination = typeof from === 'string' && from.startsWith('/dashboard') ? from : '/dashboard'
   if (session.status === 'loading') return <p role="status" className="p-8">Checking sign-in…</p>
@@ -27,6 +29,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     try {
       const { data } = await api.post<{ merchant: Merchant; csrf_token: string }>(`/auth/${mode}`, {
         email: form.get('email'), password: form.get('password'),
+        ...(partner && { referral_code: partner.code, referral_captured_at: partner.seen }),
       })
       session.accept(data.merchant, data.csrf_token)
       navigate(data.merchant.onboarding_status === 'complete' ? destination : '/onboarding', { replace: true })
@@ -50,6 +53,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         <label>Password<input required name="password" type="password" minLength={8} maxLength={128} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <button disabled={submitting} className="mt-2 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#176848] font-semibold text-white disabled:opacity-50">{submitting ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'} <ArrowRight size={18} /></button>
+        {partner && <p className="text-sm leading-6 text-[#66736c]">You came through a partner link. We share your email with our partner programme to credit them.</p>}
       </form>
       {mode === 'login' ? <><p className="mt-5 text-sm"><Link className="font-semibold text-[#176848] underline" to="/forgot-password">Forgot password?</Link></p><p className="mt-5 text-sm text-[#66736c]">New here? <Link to="/signup" className="font-semibold text-[#176848] underline">Create an account.</Link></p></> : <><p className="mt-5 text-sm text-[#66736c]">By creating an account, you agree to the <a className="underline" href="https://typein.co/terms">Terms</a> and <a className="underline" href="https://typein.co/privacy">Privacy policy</a>.</p><p className="mt-5 text-sm">Already registered? <Link className="font-semibold text-[#176848] underline" to="/login">Sign in</Link></p></>}
       <p className="mt-3 text-center text-sm"><Link className="font-semibold text-[#176848] underline" to="/demo">Explore the public demo</Link></p>

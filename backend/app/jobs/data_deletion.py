@@ -238,6 +238,7 @@ async def erase_merchant(db, merchant, *, apply):
     from sqlalchemy import delete, or_, select
 
     from app.models import (
+        AffiliateDelivery,
         AuthSession,
         BatchSchedule,
         BillingPayment,
@@ -315,6 +316,7 @@ async def erase_merchant(db, merchant, *, apply):
         ServiceCustomField,
         ServiceStaff, Service, StaffMember, OperatingHour, Customer, MerchantFaq, MerchantSlugAlias,
         ContactCheck, AuthSession, PasswordReset, ManualAccessRecord,
+        AffiliateDelivery,
     ):
         await db.execute(delete(model).where(model.merchant_id == mid))
     if report["billing_payments_kept"]:
@@ -327,6 +329,7 @@ async def erase_merchant(db, merchant, *, apply):
         merchant.email = placeholder + "@deleted.invalid"
         merchant.password_hash = "!deleted-" + placeholder
         merchant.phone_number = ""
+        merchant.referral_code = merchant.referral_captured_at = merchant.referral_note = None
         for field in (
             "business_vertical", "area", "owner_alert_phone", "maps_url", "city",
             "logo_url", "cover_image_url", "address", "google_place_id", "upi_id",

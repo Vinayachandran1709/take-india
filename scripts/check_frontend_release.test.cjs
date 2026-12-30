@@ -18,8 +18,8 @@ test('storefront needs its public challenge key and forbids backend secrets', ()
   assert.deepEqual(storefront.problems('storefront', { ...env, NEXT_PUBLIC_RAZORPAY_KEY_SECRET: 'must-not-print' }), ['NEXT_PUBLIC_RAZORPAY_KEY_SECRET']);
 });
 
-test('dashboard forbids both private media storage settings during builds', () => {
-  for (const name of ['MEDIA_S3_ACCESS_KEY_ID', 'MEDIA_S3_SECRET_ACCESS_KEY']) {
+test('dashboard forbids private media storage and partner settings during builds', () => {
+  for (const name of ['MEDIA_S3_ACCESS_KEY_ID', 'MEDIA_S3_SECRET_ACCESS_KEY', 'AFFILIATE_API_KEY']) {
     for (const key of [name, 'VITE_' + name]) {
       assert.deepEqual(problems('dashboard', {
         VITE_API_URL: 'https://api.typein.co/api/v1', [key]: 'synthetic',
@@ -27,8 +27,8 @@ test('dashboard forbids both private media storage settings during builds', () =
     }
   }
 });
-test('storefront forbids both private media storage settings during builds', () => {
-  for (const name of ['MEDIA_S3_ACCESS_KEY_ID', 'MEDIA_S3_SECRET_ACCESS_KEY']) {
+test('storefront forbids private media storage and partner settings during builds', () => {
+  for (const name of ['MEDIA_S3_ACCESS_KEY_ID', 'MEDIA_S3_SECRET_ACCESS_KEY', 'AFFILIATE_API_KEY']) {
     for (const key of [name, 'NEXT_PUBLIC_' + name]) {
       assert.deepEqual(storefront.problems('storefront', {
         NEXT_PUBLIC_API_URL: 'https://api.typein.co/api/v1',
