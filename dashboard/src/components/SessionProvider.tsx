@@ -24,7 +24,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const { data } = await api.get<Merchant>('/auth/me')
       if (identityVersion.current === version) accept(data)
     } catch (error) {
-      if (identityVersion.current === version) { clearSessionState(); setState({ status: axios.isAxiosError(error) && error.response?.status === 401 ? 'anonymous' : 'unavailable', merchant: null }) }
+      if (identityVersion.current !== version) return
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined
+      if (status !== 401 && status !== 403) {
+        // A server or network problem is not a sign-out: keep the open page and its form.
+        setState(current => current.status === 'authenticated' ? current : { status: 'unavailable', merchant: null })
+        return
+      }
+      clearSessionState()
+      setState({ status: status === 401 ? 'anonymous' : 'unavailable', merchant: null })
     }
   }, [accept])
   useEffect(() => {

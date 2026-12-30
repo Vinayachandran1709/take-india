@@ -23,7 +23,7 @@ A line is ticked only when its named test passed.
 - [x] 2.10 Class change asks for a new preview when seats or bookings changed: `test_class_change_asks_for_a_new_preview_when_seats_changed`
 - [x] 2.11 A public booking cannot turn offers on again: `test_public_request_cannot_turn_offers_on_again`
 - [x] 2.12 Plan booking has a request id: `test_repeated_plan_booking_creates_one_booking`
-- [ ] 2.13 Short server errors never close the dashboard or a form
+- [x] 2.13 Short server errors never close the dashboard or a form: `Release 3 a short 500/503 server error keeps the dashboard and the open form`, `Release 3 a server error keeps an open booking and its form`
 - [ ] 2.14 Database tests run only against a local disposable database
 - [ ] 2.15 `deploy-vercel.ps1` refuses to run
 - [ ] 2.16 Job errors reach Sentry; failed alerts fail the run
