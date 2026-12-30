@@ -1,6 +1,6 @@
 // Release 3, sections 4 to 6: Help, Billing, staff hours, clients, plans and payment names.
 import { test, expect } from '@playwright/test';
-import { signIn } from './release-3.spec.mjs';
+import { signIn } from './sign-in.mjs';
 
 const DASH = 'http://127.0.0.1:3517';
 const API = 'http://127.0.0.1:3999/api/v1';

@@ -1,17 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { signIn } from './sign-in.mjs';
 
 const DASH = 'http://127.0.0.1:3517';
 const API = 'http://127.0.0.1:3999/api/v1';
 const SERVICE = '00000000-0000-4000-8000-000000000002';
-
-export async function signIn(page, request) {
-  await request.post('http://127.0.0.1:3999/__reset');
-  await page.goto(DASH + '/login');
-  await page.getByLabel('Email address').fill('owner@example.test');
-  await page.getByLabel('Password', { exact: true }).fill('synthetic-browser-password');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page).toHaveURL(DASH + '/dashboard');
-}
 
 const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json',
   headers: { 'Access-Control-Allow-Origin': DASH, 'Access-Control-Allow-Credentials': 'true',
