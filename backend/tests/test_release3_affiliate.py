@@ -16,7 +16,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from app.api.dependencies import get_clock
 from app.core import auth_limits
 from app.core.config import get_settings
-from app.jobs.affiliate_numbers import numbers
+from app.jobs.affiliate_numbers import COMMISSION, numbers
 from app.jobs.data_deletion import erase_merchant
 from app.models import AffiliateDelivery, BillingPayment, ContactCheck, Merchant
 from app.services import affiliate
@@ -415,6 +415,103 @@ async def test_numbers_are_read_only_and_hold_no_private_data(v1_client, db, ses
     assert (found[0]["code"], found[0]["sign_ups"], found[0]["paying_businesses"]) == ("A", 2, 1)
     assert str(found[0]["amount_paid_rs"]) == "1999.00"
     assert EMAIL not in str(found)
+
+
+async def pay(db, business, *days, status="captured", subscription="sub_one", hour=6):
+    """Save one payment on each day. Days are dates, at 06:00 UTC unless told otherwise."""
+    for day in days:
+        db.add(BillingPayment(
+            merchant_id=business.id, razorpay_payment_id="pay_" + uuid4().hex,
+            razorpay_subscription_id=subscription, amount_paise=199900, currency="INR",
+            status=status, paid_at=datetime.fromisoformat(f"{day}T{hour:02}:00:00+00:00")))
+    await db.commit()
+
+
+async def commission(session_maker):
+    async with session_maker() as session, session.begin():
+        found = await numbers(session, COMMISSION)
+    return {(row["code"], row["month"]): row for row in found}
+
+
+async def test_commission_is_1000_for_each_of_the_first_six_payments(
+    v1_client, db, session_maker,
+):
+    await sign_up(v1_client, referral_code="A")
+    business = await account(db)
+    months = [f"2027-{month:02}-05" for month in range(1, 9)]
+    await pay(db, business, *months)
+    found = await commission(session_maker)
+    assert [found["A", day[:7]]["commission_rs"] for day in months] == [1000] * 6 + [0, 0]
+    assert [found["A", day[:7]]["payments_after_6"] for day in months] == [0] * 6 + [1, 1]
+    assert sum(row["commission_rs"] for row in found.values()) == 6000
+    assert EMAIL not in str(found)
+
+
+async def test_a_new_subscription_continues_the_count(v1_client, db, session_maker):
+    await sign_up(v1_client, referral_code="A")
+    business = await account(db)
+    await pay(db, business, *(f"2027-0{month}-05" for month in range(1, 5)))
+    await pay(db, business, *(f"2027-{month}-05" for month in ("09", "10", "11", "12")),
+              subscription="sub_two")
+    found = await commission(session_maker)
+    assert sum(row["commission_rs"] for row in found.values()) == 6000
+    assert [found["A", f"2027-{month}"]["commission_rs"]
+            for month in ("09", "10", "11", "12")] == [1000, 1000, 0, 0]
+
+
+async def test_refunded_and_failed_payments_do_not_count(v1_client, db, session_maker):
+    await sign_up(v1_client, referral_code="A")
+    business = await account(db)
+    await pay(db, business, "2027-01-05", "2027-03-05", "2027-04-05", "2027-05-05",
+              "2027-06-05", "2027-07-05", "2027-08-05")
+    await pay(db, business, "2027-02-05", status="refunded")
+    await pay(db, business, "2027-02-06", status="failed")
+    found = await commission(session_maker)
+    assert (found["A", "2027-02"]["commission_rs"],
+            found["A", "2027-02"]["refunded_payments"]) == (0, 1)
+    # The seventh month is only the sixth payment that counts.
+    assert found["A", "2027-07"]["commission_rs"] == 1000
+    assert found["A", "2027-08"]["commission_rs"] == 0
+
+
+async def test_commission_is_split_by_creator_and_indian_month(v1_client, db, session_maker):
+    for email, code in ((EMAIL, "A"), ("two@example.com", "A"), ("three@example.com", "B"),
+                        ("four@example.com", None)):
+        await sign_up(v1_client, email, **({"referral_code": code} if code else {}))
+        await pay(db, await account(db, email), "2027-01-31")
+    # 20:00 UTC on 31 January is already 1 February in India.
+    await pay(db, await account(db), "2027-01-31", hour=20)
+    found = await commission(session_maker)
+    assert {key: (row["businesses"], row["commission_rs"]) for key, row in found.items()} == {
+        ("A", "2027-01"): (2, 2000), ("A", "2027-02"): (1, 1000), ("B", "2027-01"): (1, 1000)}
+
+
+async def test_a_refund_of_any_month_is_saved_and_lowers_the_commission(
+    v1_client, db, session_maker,
+):
+    await sign_up(v1_client, referral_code="A")
+    await sign_up(v1_client, "other@example.com")
+    business, other = await account(db), await account(db, "other@example.com")
+    await pay(db, business, "2027-01-05", "2027-02-05")
+    await pay(db, other, "2027-02-05")
+    second = await db.scalar(select(BillingPayment.razorpay_payment_id).where(
+        BillingPayment.merchant_id == business.id).order_by(BillingPayment.paid_at.desc()))
+    asked = []
+
+    def payment(request):
+        assert request.method == "GET"
+        asked.append(name := request.url.path.rsplit("/", 1)[1])
+        return httpx.Response(200, json={
+            "id": name, "status": "captured", "amount_refunded": 199900 * (name == second)})
+
+    saved = 0
+    for step in range(144):
+        saved += await affiliate.save_refunds(
+            session_maker, NOW + timedelta(minutes=10 * step), httpx.MockTransport(payment))
+    # One read a day for each payment of a partner business, none for the other business.
+    assert (saved, len(asked), len(set(asked))) == (1, 2, 2)
+    found = await commission(session_maker)
+    assert [found["A", f"2027-0{month}"]["commission_rs"] for month in (1, 2)] == [1000, 0]
 
 
 async def test_deleting_a_business_removes_its_partner_data(v1_client, db, session_maker):

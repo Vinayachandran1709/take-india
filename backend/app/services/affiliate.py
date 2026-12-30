@@ -7,6 +7,7 @@ business that signed up through a partner link.
 import logging
 import re
 import uuid
+import zlib
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -15,7 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import aliased
 
 from app.core.config import get_settings
-from app.models import AffiliateDelivery, Merchant
+from app.models import AffiliateDelivery, BillingPayment, Merchant
 from app.services.billing_service import RAZORPAY_API
 from app.services.email_service import send_email
 
@@ -288,3 +289,40 @@ async def check_refunds(sessions, now, transport=None):
                     # Also after no answer, so one payment cannot hold up the others.
                     saved.refund_checked_at = now
     return noticed
+
+
+def _reads_now(payment_id, now):
+    """Spread the payments over the day: each one has its own 10 minutes."""
+    return zlib.crc32(payment_id.encode()) % 144 == (now.hour * 60 + now.minute) // 10
+
+
+async def save_refunds(sessions, now, transport=None):
+    """Mark returned subscription payments, so they earn no commission in the partner numbers.
+
+    Each captured payment of a partner business is read at Razorpay once a day, for 180 days.
+    """
+    settings = get_settings()
+    if not (ready(settings) and settings.razorpay_key_id and settings.razorpay_key_secret):
+        return "not_set"
+    async with sessions() as db:
+        payments = [payment for payment in await db.scalars(
+            select(BillingPayment.razorpay_payment_id)
+            .join(Merchant, Merchant.id == BillingPayment.merchant_id)
+            .where(Merchant.referral_code.is_not(None), Merchant.is_demo_store.is_(False),
+                   BillingPayment.status == "captured",
+                   BillingPayment.created_at > now - REFUND_WINDOW)
+        ) if _reads_now(payment, now)]
+    saved = 0
+    async with httpx.AsyncClient(
+        base_url=RAZORPAY_API, timeout=httpx.Timeout(10.0), transport=transport,
+        auth=(settings.razorpay_key_id, settings.razorpay_key_secret.get_secret_value()),
+    ) as client:
+        for payment in payments:
+            if not await _refunded(client, payment):
+                continue
+            async with sessions() as db, db.begin():
+                saved += (await db.execute(update(BillingPayment).where(
+                    BillingPayment.razorpay_payment_id == payment,
+                    BillingPayment.status == "captured",
+                ).values(status="refunded"))).rowcount
+    return saved

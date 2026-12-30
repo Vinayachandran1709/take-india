@@ -88,6 +88,7 @@ A line is ticked only when its named test passed.
 - [x] A4.8 Settings, off by default, key never printed: backend/tests/test_release3_affiliate.py test_nothing_is_saved_or_sent_while_tracking_is_off, test_logs_hold_no_code_email_or_key
 - [x] A5 Privacy page and the line on sign-up: e2e/mocked/release-3-partner.spec.mjs
 - [x] A6 Command and SQL query with the founder's numbers: backend/tests/test_release3_affiliate.py test_numbers_are_read_only
+- [x] A6b Commission: Rs 1,000 for each of the first 6 captured payments of a business, by creator and month; refunds do not count: `backend/app/jobs/affiliate_commission.sql`, backend/tests/test_release3_affiliate.py test_commission_is_1000_for_each_of_the_first_six_payments, test_a_new_subscription_continues_the_count, test_refunded_and_failed_payments_do_not_count, test_commission_is_split_by_creator_and_indian_month, test_a_refund_of_any_month_is_saved_and_lowers_the_commission
 - [ ] A7 Tests 1 to 7
 - [ ] A8 Report
 

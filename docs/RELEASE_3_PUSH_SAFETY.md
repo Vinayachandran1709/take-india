@@ -6,7 +6,7 @@ Checked on 30 December 2026, read only. Nothing was changed.
 | --- | --- | --- |
 | Vercel dashboard and store | A preview only. Production does not change. | Both made a preview at 15:33 UTC on 28 December, right after the push of `19683ac`. The live versions were made by hand at 18:12 UTC. |
 | Vercel landing page | Vercel starts a build and cancels it. | The build of `19683ac` is marked as cancelled. |
-| Railway staging (API and both jobs) | Probably deploys by itself. | All three started at the same moment, about 3 minutes after the push. |
+| Railway staging (API and both jobs) | Nothing. They are fixed to one exact commit. | Seen on 30 December when the new commit was set: each service held its own commit, not only a branch. |
 | Railway production (API and both jobs) | **Not proven. Treat it as yes.** | They now follow `codex/stage-2`. On 28 December they did not deploy with the push. They were deployed by hand at 18:11 to 18:20 UTC. |
 
 The Railway switch itself was not opened: that tool also lists variable names, and the

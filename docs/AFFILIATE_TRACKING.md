@@ -53,6 +53,24 @@ UPDATE affiliate_deliveries SET status = 'queued', attempts = 0, next_attempt_at
 WHERE kind = 'signup' AND status = 'failed';
 ```
 
+## Commission
+
+The rule: Rs 1,000 for each of the first 6 captured monthly payments of a business, at most Rs 6,000.
+Payment 7 and later earn nothing. A refunded payment does not count, so the next paid month takes its
+place. A new subscription of the same business continues the count.
+
+The same command shows it by creator code and month. For the Neon SQL Editor, paste
+`backend/app/jobs/affiliate_commission.sql`. It only reads.
+
+- Months follow the payment date in India.
+- While tracking is on, the owner-alert job reads each partner payment at Razorpay once a day and
+  marks it as refunded. A payment that was returned only in part also counts as refunded. This needs
+  the two Razorpay settings above on that job.
+- Wait two days after the end of a month before you pay, so late refunds are included.
+- A refund after you paid a creator changes the numbers of the old month. Compare them with what you paid.
+- Deleting a business also deletes its code, and its months leave the numbers. Save the numbers first.
+- "check_own_sign_up" above 0 means: look at that creator before you pay.
+
 ## What their documents say (read on 30 December 2026)
 
 - Sign-in: header `x-api-key`. The API needs their Pro plan.
@@ -71,4 +89,5 @@ WHERE kind = 'signup' AND status = 'failed';
 9. Is there a test mode, and can the free plan use the API?
 10. Can we find a creator by code, to stop own sign-ups?
 
-Keep `AFFILIATE_COMMISSION_MODE` on `first_payment` until question 2 is answered.
+Keep `AFFILIATE_COMMISSION_MODE` on `first_payment`. ReferralRocket then hears about the first payment
+only. What each creator earns is worked out by typein, see Commission.
