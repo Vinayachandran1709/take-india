@@ -510,6 +510,10 @@ async def test_checkout_cannot_activate_or_confirm_another_subscription(monkeypa
     owner = merchant(razorpay_subscription_id="sub_example", trial_ends_at=NOW)
 
     class Database:
+        async def scalar(self, statement):
+            assert statement._for_update_arg is not None
+            return owner
+
         async def commit(self):
             pass
 

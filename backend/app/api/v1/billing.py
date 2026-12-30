@@ -28,6 +28,16 @@ from app.services.billing_service import (
 router = APIRouter(prefix="/billing", tags=["billing"])
 
 
+async def lock_owner(db, merchant):
+    """Lock and reload the business: another request may have saved a subscription meanwhile."""
+    return await db.scalar(
+        select(Merchant)
+        .where(Merchant.id == merchant.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
 def _no_cache(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
@@ -60,9 +70,7 @@ async def subscribe(
         raise AppError("SETUP_REQUIRED", "Finish setup before subscribing.", 409)
     settings = get_settings()
     require_billing_config(settings)
-    locked_merchant = await db.scalar(
-        select(Merchant).where(Merchant.id == merchant.id).with_for_update()
-    )
+    locked_merchant = await lock_owner(db, merchant)
     if locked_merchant is None:
         raise AppError("AUTHENTICATION_REQUIRED", "Merchant account is unavailable", 401)
     if (
@@ -146,6 +154,9 @@ async def confirm(
         raise AppError("SETUP_REQUIRED", "Finish setup before subscribing.", 409)
     settings = get_settings()
     require_billing_config(settings)
+    merchant = await lock_owner(db, merchant)
+    if merchant is None:
+        raise AppError("AUTHENTICATION_REQUIRED", "Merchant account is unavailable", 401)
     if not merchant.razorpay_subscription_id or (
         payload.razorpay_subscription_id != merchant.razorpay_subscription_id
     ):
@@ -175,9 +186,7 @@ async def cancel(
     _no_cache(response)
     settings = get_settings()
     require_billing_config(settings)
-    locked_merchant = await db.scalar(
-        select(Merchant).where(Merchant.id == merchant.id).with_for_update()
-    )
+    locked_merchant = await lock_owner(db, merchant)
     if locked_merchant is None or not locked_merchant.razorpay_subscription_id:
         raise AppError("BILLING_NOT_FOUND", "There is no subscription to cancel", 404)
     if locked_merchant.subscription_status == "cancelled":
