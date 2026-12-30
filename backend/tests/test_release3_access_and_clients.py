@@ -132,6 +132,9 @@ async def test_add_client_saves_once_with_people_and_permission(v1_client, db, o
     assert again.status_code == 409
     assert again.json()["error"]["code"] == "PHONE_EXISTS"
     assert again.json()["error"]["details"]["id"] == body["id"]
+    for correction in ({"name": "Asha Roy"}, {"people": ["Kiran"]}, {"permission": False}):
+        late = await v1_client.post(ROOT + "/clients", json={**body, **correction})
+        assert late.json()["error"]["details"]["id"] == body["id"], correction
     changed = await v1_client.post(ROOT + "/clients", json={**body, "phone": "9876543211"})
     assert changed.json()["error"]["code"] == "REQUEST_USED"
 

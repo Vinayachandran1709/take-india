@@ -310,13 +310,22 @@ async def refresh_demo_stores(session_maker, now):
             select(Merchant.id).where(Merchant.is_demo_store.is_(True)).order_by(Merchant.id)
         ))
     result = {"stores": len(ids), "removed": 0, "moved": 0}
+    problem = None
     for merchant_id in ids:
-        async with session_maker() as db, db.begin():
-            merchant = await db.scalar(select(Merchant).where(
-                Merchant.id == merchant_id, Merchant.is_demo_store.is_(True),
-            ).with_for_update())
-            if merchant is None:
-                continue
-            result["removed"] += await remove_old_visits(db, merchant.id, now)
-            result["moved"] += await move_workshops(db, merchant, now)
+        try:
+            async with session_maker() as db, db.begin():
+                merchant = await db.scalar(select(Merchant).where(
+                    Merchant.id == merchant_id, Merchant.is_demo_store.is_(True),
+                ).with_for_update())
+                if merchant is None:
+                    continue
+                removed = await remove_old_visits(db, merchant.id, now)
+                moved = await move_workshops(db, merchant, now)
+            result["removed"] += removed
+            result["moved"] += moved
+        except Exception as error:
+            # The other stores stay fresh. The job reports the first problem at the end.
+            problem = problem or error
+    if problem:
+        raise problem
     return result

@@ -156,6 +156,17 @@ test('the demo page lists all nine stores', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
+test('the marketing tag stays on the demo page and does not follow a visitor into a store', async ({ page, request }) => {
+  await control(request, 'scenario', {});
+  await providerRoutes(page);
+  await page.goto(`${STORE}/demo`);
+  expect(await page.evaluate(() => Array.isArray(window.dataLayer))).toBe(true);
+  await page.locator('a[href="/demo-salon"]').click();
+  await page.waitForURL(`${STORE}/demo-salon`);
+  await expect(page.locator('#services')).toBeVisible();
+  expect(await page.evaluate(() => 'dataLayer' in window)).toBe(false);
+});
+
 test('a demo booking can be changed and cancelled', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'desktop-chrome', 'one run is enough');
   await control(request, 'scenario', {});

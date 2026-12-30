@@ -103,8 +103,9 @@ export function BillingPage() {
           setBusy(true)
           api.post('/billing/confirm', result).then(() => {
             void refresh()
-          }).catch((requestError) => {
-            setError(ownerMessage(requestError, 'We could not check your payment yet. Do not pay again. Message us and we will help.'))
+          }).catch(() => {
+            // The payment may be done. No other text, such as "try again", may show here.
+            setError('We could not check your payment yet. Do not pay again. Message us and we will help.')
           }).finally(() => setBusy(false))
         },
       }).open()
@@ -159,7 +160,7 @@ export function BillingPage() {
         {summary.effective_status === 'cancelled' && !summary.locked && <p role="status" className="mt-5 rounded-xl bg-[#eaf5ee] p-4 text-sm text-[#166b4a]">Your subscription is cancelled. Your existing trial or paid access continues until its scheduled end.</p>}
         <p className="mt-5 text-sm">New subscriptions and resubscriptions cost ₹1,999 per month. Existing subscription prices and captured payments shown above remain unchanged.</p>
         <div className="mt-6 flex flex-wrap gap-3">
-          {!summary.cancel_at_period_end && !summary.processing && ((!summary.authorization_confirmed && summary.effective_status === 'trialing') || (summary.effective_status === 'cancelled' && !summary.current_period_end) || summary.locked || (openByHand && summary.effective_status !== 'active')) && <button type="button" onClick={() => void subscribe()} disabled={busy || !merchant} className="rounded-xl bg-[#166b4a] px-5 py-3 font-bold text-white disabled:opacity-50">{busy ? 'Please wait…' : 'Subscribe'}</button>}
+          {!summary.cancel_at_period_end && !summary.processing && ((!summary.authorization_confirmed && summary.effective_status === 'trialing') || (summary.effective_status === 'cancelled' && !summary.current_period_end) || summary.locked || (openByHand && ['past_due', 'expired'].includes(summary.effective_status))) && <button type="button" onClick={() => void subscribe()} disabled={busy || !merchant} className="rounded-xl bg-[#166b4a] px-5 py-3 font-bold text-white disabled:opacity-50">{busy ? 'Please wait…' : 'Subscribe'}</button>}
           {summary.has_subscription && (summary.effective_status === 'trialing' || summary.effective_status === 'active') && !summary.cancel_at_period_end && !confirmCancel && <button type="button" onClick={() => setConfirmCancel(true)} className="rounded-xl border border-[#c7d5cd] px-5 py-3 font-semibold text-[#123c2d]">Cancel subscription</button>}
           {confirmCancel && <div className="w-full rounded-xl border border-[#e6cf9b] bg-[#fff8e9] p-4"><p className="text-sm text-[#614819]">{summary.effective_status === 'trialing' ? 'Cancel now? Your free trial will continue until its original end date.' : 'Cancel at the end of this billing cycle? You can keep using typein until then.'}</p><div className="mt-3 flex gap-3"><button type="button" onClick={() => void cancel()} disabled={busy} className="rounded-lg bg-[#123c2d] px-4 py-2 font-semibold text-white disabled:opacity-50">Confirm cancellation</button><button type="button" onClick={() => setConfirmCancel(false)} className="rounded-lg px-4 py-2 font-semibold text-[#123c2d]">Keep subscription</button></div></div>}
         </div>

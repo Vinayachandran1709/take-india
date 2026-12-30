@@ -284,6 +284,30 @@ async def test_cli_closes_session_and_engine_on_success_and_failure(monkeypatch,
         config.get_settings.cache_clear()
 
 
+@pytest.mark.parametrize("failed_now,errors", [(0, 0), (1, 1)])
+async def test_an_old_failed_reminder_is_not_a_new_error_every_hour(
+    monkeypatch, failed_now, errors,
+):
+    from app.core import config, observability
+
+    @asynccontextmanager
+    async def session():
+        yield object()
+
+    monkeypatch.setitem(sys.modules, "app.core.database", SimpleNamespace(
+        SessionLocal=session, engine=SimpleNamespace(dispose=AsyncMock())))
+    monkeypatch.setattr(config, "Settings", lambda **_kwargs: settings())
+    monkeypatch.setattr(operator, "run_operator", AsyncMock(return_value=(
+        1, {"mode": "due_delivery", "failed": failed_now, "manual_recovery_required": 1})))
+    seen = []
+    monkeypatch.setattr(observability, "report_job_error", seen.append)
+    try:
+        assert await operator.main(["--deliver-due"]) == 1
+        assert len(seen) == errors
+    finally:
+        config.get_settings.cache_clear()
+
+
 async def test_scoped_service_rechecks_owner_under_lock_before_ledger_or_send():
     class Transaction:
         async def __aenter__(self):

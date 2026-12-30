@@ -98,7 +98,7 @@ function ClientFiles({ id }: {id:string}) {
       <button className="secondary" onClick={() => {setMore(false);setEditing(true);setPerson(undefined)}}>Edit name or phone</button>
     </div></Sheet>}
     {giving === 'choose' && <Sheet title="Who is the plan for?" onClose={() => setGiving(undefined)}><div className="grid gap-3 py-3">
-      {people.map(item => <button className="secondary break-words" key={item.id} onClick={() => setGiving(item)}>{item.name}</button>)}
+      {people.map(item => <button className="secondary [overflow-wrap:anywhere]" key={item.id} onClick={() => setGiving(item)}>{item.name}</button>)}
     </div></Sheet>}
     {giving && giving !== 'choose' && <GivePlanSheet person={giving.id} name={giving.name} onClose={() => setGiving(undefined)}
       onSaved={plan => navigate('/dashboard/plans/' + plan)}/>}

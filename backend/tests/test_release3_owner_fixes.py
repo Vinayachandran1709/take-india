@@ -1,6 +1,7 @@
 """Release 3, section 2: faults reported by the founder, on real PostgreSQL."""
 
 import asyncio
+from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
@@ -110,10 +111,13 @@ async def test_partial_service_save_changes_only_the_sent_field(
 # 2.2 ---------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("trial_over", [False, True])
 async def test_two_subscribe_requests_return_the_same_subscription(
-    v1_client, db, monkeypatch,
+    v1_client, db, monkeypatch, trial_over,
 ):
     owner = await merchant(db)
+    if trial_over:
+        owner.trial_ends_at, owner.subscription_status = NOW - timedelta(days=1), "expired"
     await db.commit()
     sign_in(monkeypatch, owner)
     created = []
@@ -151,6 +155,37 @@ async def test_two_subscribe_requests_return_the_same_subscription(
     assert {reply.json()["subscription_id"] for reply in replies} == {"sub_1"}
     await db.refresh(owner)
     assert owner.razorpay_subscription_id == "sub_1"
+    assert owner.subscription_status == ("expired" if trial_over else "trialing")
+    # Checkout was closed. Subscribe opens the same subscription again.
+    both_loaded = asyncio.Barrier(1)
+    again = await v1_client.post("/api/v1/billing/subscribe")
+    assert (again.json()["subscription_id"], len(created)) == ("sub_1", 1)
+
+
+@pytest.mark.parametrize("ended", ["cancelled", "completed", "expired"])
+async def test_an_ended_subscription_is_replaced_by_one_new_one(
+    v1_client, db, monkeypatch, ended,
+):
+    owner = await merchant(db)
+    owner.trial_ends_at, owner.subscription_status = NOW - timedelta(days=90), "expired"
+    # An old subscription may have no saved plan.
+    owner.razorpay_subscription_id, owner.subscription_plan_id = "sub_old", None
+    await db.commit()
+    sign_in(monkeypatch, owner)
+
+    async def provider(_settings, method, path, payload=None):
+        if path.startswith("/plans/"):
+            return {"id": "plan_example", "period": "monthly", "interval": 1,
+                    "item": {"amount": 199900, "currency": "INR"}}
+        if method == "POST":
+            return {"id": "sub_new", "plan_id": "plan_example"}
+        return {"id": "sub_old", "plan_id": "plan_old", "status": ended}
+
+    monkeypatch.setattr(billing, "get_settings", lambda: BILLING)
+    monkeypatch.setattr(billing, "require_billing_config", lambda _settings: None)
+    monkeypatch.setattr(billing, "razorpay_request", provider)
+    reply = await v1_client.post("/api/v1/billing/subscribe")
+    assert (reply.status_code, reply.json()["subscription_id"]) == (200, "sub_new")
 
 
 # 2.3 ---------------------------------------------------------------------------------

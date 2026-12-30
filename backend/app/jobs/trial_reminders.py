@@ -226,7 +226,8 @@ async def main(argv=None):
                     code, report = await run_operator(settings, args, db)
             finally:
                 await engine.dispose()
-        if code:
+        # An old reminder that can never be sent keeps the exit code, but is not a new error.
+        if code and report.get("failed", 1):
             observability.report_job_error(TrialReminderJobFailed())
         print(json.dumps(report, sort_keys=True))
         return code

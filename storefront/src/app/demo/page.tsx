@@ -1,5 +1,4 @@
 import Image from "next/image";
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import { PublicShell } from "@/components/public-shell";
@@ -17,7 +16,8 @@ export default function DemoPage() {
       <div className="hero-actions justify-center"><a className="site-button site-button-primary" href={SITE_CONFIG.SIGNUP_URL}>Start free trial</a></div>
     </section>
     <section aria-label="Demo stores" className="site-container grid gap-5 pb-20 sm:grid-cols-2 lg:grid-cols-3">
-      {DEMO_STORES.map((store, index) => <Link key={store.slug} href={`/${store.slug}`}
+      {/* A plain link loads a new page, so the marketing tag stops here. */}
+      {DEMO_STORES.map((store, index) => <a key={store.slug} href={`/${store.slug}`}
         className="group flex flex-col overflow-hidden rounded-3xl border border-[var(--border)] bg-white shadow-sm">
         <Image src={demoPicture(store.slug)} alt={store.picture} width={1200} height={600} unoptimized
           loading={index < 3 ? "eager" : "lazy"} className="aspect-[2/1] w-full object-cover" />
@@ -27,7 +27,7 @@ export default function DemoPage() {
           <span className="mt-auto flex min-h-11 items-center gap-1 pt-3 font-bold" style={{ color: store.brand }}>
             Open this store <ArrowRight aria-hidden="true" size={17} /></span>
         </span>
-      </Link>)}
+      </a>)}
     </section>
   </PublicShell>;
 }

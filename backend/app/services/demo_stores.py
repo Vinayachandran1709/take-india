@@ -93,6 +93,7 @@ async def lock_demo(db, merchant):
 
 
 async def accept_demo_booking(db, booking, merchant, now) -> bool:
+    """True means that the caller must load its rows again."""
     from app.services.payment_receipts import receive_booking_payment
 
     if (not is_demo(merchant) or booking.booking_status != "PAYMENT_UNDER_REVIEW"
@@ -104,12 +105,14 @@ async def accept_demo_booking(db, booking, merchant, now) -> bool:
     if booking.booking_status == "PAYMENT_UNDER_REVIEW" and booking.advance_status == "CLAIMED":
         await receive_booking_payment(db, booking, merchant, now, confirms=True)
         await db.commit()
-        return True
-    await db.rollback()
-    return False
+    else:
+        # Another page of the same visitor was first. A rollback empties the loaded rows.
+        await db.rollback()
+    return True
 
 
 async def accept_demo_plan(db, plan, merchant, now) -> bool:
+    """True means that the caller must load its rows again."""
     from app.schemas.plans import PlanReceipt
     from app.services.plans import receive_plan_money
 
@@ -127,7 +130,7 @@ async def accept_demo_plan(db, plan, merchant, now) -> bool:
     due = await db.scalar(claimed.with_for_update().execution_options(populate_existing=True))
     if plan is None or due is None:
         await db.rollback()
-        return False
+        return True
     due.status, due.closed_at = "RECEIVED", now
     await receive_plan_money(
         db, plan, merchant, PlanReceipt(amount=due.amount, method="UPI", request_id=due.id), now,

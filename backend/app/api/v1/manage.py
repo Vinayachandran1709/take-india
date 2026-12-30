@@ -353,7 +353,7 @@ async def claim_payment(
     booking.booking_status = BookingStatus.PAYMENT_UNDER_REVIEW
     booking.advance_status = "CLAIMED"
     booking.payment_claimed_at = now
-    booking.payment_txn_ref = payload.transaction_reference
+    booking.payment_txn_ref = None if is_demo(merchant) else payload.transaction_reference
     booking.payment_review_required = True
     booking.hold_expires_at = None
     alert_id = await queue_booking_alert(db, booking, CHECK, f"claim:{booking.id}", now)

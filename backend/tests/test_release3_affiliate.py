@@ -256,6 +256,21 @@ async def test_a_business_without_a_code_is_never_sent(v1_client, db, session_ma
     assert rocket.calls == [] and await rows(db, "signup") + await rows(db, "sale") == []
 
 
+async def test_a_sale_that_waits_too_long_is_reported_once(v1_client, db, session_maker):
+    await sign_up(v1_client, referral_code="A")
+    await subscribe(db)
+    await razorpay(v1_client, "subscription.charged", "e1")
+    now = datetime.now(UTC)
+    held = [await affiliate.sales_held_up(session_maker, now + timedelta(days=days))
+            for days in (1, 4, 5)]
+    assert held == [0, 1, 0]
+    rocket = Rocket()
+    await confirm(v1_client, db)
+    for days in (5, 6):
+        await deliver(session_maker, rocket, now + timedelta(days=days))
+    assert [path for path, _ in rocket.calls] == ["addParticipant", "qualifyParticipant"]
+
+
 async def test_a_sale_waits_for_the_sign_up(v1_client, db, session_maker):
     rocket = Rocket()
     await sign_up(v1_client, referral_code="A")

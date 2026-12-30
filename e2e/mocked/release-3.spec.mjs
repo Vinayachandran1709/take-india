@@ -116,4 +116,15 @@ test('Release 3 staff with future bookings stay and the owner sees which booking
   await page.getByRole('link', { name: 'See these bookings', exact: true }).click();
   await expect(page.getByText('Future bookings of one staff member.')).toBeVisible();
   await expect.poll(() => asked).toContain('future_staff_id=' + id);
+  // Cancelled bookings of a day are for all staff.
+  await page.route(API + '/merchants/me/today?*', async route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    const response = await route.fetch();
+    return route.fulfill({ response, json: { ...(await response.json()), cancelled: 3 } });
+  });
+  await page.getByRole('button', { name: 'Day view', exact: true }).click();
+  await page.getByRole('button', { name: '3 cancelled', exact: true }).click();
+  await expect.poll(() => asked).toContain('status=CANCELLED');
+  expect(asked).not.toContain('future_staff_id');
+  await expect(page.getByText('Future bookings of one staff member.')).toHaveCount(0);
 });

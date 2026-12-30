@@ -120,6 +120,35 @@ test('Billing explains access that typein keeps open', async ({ page, request })
   await expect(page.getByRole('button', { name: 'Subscribe', exact: true })).toBeVisible();
 });
 
+test('Billing hides Subscribe when hand-given access does not need it', async ({ page, request }) => {
+  await signIn(page, request);
+  await answer(page, API + '/billing', { payments: [], summary: billing({ has_subscription: true,
+    authorization_confirmed: true, manual_access_until: '2030-02-15' }) });
+  await page.goto(DASH + '/dashboard/billing');
+  await expect(page.getByText(/Subscription authorization received/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe', exact: true })).toHaveCount(0);
+});
+
+test('After paying, no message asks the owner to pay or try again', async ({ page, request, context }) => {
+  await signIn(page, request);
+  await answer(page, API + '/billing', { summary: billing(), payments: [] });
+  await answer(page, API + '/billing/subscribe', { subscription_id: 'sub_test', key_id: 'rzp_test_x', amount_paise: 199900 });
+  await page.route('https://checkout.razorpay.com/**', route => route.fulfill({ contentType: 'text/javascript',
+    body: 'window.Razorpay = class { constructor(options) { window.paid = options.handler; } open() {} };' }));
+  await answer(page, API + '/billing/confirm', fail('BILLING_CONFIRMATION_INVALID', 'Subscription confirmation is invalid', 400));
+  await page.goto(DASH + '/dashboard/billing');
+  const pay = page.getByRole('button', { name: 'Subscribe', exact: true });
+  const alert = page.getByRole('main').getByRole('alert');
+  for (const offline of [false, true]) {
+    await pay.click();
+    await expect(pay).toBeEnabled();
+    await context.setOffline(offline);
+    await page.evaluate(() => window.paid({}));
+    await expect(alert).toHaveText('We could not check your payment yet. Do not pay again. Message us and we will help.');
+  }
+  await context.setOffline(false);
+});
+
 test('More has Staff hours for a business without classes', async ({ page, request }) => {
   await signIn(page, request);
   let staff = [];

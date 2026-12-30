@@ -129,7 +129,8 @@ async def run_operator(settings, args):
             try:
                 partner["partner_calls"] = await affiliate.deliver_due(SessionLocal, now)
                 partner["partner_refunds"] = await affiliate.check_refunds(SessionLocal, now)
-                if partner["partner_calls"]["failed"]:
+                partner["partner_waiting"] = await affiliate.sales_held_up(SessionLocal, now)
+                if partner["partner_calls"]["failed"] or partner["partner_waiting"]:
                     observability.report_job_error(affiliate.AffiliateDeliveryFailed())
             except Exception as error:
                 observability.report_job_error(error)

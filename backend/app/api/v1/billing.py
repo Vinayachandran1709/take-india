@@ -83,16 +83,15 @@ async def subscribe(
             "Your paid period is still active; subscribe after it ends",
             409,
         )
-    if locked_merchant.razorpay_subscription_id and locked_merchant.subscription_status not in (
-        "cancelled",
-        "expired",
-    ):
+    # "expired" is also saved for a new subscription that waits for its first payment.
+    if (locked_merchant.razorpay_subscription_id
+            and locked_merchant.subscription_status != "cancelled"):
         current = await razorpay_request(
             settings, "GET", f"/subscriptions/{locked_merchant.razorpay_subscription_id}"
         )
-        if (
-            current.get("id") != locked_merchant.razorpay_subscription_id
-            or not bound_subscription_price(locked_merchant, settings)[0]
+        finished = current.get("status") in ("cancelled", "completed", "expired")
+        if current.get("id") != locked_merchant.razorpay_subscription_id or not finished and (
+            not bound_subscription_price(locked_merchant, settings)[0]
             or current.get("plan_id") != bound_subscription_price(locked_merchant, settings)[0]
         ):
             raise AppError("BILLING_UNAVAILABLE", "Subscription status could not be verified", 503)
@@ -110,7 +109,7 @@ async def subscribe(
                 key_id=settings.razorpay_key_id,
                 amount_paise=bound_subscription_price(locked_merchant, settings)[1],
             )
-        if current.get("status") not in ("cancelled", "completed", "expired"):
+        if not finished:
             raise AppError("BILLING_UNAVAILABLE", "Subscription status could not be verified", 503)
     plan = await razorpay_request(settings, "GET", f"/plans/{settings.razorpay_plan_id}")
     if not validate_plan(plan, settings):

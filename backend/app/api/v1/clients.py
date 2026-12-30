@@ -246,6 +246,20 @@ async def list_clients(
     }
 
 
+def people_names(payload):
+    names = {person.casefold(): person for person in map(clean_name, payload.people)}
+    return list(names.values()) or [clean_name(payload.name)]
+
+
+async def same_client(db, saved, payload):
+    people = await db.scalars(select(Person.name).where(
+        Person.merchant_id == saved.merchant_id, Person.customer_id == saved.id,
+    ))
+    return (saved.full_name == clean_name(payload.name)
+            and bool(saved.messages_ok_at) == payload.permission
+            and sorted(people) == sorted(people_names(payload)))
+
+
 @router.post("", status_code=201)
 async def add_client(
     payload: NewClient,
@@ -260,11 +274,13 @@ async def add_client(
     saved = await db.get(Customer, payload.id)
     if saved is not None:
         if saved.merchant_id == merchant.id and saved.phone_number == phone:
+            if not await same_client(db, saved, payload):
+                # The first save worked. Do not say that a later correction was saved too.
+                await refuse_saved_phone(db, merchant, phone)
             return {"id": saved.id}
         raise AppError("REQUEST_USED", "Open Add client again and save once more.", 409)
     await refuse_saved_phone(db, merchant, phone)
     name = clean_name(payload.name)
-    people = {person.casefold(): person for person in map(clean_name, payload.people)}
     client = Customer(id=payload.id, merchant_id=merchant.id, phone_number=phone, full_name=name)
     if payload.permission:
         client.messages_ok_at, client.messages_ok_version = clock(), "owner-1"
@@ -272,7 +288,7 @@ async def add_client(
     await db.flush()
     db.add_all(
         Person(merchant_id=merchant.id, customer_id=client.id, name=person)
-        for person in (people.values() or [name])
+        for person in people_names(payload)
     )
     await db.commit()
     return {"id": client.id}

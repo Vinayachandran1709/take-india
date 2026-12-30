@@ -1,5 +1,6 @@
 """Release 3, section 3: typein's own demo stores on real PostgreSQL."""
 
+import asyncio
 from datetime import timedelta
 from uuid import uuid4
 
@@ -16,6 +17,7 @@ from app.models import (
     MessageLog,
     MoneyEntry,
     Person,
+    PlanDue,
     PlanOffer,
     Service,
     StaffMember,
@@ -178,6 +180,55 @@ async def test_advance_shows_both_states_and_is_accepted_by_itself(db, stores, m
         assert "Demo Nail Studio" in second["demo_previews"]["message"]
     entries = list(await db.scalars(select(MoneyEntry)))
     assert [(str(row.amount), row.kind) for row in entries] == [("200.00", "ADVANCE")]
+
+
+async def test_two_open_pages_both_show_the_accepted_payment(db, stores, monkeypatch):
+    services = (await open_store(stores, "demo-nails"))["services"]
+    made = await book(stores, "demo-nails", next(
+        item for item in services if float(item["advance_token_amount"])))
+    offer = (await stores.get(f"{API}/storefront/demo-wellness/plans")).json()[0]
+    joined = await stores.post(
+        f"{API}/storefront/demo-wellness/plans/{offer['id']}",
+        json={"customer_name": "A B", "customer_phone": "9876501234",
+              "starts_on": NOW.date().isoformat(), "batch_ids": []})
+    links = {f"{API}/manage/{made.json()['management_token']}": ("booking_status", "CONFIRMED"),
+             f"{API}/plans/{joined.json()['token']}": ("status", "ACTIVE")}
+    lock = demo_stores.lock_demo
+    for url, (field, wanted) in links.items():
+        at(monkeypatch, NOW)
+        # What a visitor types in the reference field is not kept either.
+        claimed = await stores.post(f"{url}/payment-claim",
+                                    json={"transaction_reference": "TYPED12345"})
+        assert claimed.status_code == 200, claimed.text
+        both = asyncio.Barrier(2)
+
+        async def together(session, row, both=both):
+            await both.wait()
+            return await lock(session, row)
+
+        monkeypatch.setattr(demo_stores, "lock_demo", together)
+        at(monkeypatch, NOW + timedelta(seconds=6))
+        replies = await asyncio.gather(*(stores.get(url) for _ in range(2)))
+        assert [reply.status_code for reply in replies] == [200, 200]
+        assert [reply.json()[field] for reply in replies] == [wanted, wanted]
+    assert await db.scalar(select(Booking.payment_txn_ref)) is None
+    assert list(await db.scalars(select(PlanDue.txn_ref))) == [None]
+    assert await db.scalar(select(func.count()).select_from(MoneyEntry)) == 2
+
+
+async def test_one_broken_store_does_not_stop_the_others(stores, session_maker, monkeypatch):
+    seen, clean = [], demo_upkeep.remove_old_visits
+
+    async def breaks(session, merchant_id, now):
+        seen.append(merchant_id)
+        if len(seen) == 1:
+            raise RuntimeError("broken store")
+        return await clean(session, merchant_id, now)
+
+    monkeypatch.setattr(demo_upkeep, "remove_old_visits", breaks)
+    with pytest.raises(RuntimeError, match="broken store"):
+        await demo_upkeep.refresh_demo_stores(session_maker, NOW)
+    assert len(set(seen)) == 9
 
 
 async def test_real_claim_is_never_accepted_by_itself(db, v1_client, monkeypatch):

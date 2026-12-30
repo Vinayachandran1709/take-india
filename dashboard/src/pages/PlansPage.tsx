@@ -63,7 +63,7 @@ function ClientPlans({ search, offset }: { search: string; offset: number }) {
   if (!plans.data) return <p role={plans.error ? 'alert' : 'status'}>{plans.error || 'Loading plans…'}</p>
   if (!plans.data.length) return offset ? null : <p>{search ? 'No plans match your search.' : 'No client plans yet.'}</p>
   return <>
-    {plans.data.map(plan => <Link className="owner-more-row break-words" key={plan.id} to={'/dashboard/plans/' + plan.id}>
+    {plans.data.map(plan => <Link className="owner-more-row [overflow-wrap:anywhere]" key={plan.id} to={'/dashboard/plans/' + plan.id}>
       {plan.person} · {plan.name} · {planStatus(plan.status)}</Link>)}
     {plans.data.length === PLANS_AT_ONCE && (more ? <ClientPlans search={search} offset={offset + PLANS_AT_ONCE}/>
       : <button className="secondary mt-3 w-full" onClick={() => setMore(true)}>Show more plans</button>)}

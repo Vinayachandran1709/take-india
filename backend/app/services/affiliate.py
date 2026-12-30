@@ -10,7 +10,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import httpx
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import aliased
 
@@ -26,6 +26,8 @@ REFUND_WINDOW = timedelta(days=180)
 OWN_SIGN_UP = "check: own sign-up"
 # The answer was lost, so ReferralRocket may have saved the call.
 UNKNOWN = "outcome_unknown"
+WAITING = "waiting_for_sign_up"
+WAITING_TOO_LONG = timedelta(days=3)
 # Its lookup address holds the email, which must not reach a log.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
@@ -212,6 +214,16 @@ async def deliver_due(sessions, now, transport=None):
             if result:
                 counts[result] += 1
     return counts
+
+
+async def sales_held_up(sessions, now):
+    """Mark sales whose sign-up was never sent. Each sale counts once and stays in the queue."""
+    async with sessions() as db, db.begin():
+        return (await db.execute(update(AffiliateDelivery).where(
+            AffiliateDelivery.kind == "sale", AffiliateDelivery.status == "queued",
+            AffiliateDelivery.attempts == 0, AffiliateDelivery.error_code.is_(None),
+            AffiliateDelivery.created_at < now - WAITING_TOO_LONG,
+        ).values(error_code=WAITING).execution_options(synchronize_session=False))).rowcount
 
 
 async def _refunded(client, payment_id):

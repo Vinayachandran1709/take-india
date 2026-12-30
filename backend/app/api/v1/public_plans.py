@@ -565,7 +565,8 @@ async def claim_plan_payment(
         )
     if due.status == "CLAIMED":
         return {"status": due.status}
-    due.status, due.claimed_at, due.txn_ref = "CLAIMED", now, payload.transaction_reference
+    due.status, due.claimed_at = "CLAIMED", now
+    due.txn_ref = None if is_demo(merchant) else payload.transaction_reference
     alert = await queue_plan_payment_alert(db, merchant, plan.id, due.id, now)
     await db.commit()
     if alert:

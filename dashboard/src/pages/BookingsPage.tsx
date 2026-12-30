@@ -158,7 +158,7 @@ export function BookingsPage() {
           <DayTimeline day={daily.data} reload={daily.reload}/>
           {!!daily.data.cancelled && <button className="secondary" onClick={() => {
             setStatus('CANCELLED'); setPeriod('all'); setSearchDate(selected); setSearch(''); setQuery('')
-            setNeedsVerification(false); setRefundOnly(false); setOffset(0); setFilter(true)
+            setNeedsVerification(false); setRefundOnly(false); setFutureStaff(''); setOffset(0); setFilter(true)
           }}>{daily.data.cancelled} cancelled</button>}
           {daily.data.total > 50 && <nav className="flex justify-between gap-3" aria-label="Day bookings pages">
             <button className="secondary" disabled={!offset} onClick={() => setOffset(offset - 50)}>Previous</button>

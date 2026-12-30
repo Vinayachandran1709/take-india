@@ -43,6 +43,16 @@ if they differ.
 `python -m app.jobs.affiliate_numbers`, or paste `backend/app/jobs/affiliate_numbers.sql` into the
 Neon SQL Editor. Both only read.
 
+`reports_waiting` counts sign-ups and sales that are not sent yet. A sale waits until its sign-up
+was sent. After 3 days of waiting, Sentry gets one error for it, and the sale stays in the queue.
+`reports_failed` counts reports that ReferralRocket refused. First correct the reason. Then the
+founder can put refused sign-ups back in the queue with this command. It never repeats a sale:
+
+```sql
+UPDATE affiliate_deliveries SET status = 'queued', attempts = 0, next_attempt_at = now()
+WHERE kind = 'signup' AND status = 'failed';
+```
+
 ## What their documents say (read on 30 December 2026)
 
 - Sign-in: header `x-api-key`. The API needs their Pro plan.
