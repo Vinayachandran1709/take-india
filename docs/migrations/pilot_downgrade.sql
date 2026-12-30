@@ -2,11 +2,41 @@ BEGIN;
 
 DO $$ BEGIN
     IF (SELECT count(*) FROM alembic_version) <> 1
-       OR NOT EXISTS (SELECT FROM alembic_version WHERE version_num = '10ac00000008') THEN
+       OR NOT EXISTS (SELECT FROM alembic_version WHERE version_num = '10ac00000009') THEN
         RAISE EXCEPTION 'Unexpected migration version; stop and reconcile';
     END IF;
 END $$;
 
+
+-- Running downgrade 10ac00000009 -> 10ac00000008
+
+DO $$ BEGIN
+        IF EXISTS (SELECT FROM merchants WHERE is_demo_store
+            OR manual_access_until IS NOT NULL OR referral_code IS NOT NULL)
+        OR EXISTS (SELECT FROM affiliate_deliveries)
+        OR EXISTS (SELECT FROM manual_access_records)
+        OR EXISTS (SELECT FROM bookings WHERE customer_request_id IS NOT NULL)
+        THEN RAISE EXCEPTION 'Preserve Release 3 data; use a forward fix.';
+        END IF;
+    END $$;
+
+ALTER TABLE trial_reminder_deliveries DROP COLUMN first_attempt_at;
+
+DROP TABLE affiliate_deliveries;
+
+DROP TABLE login_attempts;
+
+DROP TABLE manual_access_records;
+
+ALTER TABLE bookings DROP CONSTRAINT uq_bookings_customer_request,
+        DROP COLUMN customer_request_id;
+
+ALTER TABLE merchants DROP CONSTRAINT ck_merchants_demo_store,
+        DROP CONSTRAINT ck_merchants_referral, DROP COLUMN referral_note,
+        DROP COLUMN referral_captured_at, DROP COLUMN referral_code,
+        DROP COLUMN manual_access_until, DROP COLUMN is_demo_store;
+
+UPDATE alembic_version SET version_num='10ac00000008' WHERE alembic_version.version_num = '10ac00000009';
 
 -- Running downgrade 10ac00000008 -> 10ac00000007
 

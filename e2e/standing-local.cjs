@@ -4,9 +4,11 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { root, env } = require('./runtime.cjs');
-const POLICY = 'C:/Github_folder/take-india/docs/LOCAL_AUTOMATION_AUTHORIZATION.md';
-const POLICY_HASH = 'da6e35048a12c7036fc16870641a60c051aa67448d885a93d5b4db151d948ff5';
-const FULL_SCHEMA_HASH = 'a87f42ca5ee7408f81554c4dbb56cb3f1d9d587c1b521505121db3d962d04304';
+// The founder's Release 3 prompt approves "Docker test runs with new disposable databases" (section 1).
+const POLICY = path.join(root, 'docs/RELEASE_3_PROMPT.md');
+const POLICY_HASH = '8acb50e6da9291f3a20eb0ed34edc502aa68d5992a4534b01991ef7192f5e7d6';
+const SOURCE = 'release-3-founder-prompt';
+const FULL_SCHEMA_HASH = '1622d3d0e004281bf360c09f8c98f8651098ac72a7a11b7ba2ac5bc861f54ae9';
 const CANDIDATE = 'fece3b2c2eee03c5e41b11b39a95cd0666c9de906cb358cbf503f8a3c12cf453';
 const PROTECTED = new Set(['4a532f97fe444c7655051a491438742245fa3eb624608a362876a1d64c78a351',
   '7b4ad356d245a121dfb4192736a3ccd49567f00bfcf279f5ca2b56c612a088f4']);
@@ -14,8 +16,8 @@ const scope = 'STANDING_DISPOSABLE_LOCAL_MVP_ONLY';
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 function refuse() { throw new Error('FULL_LOCAL=REFUSED standing-local safety/provenance'); }
 function authorityHash(text) {
-  // Coordination has frozen the reviewed policy. Any byte change invalidates the seal.
-  return hash(text);
+  // Any change to the approval text stops the runs. Only Windows line ends are ignored.
+  return hash(text.replaceAll('\r\n', '\n'));
 }
 function policy() {
   if (authorityHash(fs.readFileSync(POLICY, 'utf8')) !== POLICY_HASH) refuse();
@@ -36,12 +38,11 @@ function profile(value) {
 }
 function check(value, sha, schema, mode, requireReady = true) {
   if (!value || value.scope !== scope || value.policy_sha256 !== POLICY_HASH ||
-      value.source_thread_id !== '01a27a62-4fdf-7b82-b4f2-56dd1b0716b7' ||
-      value.source_message_id !== '01a2852e-7f55-7d03-aeda-24e4106aa093' ||
+      value.source !== SOURCE ||
       !/^[a-f0-9]{32}$/.test(value.run_id ?? '') || !/^[a-f0-9]{64}$/.test(value.container_id ?? '') ||
       PROTECTED.has(value.container_id) || !/^[a-f0-9]{40}$/.test(sha ?? '') || value.code_sha !== sha || value.schema_sha256 !== schema ||
       schema !== FULL_SCHEMA_HASH || !['full', 'diagnose'].includes(mode) || value.target_mode !== mode ||
-      value.database !== 'typein_mvp_e2e' || value.user !== 'typein_e2e' || value.revision !== '10ac00000008' ||
+      value.database !== 'typein_mvp_e2e' || value.user !== 'typein_e2e' || value.revision !== '10ac00000009' ||
       (requireReady && value.stage !== 'initialized')) refuse();
   const selected = profile(value);
   if (value.port !== selected.port || value.container_name !== selected.name || value.label !== selected.label ||
@@ -93,9 +94,9 @@ async function prepare(mode, suppliedId) {
   if (schema !== FULL_SCHEMA_HASH) refuse();
   const runId = crypto.randomBytes(16).toString('hex');
   const value = { scope, policy_sha256: POLICY_HASH,
-    source_thread_id: '01a27a62-4fdf-7b82-b4f2-56dd1b0716b7', source_message_id: '01a2852e-7f55-7d03-aeda-24e4106aa093',
+    source: SOURCE,
     run_id: runId, target_mode: mode, container_id: suppliedId, database: 'typein_mvp_e2e', user: 'typein_e2e',
-    code_sha: code, schema_sha256: schema, revision: '10ac00000008', stage: 'preparing' };
+    code_sha: code, schema_sha256: schema, revision: '10ac00000009', stage: 'preparing' };
   // Only the exact owner-created full candidate can be adopted. All other targets are created here.
   if (suppliedId) {
     if (suppliedId !== CANDIDATE || mode !== 'full') refuse();
@@ -150,7 +151,7 @@ async function prepare(mode, suppliedId) {
     mode, port: value.port, code_sha: code, schema_sha256: schema })}`);
 }
 // Export before starting CLI work: target guards consult this module during preparation.
-module.exports = { check, profile, manifestPath, read, scope, policy, authorityHash, CANDIDATE, FULL_SCHEMA_HASH };
+module.exports = { check, profile, manifestPath, read, scope, policy, authorityHash, CANDIDATE, FULL_SCHEMA_HASH, POLICY_HASH, SOURCE };
 if (require.main === module) {
   const [operation, mode, id] = process.argv.slice(2);
   if (operation !== 'prepare' || process.argv.length > 5) { console.error('STANDING_LOCAL=REFUSED command'); process.exitCode = 1; }

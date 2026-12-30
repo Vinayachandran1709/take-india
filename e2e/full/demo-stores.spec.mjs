@@ -179,8 +179,8 @@ test('a demo booking can be changed and cancelled', async ({ page, request }, in
 });
 
 test('a partner code goes from a demo store to the sign-up page', async ({ page, request, context }) => {
-  await control(request, '/scenario', {});
-  await control(request, '/demo-stores', {});
+  await control(request, 'scenario', {});
+  await control(request, 'demo-stores', {});
   await page.route('https://app.typein.co/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: 'sign-up' }));
   await page.goto(`${STORE}/demo-salon?referralCode=Creator_1`);
   await expect(page).toHaveURL(`${STORE}/demo-salon`);

@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 BACK = ROOT / "backend"
 APP = BACK / "app"
 
@@ -203,12 +204,22 @@ def offline(head):
             sql = guarded_sql(sql, baseline, destination).rstrip()
             expected = ROOT / "docs/migrations" / f"pilot_{file}.sql"
             check(sql == expected.read_text("utf8").rstrip(), file + " SQL matches")
-        prior = "10ac00000007"
-        stage_two = guarded_sql(run("alembic", "upgrade", f"{prior}:{head}", "--sql"), prior, head)
+        # Released files are history: each is checked against its own fixed step.
+        prior, stage_two = "10ac00000007", "10ac00000008"
         check(
-            stage_two == (ROOT / "docs/migrations/stage_2_upgrade.sql").read_text("utf8"),
+            guarded_sql(run("alembic", "upgrade", f"{prior}:{stage_two}", "--sql"), prior, stage_two)
+            == (ROOT / "docs/migrations/stage_2_upgrade.sql").read_text("utf8"),
             "Stage 2 one-step SQL matches",
         )
+        from scripts.release_sql import release_sql
+
+        raw = run("alembic", "upgrade", f"{stage_two}:{head}", "--sql")
+        for place in ("staging", "production"):
+            check(
+                release_sql(place, raw)
+                == (ROOT / f"docs/migrations/release_3_{place}.sql").read_text("utf8"),
+                f"Release 3 {place} SQL matches",
+            )
         tests = (
             "release_dry_run",
             "v1_readiness",

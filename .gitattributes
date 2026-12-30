@@ -1,1 +1,2 @@
 docs/migrations/pilot_*.sql text eol=lf
+docs/migrations/release_3_*.sql text eol=lf
