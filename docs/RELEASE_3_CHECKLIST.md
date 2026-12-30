@@ -28,7 +28,7 @@ A line is ticked only when its named test passed.
 - [x] 2.15 `deploy-vercel.ps1` refuses to run: `deploy-vercel.ps1 refuses and points to the release steps`
 - [x] 2.16 Job errors reach Sentry; failed alerts fail the run: `test_job_problems_reach_error_reporting_without_private_data`, `test_run_with_failed_alerts_is_not_successful`, `test_unexpected_alert_error_is_counted_as_an_error`
 - [x] 2.17 Failed trial reminders are tried again, never sent twice: `test_failed_trial_reminder_is_retried_when_the_job_runs_late`, `test_trial_reminder_is_never_retried_after_the_duplicate_protection_ends`
-- [ ] 2.18 Login limits per account that survive a deploy
+- [x] 2.18 Login limits per account that survive a deploy: `test_account_limit_is_saved_and_the_wait_stays_short`, `test_a_stranger_cannot_lock_out_a_browser_the_owner_uses`
 - [ ] 2.19 Password reset ends every session
 - [ ] 2.20 Push safety reported (read only)
 

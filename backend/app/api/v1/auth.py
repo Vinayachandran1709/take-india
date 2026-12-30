@@ -15,6 +15,13 @@ from app.models.enums import BusinessType
 from app.schemas.api import AuthResponse, LoginRequest, MerchantOut, SignupRequest
 from app.schemas.billing import BillingSummary
 from app.services.billing_service import billing_summary
+from app.services.login_limits import (
+    DEVICE_COOKIE,
+    clear_attempts,
+    count_attempt,
+    limit_key,
+    remember_browser,
+)
 from app.services.session_service import csrf_token, issue_session, new_session, require_origin
 from app.services.store_slugs import lock_slug, slug_in_use
 
@@ -86,12 +93,25 @@ async def signup(
         ) from exc
     await db.refresh(merchant)
     access = issue_session(response, merchant, session, refresh, clock())
+    remember_browser(response, merchant.email)
     return AuthResponse(
         # Browser clients use HttpOnly cookies. Retain the bearer contract for CLI clients.
         access_token=access if request.headers.get("origin") is None else "",
         csrf_token=csrf_token(session.id),
         merchant=session_merchant(merchant, clock()),
     )
+
+
+async def start_session(db, merchant_id, checked_hash, now):
+    """Wait for a running password reset, then check that the same password still counts."""
+    merchant = await db.scalar(select(Merchant).where(Merchant.id == merchant_id)
+                               .with_for_update().execution_options(populate_existing=True))
+    if merchant is None or merchant.password_hash != checked_hash:
+        raise AppError("AUTHENTICATION_REQUIRED", "Email or password is incorrect", 401)
+    if not merchant.is_active:
+        raise AppError("FORBIDDEN", "Merchant account is inactive", 403)
+    session, refresh = await new_session(db, merchant, now)
+    return merchant, session, refresh
 
 
 @router.post("/login", response_model=AuthResponse)
@@ -104,6 +124,8 @@ async def login(
 ) -> AuthResponse:
     require_origin(request, required=bool(request.cookies))
     await limit_auth_request(request, "login")
+    key = limit_key(str(payload.email), request.cookies.get(DEVICE_COOKIE))
+    await count_attempt(db, key, clock())
     merchant = await db.scalar(select(Merchant).where(Merchant.email == str(payload.email)))
     try:
         valid = verify_password(
@@ -114,11 +136,13 @@ async def login(
         valid = False
     if merchant is None or not valid:
         raise AppError("AUTHENTICATION_REQUIRED", "Email or password is incorrect", 401)
-    if not merchant.is_active:
-        raise AppError("FORBIDDEN", "Merchant account is inactive", 403)
-    session, refresh = await new_session(db, merchant, clock())
+    merchant, session, refresh = await start_session(
+        db, merchant.id, merchant.password_hash, clock()
+    )
+    await clear_attempts(db, key, now=clock())
     await db.commit()
     access = issue_session(response, merchant, session, refresh, clock())
+    remember_browser(response, merchant.email)
     return AuthResponse(
         access_token=access if request.headers.get("origin") is None else "",
         csrf_token=csrf_token(session.id),

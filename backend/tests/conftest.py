@@ -34,6 +34,7 @@ async def clean_database(test_engine: AsyncEngine) -> AsyncIterator[None]:
             text(
                 "TRUNCATE TABLE bookings, service_staff, service_custom_fields, "
                 "batch_schedules, operating_hours, customers, staff_members, services, "
+                "login_attempts, "
                 "merchants CASCADE"
             )
         )

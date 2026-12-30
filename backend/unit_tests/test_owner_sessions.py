@@ -43,6 +43,9 @@ class AuthDatabase:
 
     async def scalar(self, query):
         self.queries.append(query)
+        if getattr(query, "is_insert", False):
+            assert query.table.name == "login_attempts"
+            return "counted"
         entity = query.column_descriptions[0]["entity"]
         params = query.compile().params
         sql = str(query)
@@ -178,7 +181,8 @@ async def test_browser_login_uses_http_only_cookies_and_hash_only_refresh(auth_r
         body_hides_access = response.json()["access_token"] == ""
         assert body_hides_access
         attributes = [value.split(";", 1)[1] for value in response.headers.get_list("set-cookie")]
-        assert len(attributes) == 2 and all("HttpOnly" in value for value in attributes)
+        # Access, refresh and the known-browser cookie.
+        assert len(attributes) == 3 and all("HttpOnly" in value for value in attributes)
         assert all("SameSite=lax" in value for value in attributes)
         assert (await client.get("/api/v1/auth/me")).status_code == 200
         raw = client.cookies.get(session_service.REFRESH_COOKIE)
@@ -197,10 +201,10 @@ async def test_cookie_mutations_require_correct_csrf_and_exact_origin(auth_runti
         rejected = await client.patch(url, json=payload,
             headers={"Origin": "https://untrusted.example", "X-CSRF-Token": nonce})
         assert rejected.status_code == 403
-        assert db.commits == 1
+        assert db.commits == 2
         assert (await client.patch(url, json=payload,
             headers={"X-CSRF-Token": nonce})).status_code == 200
-    assert db.commits == 2
+    assert db.commits == 3
     assert db.merchant.business_name == "Changed synthetic studio"
 
 
@@ -235,7 +239,7 @@ async def test_refresh_at_absolute_month_deadline_fails(auth_runtime):
         db.now += timedelta(days=30)
         assert (await client.post("/api/v1/auth/refresh",
                                   headers={"X-CSRF-Token": nonce})).status_code == 401
-    assert db.commits == 1
+    assert db.commits == 2
 
 
 async def test_logout_revokes_session_and_rejects_cross_origin(auth_runtime):

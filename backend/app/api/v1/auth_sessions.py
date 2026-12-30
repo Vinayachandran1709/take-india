@@ -24,6 +24,7 @@ from app.models import AuthSession, Merchant, PasswordReset
 from app.schemas.api import ForgotPasswordRequest, ResetPasswordRequest, VerifyEmailRequest
 from app.services.contact_checks import consume_email
 from app.services.email_service import send_email
+from app.services.login_limits import account_key, clear_attempts, remember_browser
 from app.services.session_service import (
     REFRESH_COOKIE,
     clear_session,
@@ -216,8 +217,10 @@ async def reset_password(
                                                 PasswordReset.used_at.is_(None)).values(used_at=now))
     await db.execute(update(AuthSession).where(AuthSession.merchant_id == merchant.id,
                                                AuthSession.revoked_at.is_(None)).values(revoked_at=now))
+    await clear_attempts(db, account_key(merchant.email), now=now)
     await db.commit()
     clear_session(response)
+    remember_browser(response, merchant.email)
     return {"message": "Password updated. Sign in with your new password."}
 
 @router.post("/verify-email")
