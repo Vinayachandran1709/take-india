@@ -14,6 +14,7 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.orm import aliased
 
 from app.api.dependencies import CurrentClock, CurrentMerchant, DatabaseSession
+from app.api.v1.staff import future_staff_bookings
 from app.core.clock import require_aware_utc
 from app.core.config import get_settings
 from app.core.exceptions import AppError
@@ -380,6 +381,7 @@ async def list_owner_bookings(
     class_schedule_id: UUID | None = None,
     class_date: date | None = None,
     booking_date: Annotated[date | None, Query(alias="date")] = None,
+    future_staff_id: UUID | None = None,
     offset: int = Query(default=0, ge=0, le=1_000_000),
     limit: int = Query(default=25, ge=1, le=100),
 ) -> BookingPage:
@@ -392,6 +394,8 @@ async def list_owner_bookings(
         query = query.where(Booking.booking_date == class_date)
     if booking_date is not None:
         query = query.where(Booking.booking_date == booking_date)
+    if future_staff_id is not None:
+        query = query.where(future_staff_bookings(merchant, future_staff_id, clock()))
     if period == "today":
         query = query.where(Booking.booking_date == today)
     elif period == "upcoming":

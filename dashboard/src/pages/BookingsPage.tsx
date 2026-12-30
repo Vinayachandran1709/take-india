@@ -64,9 +64,10 @@ export function BookingsPage() {
   const initialDate = params.get('date')
   const filterStatus = params.get('status')
   const review = params.has('review')
+  const [futureStaff, setFutureStaff] = useState(params.get('future_staff') ?? '')
   const [day, setDay] = useState(initialDate ?? '')
   const [month, setMonth] = useState(false)
-  const [filter, setFilter] = useState(review || !!filterStatus)
+  const [filter, setFilter] = useState(review || !!filterStatus || !!futureStaff)
   const [period, setPeriod] = useState('all')
   const [status, setStatus] = useState(review ? 'PAYMENT_UNDER_REVIEW' : filterStatus ?? '')
   const [searchDate, setSearchDate] = useState(initialDate)
@@ -90,7 +91,8 @@ export function BookingsPage() {
   }, !filter && !!bootstrap.data)
   const { data: page, loading, error: queryError, reload } = useDashboardQuery<OwnerBookingPage>('/merchants/me/bookings',
     { period, date: searchDate || undefined, booking_status: status || undefined, search: query,
-      offset, limit: 25, needs_verification: needsVerification, refund_due: refundOnly },
+      offset, limit: 25, needs_verification: needsVerification, refund_due: refundOnly,
+      future_staff_id: futureStaff || undefined },
     filter && !!bootstrap.data)
   const actions = useBookingCardActions(reload)
   const error = actions.error || queryError || calendar.error || bootstrap.error
@@ -166,6 +168,9 @@ export function BookingsPage() {
         </>}
       </section>
     </div>}
+    {filter && futureStaff && <p className="panel mt-4 flex flex-wrap items-center justify-between gap-3">
+      <span>Future {words.bookings.toLowerCase()} of one staff member.</span>
+      <button type="button" className="secondary" onClick={() => { setFutureStaff(''); setOffset(0) }}>Show all</button></p>}
     {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
     {filter && loading && <div role="status" aria-label="Loading bookings" className="panel mt-6 h-48 animate-pulse" />}
     {filter && !loading && !error && page?.items.length === 0 && <div className="panel mt-6">

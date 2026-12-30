@@ -94,6 +94,10 @@ api.interceptors.response.use(response => {
     return Promise.reject(error)
 })
 
+export function errorCode(error: unknown): string | undefined {
+  return axios.isAxiosError<ApiError>(error) ? error.response?.data?.error?.code : undefined
+}
+
 export function errorMessage(error: unknown): string {
   if (axios.isAxiosError<ApiError>(error)) {
     return error.response?.data?.error?.message ??
