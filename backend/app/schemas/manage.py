@@ -10,7 +10,23 @@ from pydantic import BaseModel, Field, field_validator
 from app.models.enums import BookingMode, BookingStatus
 
 
+class DemoOwnerView(BaseModel):
+    title: str
+    when: str
+    customer: str
+    status: str
+    money: str
+
+
+class DemoPreviews(BaseModel):
+    message: str | None = None
+    owner: DemoOwnerView
+
+
 class ManageBookingResponse(BaseModel):
+    demo_previews: DemoPreviews | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
     seats: int = 1
     person_name: str | None = None
     attendee_names: list[str] = Field(default_factory=list)

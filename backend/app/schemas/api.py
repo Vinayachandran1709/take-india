@@ -29,6 +29,16 @@ class ApiModel(BaseModel):
     model_config = ConfigDict(from_attributes=True, str_strip_whitespace=True)
 
 
+# No Indian mobile number starts with 0, so this can never reach a real person.
+DEMO_PHONE = "+910000000000"
+
+
+def public_phone(value: str) -> str:
+    """The booking service refuses the demo number in every store that is not a demo store."""
+    digits = "".join(char for char in value if char.isdigit())
+    return DEMO_PHONE if digits in {"0000000000", "910000000000"} else normalized_phone(value)
+
+
 def normalized_phone(value: str) -> str:
     try:
         return normalize_phone_number(value)
@@ -612,6 +622,7 @@ class BatchScheduleOut(BatchScheduleCreate):
 
 
 class PublicMerchantOut(ApiModel):
+    is_demo_store: bool = False
     today: date | None = None
     customer_cancellations_allowed: bool = True
     show_staff_to_customers: bool = True
@@ -725,7 +736,7 @@ class BookingInitiateRequest(ApiModel):
             raise ValueError("Enter one name for each paid seat")
         return self
 
-    _normalize_phone = field_validator("customer_phone")(normalized_phone)
+    _normalize_phone = field_validator("customer_phone")(public_phone)
 
 
 class BookingInitiateResponse(ApiModel):

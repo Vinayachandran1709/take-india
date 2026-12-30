@@ -57,6 +57,7 @@ async def public_page_index(
         .where(
             Merchant.is_active.is_(True),
             Merchant.onboarding_status == "complete",
+            Merchant.is_demo_store.is_(False),
         )
         .order_by(Merchant.slug)
         .offset(offset)

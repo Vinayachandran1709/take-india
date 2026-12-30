@@ -74,6 +74,7 @@ from app.services.finish_visit import adjust_booking_session, finish_visit, undo
 from app.services.money_entries import record_booking_money, visit_snapshot, void_visit_money
 from app.services.next_visits import again_url, next_visit_booked, next_visit_cancelled, store_url
 from app.services.payment_policy import can_retain
+from app.services.payment_receipts import receive_booking_payment
 from app.services.qr import qr_data_uri
 from app.services.quick_add import business_date
 from app.services.upi import effective_booking_status
@@ -691,37 +692,9 @@ async def record_received(
         # restoration, eligibility count, alias, confirmation or owner alert here.
         booking.booking_status = effective_booking_status(booking, now)
         booking.refund_due = True
-    if is_active_hold:
-        customer = await db.scalar(
-            select(Customer)
-            .where(
-                Customer.id == booking.customer_id,
-                Customer.merchant_id == merchant.id,
-            )
-            .with_for_update()
-        )
-        if customer is None:
-            raise AppError("INVALID_STATE", "Customer record is unavailable", 409)
-        customer.total_bookings_count += 1
-        booking.booking_status = BookingStatus.CONFIRMED
-        booking.hold_expires_at = None
-    paid = (
-        booking.total_amount if booking.advance_status == "PAY_AT_VENUE" else booking.amount_to_pay
+    await receive_booking_payment(
+        db, booking, merchant, now, confirms=is_active_hold, method=payload.method,
     )
-    if paid <= 0:
-        raise AppError("INVALID_STATE", "No payment is due for this booking", 409)
-    kind = "VISIT" if booking.advance_status == "PAY_AT_VENUE" else "ADVANCE"
-    before = visit_snapshot(booking) if kind == "VISIT" else None
-    await record_booking_money(
-        db, booking, merchant, now, amount=paid, kind=kind,
-        method=payload.method or ("UPI" if kind == "ADVANCE" else "OTHER"), before=before,
-    )
-    booking.advance_status = "RECEIVED"
-    booking.payment_received_at = now
-    booking.payment_review_required = False
-    if is_active_hold:
-        await next_visit_booked(db, booking)
-        await add_message_task(db, booking, "CONFIRMED", now)
     await db.commit()
     return {"advance_status": "RECEIVED", "refund_due": booking.refund_due}
 

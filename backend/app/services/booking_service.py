@@ -46,6 +46,7 @@ from app.services.booking_rules import (
 )
 from app.services.consents import allow_offers_from_form
 from app.services.custom_fields import validate_custom_field_responses
+from app.services.demo_stores import demo_person, is_demo, visitor_details
 from app.services.money_entries import record_booking_money, visit_snapshot
 from app.services.next_visits import next_visit_booked
 from app.services.payment_policy import amount_due_now, effective_advance_rule
@@ -538,6 +539,7 @@ async def initiate_booking(
 ) -> Booking:
     now_utc = require_aware_utc(clock())
     merchant, service = await load_public_service(db, payload.service_id)
+    payload = visitor_details(merchant, payload)
     if (
         not manual
         and getattr(merchant, "show_staff_to_customers", True) is False
@@ -606,7 +608,7 @@ async def initiate_booking(
         and not payload.retention_acknowledged
     ):
         raise AppError("POLICY_REQUIRED", "Review the cancellation policy before paying.", 400)
-    if advance and (not merchant.upi_id or not merchant.upi_payee_name):
+    if advance and not is_demo(merchant) and (not merchant.upi_id or not merchant.upi_payee_name):
         raise AppError(
             "UPI_UNAVAILABLE",
             "Contact the business to arrange this advance booking",
@@ -653,15 +655,18 @@ async def initiate_booking(
         if (getattr(merchant, "business_vertical", None) == "PET_GROOMING"
                 and not manual and not payload.for_other_name):
             raise AppError("PET_NAME_REQUIRED", "Enter the pet's name", 400)
-        person = await resolve_person(db, merchant.id, customer, person_id=person_id, name=name)
+        person = (
+            await demo_person(db, customer, person_id) if is_demo(merchant)
+            else await resolve_person(db, merchant.id, customer, person_id=person_id, name=name)
+        )
     if plan is not None:
         if plan.customer_id != customer.id or person is None or plan.person_id != person.id:
             raise AppError("PLAN_UNAVAILABLE", "Choose an active plan for this person", 409)
         await require_plan_covers(db, plan, merchant, payload, now_utc)
-    is_demo = getattr(service, "is_free_demo", False) or use_demo_seat
-    if is_demo and seats != 1:
+    free_trial = getattr(service, "is_free_demo", False) or use_demo_seat
+    if free_trial and seats != 1:
         raise AppError("INVALID_SEATS", "A free trial uses one seat", 400)
-    if is_demo:
+    if free_trial and not is_demo(merchant):
         await require_demo_eligibility(db, merchant.id, customer.id, person.id if person else None)
     payable = advance_amount if advance_amount > Decimal("0.00") else price
     appointment_snapshot = (
@@ -677,7 +682,7 @@ async def initiate_booking(
         db,
         {
             "merchant_id": merchant.id,
-            "is_demo": is_demo,
+            "is_demo": free_trial,
             "customer_display_name": payload.customer_name,
             "customer_note": (
                 None if is_clinic(merchant) else getattr(payload, "customer_note", None)
@@ -723,8 +728,8 @@ async def initiate_booking(
             "start_time": start_time,
             "end_time": end_time,
             "custom_field_responses": responses,
-            "total_amount": Decimal("0.00") if is_demo else price,
-            "amount_to_pay": Decimal("0.00") if is_demo else payable,
+            "total_amount": Decimal("0.00") if free_trial else price,
+            "amount_to_pay": Decimal("0.00") if free_trial else payable,
             "payment_status": PaymentStatus.PENDING,
             "booking_status": BookingStatus.PENDING_PAYMENT,
             "hold_expires_at": hold_expires_at,
@@ -801,6 +806,7 @@ async def confirm_booking_without_payment(
     owner_override: bool = False,
     public_limit: int = 5,
     plan_public: bool = False,
+    demo_store: bool = False,
 ) -> Booking:
     """Reserve and confirm in one transaction; the caller commits both together."""
     booking = await initiate_booking(
@@ -812,7 +818,7 @@ async def confirm_booking_without_payment(
         manual=owner_override or plan_public,
         plan_public=plan_public,
     )
-    if not owner_override:
+    if not owner_override and not demo_store:
         # initiate_booking upserts the merchant/phone customer first. Its
         # conflict update holds that row lock until commit, serializing
         # concurrent public submissions from the same number.
@@ -839,6 +845,8 @@ async def confirm_booking_without_payment(
                 429,
             )
     if getattr(booking, "advance_status", "PAY_AT_VENUE") == "AWAITING":
+        if demo_store:
+            return booking
         reviews = await db.scalar(
             select(func.count(Booking.id)).where(
                 Booking.merchant_id == booking.merchant_id,

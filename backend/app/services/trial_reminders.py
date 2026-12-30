@@ -59,6 +59,7 @@ def candidate_query(now: datetime, merchant_slug: str | None = None):
         Merchant.trial_ends_at <= now + timedelta(days=3),
         Merchant.subscription_status == "trialing",
         Merchant.subscription_authenticated_at.is_(None),
+        Merchant.is_demo_store.is_(False),
     ).order_by(Merchant.trial_ends_at, Merchant.id)
     return query.where(Merchant.slug == merchant_slug) if merchant_slug else query
 

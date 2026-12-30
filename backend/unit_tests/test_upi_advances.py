@@ -304,7 +304,7 @@ async def test_late_unclaimed_receipt_is_once_keeps_capacity_closed_and_flags_re
     async def forbidden(*args, **kwargs):
         pytest.fail("Late receipt must not enqueue a confirmation")
 
-    monkeypatch.setattr("app.api.v1.operations.add_message_task", forbidden)
+    monkeypatch.setattr("app.services.payment_receipts.add_message_task", forbidden)
     async with client_for(db) as client:
         url = f"/api/v1/merchants/me/bookings/{db.booking.id}/payment/received"
         for _ in range(2):
@@ -344,7 +344,7 @@ async def test_receipt_expiry_serialized_orders_never_reopen_an_expired_hold(
         assert session is db and db.commits == 0 and kind == "CONFIRMED"
         calls.append(1)
 
-    monkeypatch.setattr("app.api.v1.operations.add_message_task", enqueue)
+    monkeypatch.setattr("app.services.payment_receipts.add_message_task", enqueue)
     async with client_for(db) as client:
         response = await client.post(
             f"/api/v1/merchants/me/bookings/{db.booking.id}/payment/received",

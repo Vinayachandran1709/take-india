@@ -258,6 +258,7 @@ async def queue_monthly_reports(db, now, *, dry_run=False):
             Merchant.is_active.is_(True),
             Merchant.onboarding_status == "complete",
             Merchant.monthly_report_email.is_(True),
+            Merchant.is_demo_store.is_(False),
         )
         .order_by(Merchant.id)
     )

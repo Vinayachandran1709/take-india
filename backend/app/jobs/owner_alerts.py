@@ -41,9 +41,11 @@ async def run_operator(settings, args):
 
     from sqlalchemy import select, text, update
 
+    from app.core import observability
     from app.core.clock import utc_now
     from app.core.database import SessionLocal, engine
     from app.models import MessageLog
+    from app.services.demo_upkeep import refresh_demo_stores
     from app.services.money_reports import queue_monthly_reports
     from app.services.owner_alerts import (
         FALLBACK_AGE,
@@ -113,7 +115,14 @@ async def run_operator(settings, args):
             counts[await deliver_owner_alert(identifier)] += 1
         for identifier in fallback:
             counts[await fallback_outcome(identifier)] += 1
-        return exit_code(counts), {"mode": "delivery", **counts}
+        # Demo stores come last. They never stop an alert to a real owner or change its result.
+        demo = {}
+        try:
+            await refresh_demo_stores(SessionLocal, now)
+        except Exception as error:
+            observability.report_job_error(error)
+            demo = {"demo_refresh": "failed"}
+        return exit_code(counts), {"mode": "delivery", **counts, **demo}
     finally:
         await engine.dispose()
 

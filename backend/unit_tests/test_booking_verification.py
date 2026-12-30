@@ -111,7 +111,7 @@ async def test_replay_guard_locks_hash_before_lookup_and_rejects_before_booking(
         customer_phone="9000000002", booking_date="2030-01-02", start_time="10:00")
     with pytest.raises(AppError) as result:
         await confirmed_bookings.create_confirmed_booking(payload, "a" * 64, Database(),
-            lambda: NOW, Response(), BackgroundTasks())
+            lambda: NOW, Response(), BackgroundTasks(), None)
     assert result.value.code == "VERIFICATION_REQUIRED"
     assert calls == ["lock", "booking", "plan", "rollback"]
     ddl = str(CreateTable(Booking.__table__).compile(dialect=postgresql.dialect()))

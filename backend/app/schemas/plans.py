@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 
-from app.schemas.api import ApiModel, normalized_phone
+from app.schemas.api import ApiModel, public_phone
 
 METHOD = Literal["UPI", "CASH", "CARD", "OTHER"]
 
@@ -78,7 +78,7 @@ class PublicPlanJoin(PublicPlanInput):
     whatsapp_consent: bool = True
     offers_consent: bool = False
     turnstile_token: SecretStr | None = Field(default=None, max_length=2048)
-    _normalize_phone = field_validator("customer_phone")(normalized_phone)
+    _normalize_phone = field_validator("customer_phone")(public_phone)
 
 
 class PlanDecision(ApiModel):

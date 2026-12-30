@@ -33,6 +33,19 @@ def bound_subscription_price(merchant, settings):
 
 def billing_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
     now = require_aware_utc(now)
+    if getattr(merchant, "is_demo_store", False) is True:
+        return {
+            "effective_status": "demo",
+            "trial_ends_at": None,
+            "days_left": 0,
+            "current_period_end": None,
+            "grace_ends_at": None,
+            "cancel_at_period_end": False,
+            "has_subscription": False,
+            "locked": False,
+            "authorization_confirmed": False,
+            "processing": False,
+        }
     if merchant.trial_ends_at is None:
         return {
             "effective_status": "setup",

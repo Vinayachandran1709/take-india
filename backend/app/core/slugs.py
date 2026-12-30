@@ -13,4 +13,5 @@ RESERVED_SLUGS = frozenset(
 
 
 def is_reserved_slug(slug: str) -> bool:
-    return slug.lower() in RESERVED_SLUGS
+    # Names that start with "demo" belong to typein's own demo stores.
+    return slug.lower() in RESERVED_SLUGS or slug.lower().startswith("demo")

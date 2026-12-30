@@ -121,6 +121,8 @@ async def queue_booking_alert(db, booking, kind, dedupe_key, now, *, payment=Non
 
 async def queue_owner_alert(db, merchant, kind, key, now, path, subject, *, booking_id=None,
                             template=None, payload=None, email_prefix=None):
+    if getattr(merchant, "is_demo_store", False) is True:
+        return None
     email = {"path": path, "subject": subject, "label": LABELS[kind], "prefix": email_prefix}
     return await db.scalar(insert(MessageLog).values(
         merchant_id=merchant.id, booking_id=booking_id, kind=kind, dedupe_key=key,
@@ -156,7 +158,7 @@ async def create_morning_alerts(db, now, *, dry_run=False):
     settings = get_settings()
     candidates = await db.scalars(select(Merchant).where(
         Merchant.is_active.is_(True), Merchant.onboarding_status == "complete",
-        Merchant.morning_message_hour.is_not(None),
+        Merchant.morning_message_hour.is_not(None), Merchant.is_demo_store.is_(False),
     ).order_by(Merchant.id))
     count = 0
     for merchant in candidates:
@@ -271,6 +273,7 @@ async def create_payment_reminders(db, now, *, dry_run=False):
             Booking.payment_claimed_at <= now - timedelta(minutes=30),
             Booking.booking_date >= now.date() - timedelta(days=1),
             second.is_(None),
+            Merchant.is_demo_store.is_(False),
         )
         .order_by(Booking.merchant_id, Booking.id)
     )).all()

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import CurrentClock, DatabaseSession
 from app.core.clock import require_aware_utc
+from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.models import (
     Booking,
@@ -34,6 +35,7 @@ from app.services.calendar_export import booking_calendar
 from app.services.change_policy import cancel_booking, customer_permissions
 from app.services.consents import message_consent, stop_client_messages
 from app.services.customer_messages import refund_text, supersede_message_tasks
+from app.services.demo_stores import accept_demo_booking, booking_previews, is_demo
 from app.services.next_visits import next_visit_cancelled
 from app.services.owner_alerts import CANCEL, CHECK, MOVE, deliver_owner_alert, queue_booking_alert
 from app.services.payment_policy import can_retain
@@ -143,6 +145,8 @@ async def get_managed_booking(
 ) -> ManageBookingResponse:
     _private_response(response)
     booking, service, merchant = await _get_booking_by_token(db, token, clock())
+    if await accept_demo_booking(db, booking, merchant, clock()):
+        booking, service, merchant = await _get_booking_by_token(db, token, clock())
     can_cancel, can_reschedule = _permissions(booking, service, merchant, clock())
     customer_name = getattr(booking, "customer_display_name", None)
     customer = await db.scalar(select(Customer).where(
@@ -163,7 +167,11 @@ async def get_managed_booking(
         ClientPlan.id == booking.client_plan_id, ClientPlan.merchant_id == merchant.id,
         ClientPlan.customer_id == booking.customer_id,
     )) if booking.client_plan_id else None
+    link = f"{get_settings().public_storefront_url.rstrip('/')}/manage/{token}"
     return ManageBookingResponse(
+        demo_previews=booking_previews(
+            booking, merchant, service, link, effective_booking_status(booking, clock()),
+        ),
         person_name=person, attendee_names=names, plan_name=plan,
         seats=getattr(booking, "seats", 1),
         booking_reference=booking.booking_reference,
@@ -333,7 +341,7 @@ async def claim_payment(
     if customer is None:
         raise AppError("INVALID_STATE", "Customer record is unavailable", 409)
     # The customer row lock serializes submissions for this normalized phone and business.
-    pending = await db.scalar(
+    pending = 0 if is_demo(merchant) else await db.scalar(
         select(func.count(Booking.id)).where(
             Booking.merchant_id == merchant.id,
             Booking.customer_id == customer.id,

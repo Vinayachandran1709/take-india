@@ -58,7 +58,13 @@ def effective_booking_status(booking, now):
 def payment_instructions(booking, merchant):
     if (
         getattr(booking, "advance_status", None) != "AWAITING"
-        or not getattr(booking, "payment_upi_id", None)
+    ):
+        return None
+    if getattr(merchant, "is_demo_store", False) is True:
+        return {"mode": "DEMO", "amount": f"{booking.amount_to_pay:.2f}",
+                "reference": booking.booking_reference}
+    if (
+        not getattr(booking, "payment_upi_id", None)
         or not getattr(booking, "payment_payee_name", None)
     ):
         return None

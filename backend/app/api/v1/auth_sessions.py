@@ -168,6 +168,7 @@ async def forgot_password(
     response.headers["Cache-Control"] = "no-store"
     origin = dashboard_origin()
     merchant = await db.scalar(select(Merchant).where(Merchant.email == str(payload.email),
+                                                       Merchant.is_demo_store.is_(False),
                                                        Merchant.is_active.is_(True)))
     if merchant is None:
         return await recovery_reply(started)

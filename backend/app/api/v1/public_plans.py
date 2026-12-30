@@ -14,6 +14,7 @@ from app.api.dependencies import CurrentClock, DatabaseSession
 from app.api.v1.plans import offer_details, plan_view, tenant_lock
 from app.api.v1.storefront import public_merchant
 from app.core.booking_limits import limit_public_booking
+from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.management_token import new_management_token, repeatable_management_token
 from app.core.waitlist_rate_limit import client_address
@@ -45,6 +46,14 @@ from app.services.booking_service import (
 )
 from app.services.consents import allow_offers_from_form
 from app.services.customer_messages import add_message_task
+from app.services.demo_stores import (
+    accept_demo_plan,
+    demo_person,
+    is_demo,
+    limit_demo_visitor,
+    plan_previews,
+    visitor_details,
+)
 from app.services.owner_alerts import (
     NEW,
     deliver_owner_alert,
@@ -109,7 +118,7 @@ async def offer_on_store(db, slug, offer_id=None):
 
 
 async def open_plan_due(db, plan, merchant, now, *, request_batches=()):
-    if not merchant.upi_id or not merchant.upi_payee_name:
+    if not is_demo(merchant) and (not merchant.upi_id or not merchant.upi_payee_name):
         raise AppError("UPI_UNAVAILABLE", "Contact the business to arrange payment", 409)
     found = await db.scalar(
         select(PlanDue)
@@ -138,7 +147,7 @@ async def open_plan_due(db, plan, merchant, now, *, request_batches=()):
             open_due(now),
         )
     )
-    if count >= 2:
+    if count >= 2 and not is_demo(merchant):
         raise AppError(
             "PLAN_PAYMENT_LIMIT",
             "Two plan payments are already open. Contact the business.",
@@ -286,6 +295,8 @@ async def join_plan(
                 "VERIFICATION_REQUIRED", "Refresh the booking verification and try again", 400
             )
     merchant, offer = await offer_on_store(db, slug, offer_id)
+    await limit_demo_visitor(request, merchant)
+    payload = visitor_details(merchant, payload)
     await tenant_lock(db, merchant)
     if billing_summary(merchant, now)["locked"]:
         raise AppError(
@@ -303,7 +314,7 @@ async def join_plan(
     customer = await upsert_customer(
         db, merchant.id, payload.customer_name, payload.customer_phone
     )
-    person = await resolve_person(
+    person = await demo_person(db, customer) if is_demo(merchant) else await resolve_person(
         db,
         merchant.id,
         customer,
@@ -320,7 +331,9 @@ async def join_plan(
     await add_batches(
         db, merchant, plan, service_ids, payload.batch_ids, payload.starts_on, now
     )
-    due = await open_plan_due(db, plan, merchant, now) if merchant.upi_id else None
+    due = await open_plan_due(db, plan, merchant, now) if (
+        merchant.upi_id or is_demo(merchant)
+    ) else None
     token = create_plan_link(db, plan)
     alert = await queue_plan_request_alert(db, merchant, plan.id, now)
     await db.commit()
@@ -382,7 +395,15 @@ async def show_private_plan(
     private_headers(response)
     now = clock()
     plan, merchant = await plan_from_token(db, token, now)
+    if await accept_demo_plan(db, plan, merchant, now):
+        plan, merchant = await plan_from_token(db, token, now)
     data = await plan_view(db, merchant, plan, now)
+    link = f"{get_settings().public_storefront_url.rstrip('/')}/plan/{token}"
+    due = data.get("due") or {}
+    if is_demo(merchant):
+        data["demo_previews"] = plan_previews(
+            plan, merchant, link, checking=due.get("status") == "CLAIMED",
+        )
     data["today"] = business_date(merchant, now)
     data.pop("client_id")
     data.pop("id")
@@ -582,6 +603,7 @@ def repeated_plan_booking(booking, payload, link, now):
 )
 async def book_with_plan(
     payload: PrivatePlanBooking,
+    request: Request,
     db: DatabaseSession,
     clock: CurrentClock,
     response: Response,
@@ -592,6 +614,7 @@ async def book_with_plan(
     plan, merchant = await plan_from_token(
         db, payload.token.get_secret_value(), clock(), lock=True, lock_plan=False
     )
+    await limit_demo_visitor(request, merchant)
     if billing_summary(merchant, clock())["locked"]:
         raise AppError(
             "subscription_required", "This business is not accepting bookings right now", 403
@@ -623,6 +646,7 @@ async def book_with_plan(
         ),
         clock=clock,
         plan_public=True,
+        demo_store=is_demo(merchant),
         public_limit=merchant.public_booking_limit,
     )
     token, booking.management_token_hash = plan_booking_token(payload)

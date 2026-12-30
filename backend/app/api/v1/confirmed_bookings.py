@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +23,7 @@ from app.schemas.quick_add import OwnerBookingRequest, SeriesRequest
 from app.services.billing_service import billing_summary
 from app.services.booking_service import confirm_booking_without_payment
 from app.services.customer_messages import add_message_task
+from app.services.demo_stores import is_demo, limit_demo_visitor
 from app.services.owner_alerts import NEW, deliver_owner_alert, queue_booking_alert
 from app.services.quick_add import (
     business_date,
@@ -127,6 +128,7 @@ async def create_confirmed_booking(
     clock: CurrentClock,
     response: Response,
     background_tasks: BackgroundTasks,
+    request: Request,
 ) -> BookingInitiateResponse:
     response.headers["Cache-Control"] = "no-store"
     async with db.begin():
@@ -148,8 +150,10 @@ async def create_confirmed_booking(
                     400,
                 )
         merchant = await require_booking_access(db, payload.service_id, clock())
+        await limit_demo_visitor(request, merchant)
         booking = await confirm_booking_without_payment(
             db, payload, clock=clock, public_limit=merchant.public_booking_limit if merchant else 5,
+            demo_store=is_demo(merchant),
         )
         booking.captcha_token_hash = verification
         token, booking.management_token_hash = new_management_token()
