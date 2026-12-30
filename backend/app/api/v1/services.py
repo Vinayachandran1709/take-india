@@ -156,29 +156,15 @@ async def update_service(
     changes = payload.model_dump(exclude_unset=True)
     apply_merchant_policy(merchant, changes)
     requested_staff_ids = changes.pop("staff_member_ids", existing_staff_ids)
+    # Start from every stored value, so a new field can never be reset by an unrelated save.
     merged = {
-        "is_free_demo": getattr(service, "is_free_demo", False),
-        "title": service.title,
-        "description": service.description,
-        "category": service.category,
-        "booking_mode": service.booking_mode,
-        "price": service.price,
-        "advance_token_amount": service.advance_token_amount,
-        "payment_mode": (
-            None if "advance_token_amount" in changes else effective_payment_mode(service)
-        ),
-        "duration_minutes": service.duration_minutes,
-        "max_capacity": service.max_capacity,
-        "prep_lead_time_hours": service.prep_lead_time_hours,
-        "reschedule_cutoff_hours": service.reschedule_cutoff_hours,
-        "allow_cancellations": service.allow_cancellations,
-        "cancel_cutoff_hours": service.cancel_cutoff_hours,
-        "is_active": service.is_active,
-        "staff_member_ids": requested_staff_ids,
-        "appointment_options": getattr(service, "appointment_options", None),
-        "demo_seats_per_session": getattr(service, "demo_seats_per_session", None),
-        **changes,
+        name: getattr(service, name, field.get_default(call_default_factory=True))
+        for name, field in ServiceValues.model_fields.items()
     }
+    merged["payment_mode"] = (
+        None if "advance_token_amount" in changes else effective_payment_mode(service)
+    )
+    merged.update(changes, staff_member_ids=requested_staff_ids)
     validated = ServiceValues.model_validate(merged)
     ensure_advance_ready(merchant, validated.advance_token_amount, validated.is_active)
     if service.booking_mode != validated.booking_mode:

@@ -11,7 +11,7 @@ A line is ticked only when its named test passed.
 - [ ] 1.6 Staging and production SQL files with guards, both guards tested locally
 
 ## Section 2. Fixes
-- [ ] 2.1 Service edits change only the fields that were sent
+- [x] 2.1 Service edits change only the fields that were sent: `test_partial_service_save_changes_only_the_sent_field`
 - [ ] 2.2 Two Subscribe requests return one subscription
 - [ ] 2.3 Deleting a business cancels its Razorpay subscription first
 - [ ] 2.4 Plan payment saves the amount the owner entered
