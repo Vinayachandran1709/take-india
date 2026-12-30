@@ -95,14 +95,14 @@ A line is ticked only when its named test passed.
 - [x] A8 Report: given to the founder on 30 December
 
 ## Section 7. Owner alerts
-- [ ] 7.1 Newer templates on staging, five alerts, email fallback, way back. The settings are on; the founder's phone test is open
+- [ ] 7.1 Newer templates on staging, five alerts, email fallback, way back. New booking, changed, cancelled, two payment checks and a free trial were accepted by Meta on 30 December within 3 seconds; plan request and plan payment went by email. Open: payment reminder, morning message and the founder's look at the phone, all on 31 December
 
 ## Section 8. Checks
-- [x] 8.1 All existing checks on one clean commit: `f962ad4`; lint and types clean, 117 gates, 513 unit, 42 waitlist, 513 database-free, 56 Node, 302 PostgreSQL, 142 mocked, 14 acceptance and 188 full browser (19 skipped on purpose on the second screen size), three schema rehearsals
+- [x] 8.1 All existing checks on one clean commit: `be6cbdb` (31 December; later commits change documents only); lint and types clean, 117 gates, 513 unit, 42 waitlist, 513 database-free, 56 Node, 302 PostgreSQL, 146 mocked, 14 acceptance and 188 full browser (19 skipped on purpose on the second screen size), three schema rehearsals
 - [x] 8.2 New tests for every change: named at each point above
 - [x] 8.3 Nine business journeys: `e2e/full/release-3-journeys.spec.mjs`, on both screen sizes
 - [x] 8.4 Screens at 360, 390 and 1280 px with long names and open keyboard: 22 screens looked at; found the store buttons on two rows at 360 px, fixed: `the store buttons stay on one row on a small phone`
 - [x] 8.5 Whole diff read again by two fresh reviewers: 12 faults found, all fixed; tests named in commit `adf8e59`
-- [ ] 8.6 Staging release and journeys. Released on 30 December: API, both jobs, dashboard and store; public pages and nine demo stores checked. Open: journeys and Billing with the founder signed in
+- [ ] 8.6 Staging release and journeys. Tested on 30 and 31 December with the founder signed in: bookings, advance payment with Received, free trial, plan request with Not received, Help, Billing, and one phone-size booking in each of the nine demo stores with no message sent. Two faults found, fixed and tested: a free visit said "Pay at your visit"; Today did not show the day of a payment to check. The human check was replaced by Cloudflare's test answer only during the tests; afterwards three bookings without a valid check were refused. Open: Not received on a booking, on 31 December
 
 ## Notes
