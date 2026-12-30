@@ -33,7 +33,16 @@ function localParts(zone?: string) {
     time: parts.hour + ':' + String(Math.floor(Number(parts.minute) / 5) * 5).padStart(2, '0') }
 }
 
+/** Every booking gets its own form, so nothing from the last client can leak into the next. */
 export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () => void }) {
+  const [round, setRound] = useState({ number: 0, seed })
+  return <QuickAddForm key={round.number} seed={round.seed} onClose={onClose}
+    onAnother={day => setRound(value => ({ number: value.number + 1, seed: { day } }))}/>
+}
+
+function QuickAddForm({ seed, onClose, onAnother }: {
+  seed?: QuickAddSeed; onClose: () => void; onAnother: (day: string) => void
+}) {
   const { merchant } = useSession()
   const online = useOnline()
   const services = useDashboardQuery<Service[]>('/merchants/me/quick-services').data?.filter(service => service.is_active) ?? []
@@ -66,7 +75,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   const [repeat, setRepeat] = useState(false)
   const [preview, setPreview] = useState<RepeatRow[]>()
   const [confirmOverride, setConfirmOverride] = useState(false)
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+  const [requestId] = useState(() => crypto.randomUUID())
   const [saved, setSaved] = useState<Saved[]>()
   const [savedName, setSavedName] = useState('')
   const [mayMessage, setMayMessage] = useState(false)
@@ -129,7 +138,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   function chooseService(id: string) {
     setSeedActive(false); setService(id); setSlot(undefined); setStaff(''); setSeatCount(1); setTrial(false); setMode(''); setPlanChoice(undefined)
     setVariant(''); setExtras([]); setAddons([]); setAnswers({}); setFields([]); setAvailability(undefined); setPreview(undefined)
-    setTimeMode('SUGGEST'); setError('')
+    setTimeMode(day ? 'DAY' : 'SUGGEST'); setError('')
   }
   function chooseSlot(item: Slot) {
     setSeedActive(false); setSlot(item); setStaff(item.available_staff?.some(member => member.id === seed?.staffId) ? seed?.staffId ?? '' : ''); setConfirmOverride(false); setPreview(undefined); setError('')
@@ -137,10 +146,6 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
   function chooseClient(item: Client) {
     setClient(item); setPerson(item.people[0]?.id ?? ''); setPreview(undefined)
     if (item.last_service_id && services.some(service => service.id === item.last_service_id)) chooseService(item.last_service_id)
-  }
-  function resetForAnother() {
-    setDay(saved?.[0]?.booking_date ?? day); setTimeMode('DAY'); setSaved(undefined); setPreview(undefined); setError('')
-    setRequestId(crypto.randomUUID()); setSlot(undefined); setMatches([]); setClient(undefined); setQ(''); setPerson('')
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -192,7 +197,7 @@ export function QuickAdd({ seed, onClose }: { seed?: QuickAddSeed; onClose: () =
       ? 'Booked. ' : 'Time held for 30 minutes. '}{savedName}, {whenText(first.booking_date, first.start_time)}.
       {saved.length > 1 && ' ' + saved.length + ' visits added.'}</p>
       <div className="flex flex-wrap gap-2">{mayMessage && <button className="primary" onClick={() => setDraft(true)}>Send on WhatsApp</button>}
-        <button className="secondary" onClick={resetForAnother}>Add another</button>
+        <button className="secondary" onClick={() => onAnother(first.booking_date)}>Add another</button>
         <Link className="secondary" onClick={onClose} to={'/dashboard/bookings/' + first.owner_booking_id}>Open booking</Link></div>
       {draft && <MessageSheet id={first.owner_booking_id} name={savedName}
         kind={first.booking_status === 'PENDING_PAYMENT' ? 'PAYMENT_LINK' : 'CONFIRMED'}
