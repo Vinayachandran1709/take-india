@@ -244,7 +244,7 @@ test('exception changes require visible preview and explicit cancellation review
   await expect(confirm).toBeDisabled();
   await page.getByRole('checkbox', { name: 'I reviewed the impact on bookings and approve this exact schedule change.' }).check();
   await confirm.click();
-  await expect(page.getByRole('status')).toContainText('Saved. 1 booking(s) cancelled');
+  await expect(page.getByRole('status').filter({ hasText: 'Saved. 1 booking(s) cancelled' })).toBeVisible();
   const state = await (await request.get('http://127.0.0.1:3999/__counts')).json();
   expect(state).toEqual({ confirmations: 1, booking_status: 'CANCELLED' });
 });

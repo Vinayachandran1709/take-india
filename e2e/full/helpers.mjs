@@ -90,7 +90,7 @@ export async function createOwner(request, { vertical = 'SALON', mode = 'APPOINT
   } }));
   const finished = await result(await request.post(`${API}/onboarding/finish`, { headers, data: { change_cutoff_hours: 24 } }));
   if(solo){
-    expect(Date.parse(finished.merchant.billing.trial_ends_at)).toBe(Date.parse('2030-01-15T00:05:00Z'));
+    expect(Date.parse(finished.merchant.billing.trial_ends_at)).toBe(Date.parse('2030-01-08T00:05:00Z'));
     expect(finished.hours.length).toBe(7);
     expect(finished.hours.every(d=>!d.is_closed && d.open_time.startsWith('10:00') && d.close_time.startsWith('20:00'))).toBe(true);
   }

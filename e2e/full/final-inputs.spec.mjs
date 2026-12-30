@@ -140,7 +140,7 @@ test('inactive schedule identity is reusable while historical bookings and futur
   const old = owner.batches[0];
   const saved = await book(owner);
   expect((await owner.call('DELETE', `/services/${owner.service.id}/batch-schedules/${old.id}`)).status()).toBe(409);
-  await clock(page.request, '2030-01-08T00:00:00Z');
+  await clock(page.request, '2030-01-07T20:00:00Z');
   await result(await owner.call('DELETE', `/services/${owner.service.id}/batch-schedules/${old.id}`), 204);
   const values = { day_of_week: old.day_of_week, start_time: old.start_time, end_time: old.end_time, max_capacity: old.max_capacity };
   const replacement = await result(await owner.call('POST', `/services/${owner.service.id}/batch-schedules`, values), 201);

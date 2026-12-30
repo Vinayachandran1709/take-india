@@ -492,7 +492,7 @@ test('creation burst reminder ledger and public SEO/deep links meet their actual
   const limited = await owner.request.post(`${API}/bookings/initiate`, { data: {} });
   expect(limited.status()).toBe(429); expect(Number(limited.headers()['retry-after']) > 0).toBe(true);
   expect((await owner.request.get(`${API}/storefront/${owner.merchant.slug}`)).status()).toBe(200);
-  for (const now of ['2030-01-12T00:00:00+00:00', '2030-01-14T00:00:00+00:00', '2030-01-15T00:00:00+00:00']) {
+  for (const now of ['2030-01-05T00:00:00+00:00', '2030-01-07T00:00:00+00:00', '2030-01-08T00:00:00+00:00']) {
     await clock(owner.request, now);
     const first = await control(owner.request, 'reminders', {}), repeated = await control(owner.request, 'reminders', {});
     expect(first.sent > 0 && repeated.sent === 0).toBe(true);
@@ -592,6 +592,8 @@ test('pilot UPI review expiry rejection recovery and disclosed retention', async
 });
 
 test('pilot service edit and same phone preserve history, slug locks and attendance correction expires',async ({page})=>{
+  // Start a day later, so the 7-day trial is still open 24 hours after the visit.
+  await clock(page.request,'2030-01-02T00:00:00+00:00');
   const owner=await createOwner(page.request);
   const call=owner.call;
   const slug='new-'+randomUUID().slice(0,10);

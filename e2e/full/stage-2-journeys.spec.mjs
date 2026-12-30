@@ -620,7 +620,7 @@ test('Stage 2 a new owner completes all eight setup steps', async ({page,context
     await page.getByLabel('Answer',{exact:true}).nth(index).fill('Synthetic answer '+(index+1));
   }
   await page.getByRole('button',{name:'Save',exact:true}).click();
-  await expect(page.getByRole('status')).toHaveText('Questions saved.');
+  await expect(page.getByRole('status').filter({hasText:'Questions saved.'})).toBeVisible();
   await page.goto(DASH+'/dashboard/setup');
   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:DASH});
   await page.getByRole('button',{name:'Copy link',exact:true}).click();
@@ -644,7 +644,7 @@ test('Stage 2 a new owner completes all eight setup steps', async ({page,context
   await shot(page,'setup-complete');
   await page.getByRole('button',{name:'Cancel this test booking',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
-  await expect(page.getByRole('status')).toHaveText('Test booking cancelled.');
+  await expect(page.getByRole('status').filter({hasText:'Test booking cancelled.'})).toBeVisible();
   await expect(page.getByText('8 of 8',{exact:true})).toBeVisible();
 });
 
