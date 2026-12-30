@@ -350,7 +350,7 @@ export function BookingForm({ demo = false, advanceRule, refundHours, cutoff, ca
 
           {!privatePlan && !demo && <label className="mt-4 flex items-center gap-3 text-sm"><input type="checkbox" checked={remember} onChange={event => { setRemember(event.target.checked); if (!event.target.checked) { try { localStorage.removeItem(`typein:booking:${slug}`); } catch { /* Optional storage. */ } } }} />Remember my name and phone on this device</label>}
           {privatePlan ? <p className="mt-4 font-semibold">Included in your plan</p> :
-            (!selectedOptions || quote) && <p className="mt-4 text-sm font-semibold">{paymentChoice(advance, Number(quote?.total_price ?? service.price) * bookingSeats)}</p>}
+            (!selectedOptions || quote) && <p className="mt-4 text-sm font-semibold">{paymentChoice(advance, useDemo ? 0 : Number(quote?.total_price ?? service.price) * bookingSeats)}</p>}
           {advance > 0 && <PaymentTerms business={businessName} amount={advance} rule={advanceRule} hours={refundHours}
             cutoff={cutoff} cancellationAllowed={cancellationAllowed} />}
           {needsAgreement && <label className="mt-4 flex min-h-11 items-center gap-2"><input type="checkbox" required

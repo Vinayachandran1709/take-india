@@ -117,6 +117,13 @@ test('homepage links to signup and loads the portrait film only on play', async 
   await expect(page.getByText('We do not sell or ship physical goods.', { exact: false })).toBeVisible();
 });
 
+test('a free class says that nothing has to be paid', async ({ page }) => {
+  await page.goto('/synthetic-studio');
+  await page.getByRole('link', { name: /Synthetic demo/ }).click();
+  await expect(page.getByText('Free, nothing to pay', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pay at your visit', { exact: true })).toHaveCount(0);
+});
+
 test('advance claim shows unverified receipt and copy fallback remains available', async ({ page }) => {
   await page.goto('/synthetic-studio');
   await expect(page.getByText('Free demo class · one per person')).toBeVisible();

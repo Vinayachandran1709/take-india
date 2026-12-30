@@ -1,6 +1,7 @@
 import { rupees } from "@/lib/api";
 
 export function paymentChoice(now: number, total: number) {
+  if (total === 0) return "Free, nothing to pay";
   if (now === 0) return "Pay at your visit";
   if (now >= total) return "Pay the full amount now to confirm";
   return "Pay " + rupees(String(now)) + " now, the rest at your visit";

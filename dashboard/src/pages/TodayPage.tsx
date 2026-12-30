@@ -10,7 +10,7 @@ import { useOnline } from '../lib/connection'
 import { rupees } from '../lib/money'
 import { useQuickAdd } from '../lib/quick-add'
 import { useSession } from '../lib/session'
-import { displayTime } from '../lib/time'
+import { displayTime, whenText } from '../lib/time'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
 
 type Attention = { id: string; kind: 'payment' | 'plan_payment' | 'refund' | 'plan_request';
@@ -102,7 +102,7 @@ export function TodayPage() {
           return <li key={item.kind + item.id} className="py-3">
             <span className="tag">{label}</span>
             <p className="mt-2 font-bold">{item.name} · {rupees(item.amount)}</p>
-            <p>{item.description}{item.at ? ' · ' + displayTime(item.at) : ''}</p>
+            <p>{item.description}{item.at ? ' · ' + (item.day ? whenText(item.day, item.at) : displayTime(item.at)) : ''}</p>
             {item.reference && <p className="text-sm">UPI reference {item.reference}</p>}
             {item.kind === 'payment' || item.kind === 'plan_payment' ? <div className="mt-3">
               <p className="mb-2 text-sm">Check your bank or UPI app first.</p>

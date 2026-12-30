@@ -236,3 +236,19 @@ test('payment names are UPI, Cash, Card and Other on a plan', async ({ page, req
   await page.getByRole('button', { name: 'Payment received', exact: true }).click();
   await expect(page.getByLabel('Method').locator('option')).toHaveText(['UPI', 'Cash', 'Card', 'Other']);
 });
+
+test('Today shows the day of every payment to check', async ({ page, request }) => {
+  await signIn(page, request);
+  const card = (id, day, at) => ({ kind: 'payment', id, name: 'Same Customer', description: 'Synthetic appointment',
+    amount: '500.00', day, at });
+  await page.route(API + '/merchants/me/today*', async route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    const response = await route.fetch();
+    const attention = [card(ID, '2030-01-09', '12:00:00'), card(ID.replace('71', '72'), '2030-01-10', '12:00:00')];
+    return route.fulfill({ response, json: { ...await response.json(), attention, attention_count: 2 } });
+  });
+  await page.goto(DASH + '/dashboard');
+  const needs = page.getByRole('region', { name: 'Needs you' });
+  await expect(needs.getByText('Synthetic appointment · Wed, 9 Jan, 12:00 PM', { exact: true })).toBeVisible();
+  await expect(needs.getByText('Synthetic appointment · Thu, 10 Jan, 12:00 PM', { exact: true })).toBeVisible();
+});
