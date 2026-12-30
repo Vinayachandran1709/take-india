@@ -216,7 +216,7 @@ async def launch():
         """)
             )
         ).all()
-        require(len(rows) == 2 and all(row[1] == timedelta(days=14) for row in rows))
+        require(len(rows) == 2 and all(row[1] == timedelta(days=7) for row in rows))
         require(
             rows[0][0] == "SALON"
             and rows[0][2]
@@ -235,7 +235,7 @@ async def launch():
             == 0
         )
     await engine.dispose()
-    print("PILOT_SANDBOX=PASS businesses=2 trial_days=14 payments=0 messages=0")
+    print("PILOT_SANDBOX=PASS businesses=2 trial_days=7 payments=0 messages=0")
 
 
 if __name__ == "__main__":

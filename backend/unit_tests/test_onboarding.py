@@ -1,6 +1,7 @@
 """Resumable owner setup over scoped query doubles, no database or provider."""
 
 import secrets
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -287,3 +288,30 @@ async def test_sunday_early_class_reopens_only_needed_day_and_keeps_legacy_trial
         )
         assert response.status_code == 200
         assert expiry is not None and db.merchant.trial_ends_at == expiry
+
+
+@pytest.mark.parametrize("already_started", (False, True))
+async def test_new_trial_is_seven_days_and_a_started_trial_keeps_its_end(
+    auth_runtime, already_started
+):
+    db = SetupDatabase()
+    db.merchant.trial_started_at = db.merchant.trial_ends_at = None
+    if already_started:
+        db.merchant.trial_started_at = datetime.now(UTC) - timedelta(days=9)
+        db.merchant.trial_ends_at = db.merchant.trial_started_at + timedelta(days=14)
+    before = db.merchant.trial_ends_at
+    async with client_for_auth(db) as client:
+        headers = {"X-CSRF-Token": await login(client, db)}
+        prefix = "/api/v1/onboarding/"
+        data = first_class()
+        for path, body in (
+            ("identity", identity()),
+            ("first-service", data),
+            ("finish", {"change_cutoff_hours": 24}),
+        ):
+            answer = await client.post(prefix + path, json=body, headers=headers)
+            assert answer.status_code == 200, answer.text
+    if already_started:
+        assert db.merchant.trial_ends_at == before
+    else:
+        assert db.merchant.trial_ends_at - db.merchant.trial_started_at == timedelta(days=7)

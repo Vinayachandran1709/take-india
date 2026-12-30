@@ -27,7 +27,7 @@ async def merchant(
         password_hash=hash_password("password123"),
         timezone="Asia/Kolkata",
         is_active=active, onboarding_status="complete",
-        trial_ends_at=FIXED_NOW + timedelta(days=14),
+        trial_ends_at=FIXED_NOW + timedelta(days=7),
     )
     db.add(value)
     await db.flush()

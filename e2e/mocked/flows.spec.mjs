@@ -178,11 +178,11 @@ test('offers are separate and a stopped booking stays stopped after reload', asy
   await expect(stop).toHaveCount(0);
 });
 
-test('homepage, pricing, terms and signup agree on the 14-day trial', async ({ page }) => {
+test('homepage, pricing, terms and signup agree on the 7-day trial', async ({ page }) => {
   for (const [route, offer] of [
-    ['/', 'Your first 14 days are free'],
-    ['/pricing', 'Try typein free for 14 days'],
-    ['/terms', '14 days free after completing setup'],
+    ['/', 'Your first 7 days are free'],
+    ['/pricing', 'Try typein free for 7 days'],
+    ['/terms', '7 days free after completing setup'],
   ]) {
     await page.goto(route);
     await expect(page.locator('main')).toContainText(offer);
@@ -190,7 +190,7 @@ test('homepage, pricing, terms and signup agree on the 14-day trial', async ({ p
     await expect(page.locator('main')).not.toContainText(/30[- ]days?|one month free/i);
   }
   await page.goto('http://127.0.0.1:3517/signup');
-  await expect(page.getByText(/14-day trial starts when you finish setup/)).toBeVisible();
+  await expect(page.getByText(/7-day trial starts when you finish setup/)).toBeVisible();
   await expect(page.getByLabel('Email address')).toBeVisible();
   await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
 });

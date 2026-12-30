@@ -56,7 +56,7 @@ Read `storefront/AGENTS.md` before editing the store.
   in `services/settings_pin.py`.
 - Clinics: no client notes, and no service names in messages.
 - Customer payments go straight to the business by UPI. typein never holds them.
-- New subscriptions cost Rs 1,999 a month after a 14-day trial.
+- New subscriptions cost Rs 1,999 a month after a 7-day trial.
 - Demo stores (`is_demo_store`) never show payment details, never send anything and
   are left out of billing, alerts, reports and counts.
 

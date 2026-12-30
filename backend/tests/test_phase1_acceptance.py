@@ -23,7 +23,7 @@ async def test_seeded_public_availability_and_unpaid_holds(
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", forbidden_http)
     await seed_data(db)
     await db.execute(update(Merchant).values(
-        onboarding_status="complete",trial_ends_at=FIXED_NOW + timedelta(days=14)))
+        onboarding_status="complete",trial_ends_at=FIXED_NOW + timedelta(days=7)))
     await db.commit()
     for slug, mode, title in (
         ("glow-salon-spa", "APPOINTMENT", "Signature Hair & Spa"),

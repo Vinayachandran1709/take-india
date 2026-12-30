@@ -112,7 +112,7 @@ def sources(settings):
     }
     check(actual == approved, "reviewed template defaults")
     check(
-        "DEFAULT_BILLING_TRIAL_DAYS = 14" in config
+        "DEFAULT_BILLING_TRIAL_DAYS = 7" in config
         and "billing_plan_amount_paise: int = Field(default=199900," in config
         and "billing_grace_days: int = Field(default=3," in config,
         "trial, INR price and grace",

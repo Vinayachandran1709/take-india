@@ -8,7 +8,7 @@ import { api, errorMessage } from '../lib/api'
 import { referral } from '../lib/referral'
 import type { Merchant } from '../lib/types'
 
-const trialDays = 14
+const trialDays = 7
 
 export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const session = useSession()

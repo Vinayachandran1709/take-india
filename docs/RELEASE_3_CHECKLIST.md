@@ -89,6 +89,7 @@ A line is ticked only when its named test passed.
 - [x] A5 Privacy page and the line on sign-up: e2e/mocked/release-3-partner.spec.mjs
 - [x] A6 Command and SQL query with the founder's numbers: backend/tests/test_release3_affiliate.py test_numbers_are_read_only
 - [x] A6b Commission: Rs 1,000 for each of the first 6 captured payments of a business, by creator and month; refunds do not count: `backend/app/jobs/affiliate_commission.sql`, backend/tests/test_release3_affiliate.py test_commission_is_1000_for_each_of_the_first_six_payments, test_a_new_subscription_continues_the_count, test_refunded_and_failed_payments_do_not_count, test_commission_is_split_by_creator_and_indian_month, test_a_refund_of_any_month_is_saved_and_lowers_the_commission
+- [x] T1 Free trial 7 days; started trials and reminders unchanged; `BILLING_TRIAL_DAYS` changes only with the new code: backend/unit_tests/test_onboarding.py test_new_trial_is_seven_days_and_a_started_trial_keeps_its_end, backend/unit_tests/test_production_safety.py test_production_trial_policy_accepts_seven_days_and_rejects_old_override, backend/unit_tests/test_trial_reminders.py, e2e/mocked/flows.spec.mjs, docs/RELEASE_3_PRODUCTION_PLAN.md
 - [ ] A7 Tests 1 to 7
 - [ ] A8 Report
 

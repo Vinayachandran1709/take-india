@@ -27,7 +27,7 @@ async function helpText(page) {
   expect([...url.searchParams.keys()]).toEqual(['text']);
   return url.searchParams.get('text');
 }
-const billing = changes => ({ effective_status: 'trialing', trial_ends_at: '2030-01-15T00:00:00Z', days_left: 14,
+const billing = changes => ({ effective_status: 'trialing', trial_ends_at: '2030-01-15T00:00:00Z', days_left: 7,
   current_period_end: null, grace_ends_at: null, cancel_at_period_end: false, has_subscription: false,
   locked: false, authorization_confirmed: false, processing: false, ...changes });
 async function changeOwner(page, change) {

@@ -89,10 +89,10 @@ def test_production_guard_reports_only_names_and_rejects_test_mode():
     assert all(name.replace("_", "").replace("/", "").isupper() for name in issues)
 
 
-def test_production_trial_policy_accepts_fourteen_days_and_rejects_old_override():
-    settings = Settings(_env_file=None, billing_trial_days=14)
+def test_production_trial_policy_accepts_seven_days_and_rejects_old_override():
+    settings = Settings(_env_file=None, billing_trial_days=7)
     assert "BILLING_TRIAL_DAYS" not in production_issues(settings)
-    stale = settings.model_copy(update={"billing_trial_days": 30})
+    stale = settings.model_copy(update={"billing_trial_days": 14})
     assert "BILLING_TRIAL_DAYS" in production_issues(stale)
 
 
