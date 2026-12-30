@@ -5,12 +5,15 @@ import asyncio
 import json
 import os
 import re
-from datetime import timedelta
 from html import escape
 
 
 class OperatorRefusal(ValueError):
     pass
+
+
+class TrialReminderJobFailed(Exception):
+    """Carries no details: counts are in the job log."""
 
 
 class SafeParser(argparse.ArgumentParser):
@@ -36,15 +39,20 @@ def arguments(argv=None):
 async def ledger_health(db, now, slug):
     from sqlalchemy import text
 
-    from app.services.trial_reminders import MAX_ATTEMPTS
+    from app.services.trial_reminders import (
+        FIRST_ATTEMPT,
+        MAX_ATTEMPTS,
+        RETRY_DELAY,
+        RETRY_WINDOW,
+    )
 
     row = (
         await db.execute(
-            text("""
+            text(f"""
         SELECT count(*) FILTER (WHERE d.status = 'sent') AS sent,
                count(*) FILTER (WHERE d.status = 'failed') AS failed,
                count(*) FILTER (WHERE d.status != 'sent' AND
-                   (d.attempt_count >= :attempts OR d.last_attempt_at <= :stale)) AS blocked,
+                   (d.attempt_count >= :attempts OR {FIRST_ATTEMPT} <= :stale)) AS blocked,
                count(*) FILTER (WHERE d.status != 'sent' AND
                    d.attempt_count < :attempts AND d.last_attempt_at > :recent) AS waiting
         FROM trial_reminder_deliveries d JOIN merchants m ON m.id = d.merchant_id
@@ -53,8 +61,8 @@ async def ledger_health(db, now, slug):
             {
                 "slug": slug,
                 "attempts": MAX_ATTEMPTS,
-                "stale": now - timedelta(hours=2),
-                "recent": now - timedelta(hours=1),
+                "stale": now - RETRY_WINDOW,
+                "recent": now - RETRY_DELAY,
             },
         )
     ).one()
@@ -198,11 +206,14 @@ async def main(argv=None):
     args = arguments(argv)
     # Empty explicitly means no dotenv files; applies before database/email imports.
     os.environ["TAKE_INDIA_ENV_FILE"] = ""
+    from app.core import observability
+
     try:
         from app.core.config import get_settings
 
         get_settings.cache_clear()
         settings = get_settings()
+        observability.initialize_error_reporting(settings)
         if args.check_config:
             code, report = await run_operator(settings, args)
         else:
@@ -215,9 +226,12 @@ async def main(argv=None):
                     code, report = await run_operator(settings, args, db)
             finally:
                 await engine.dispose()
+        if code:
+            observability.report_job_error(TrialReminderJobFailed())
         print(json.dumps(report, sort_keys=True))
         return code
-    except Exception:
+    except Exception as error:
+        observability.report_job_error(error)
         # Never print validation inputs, provider bodies, SQL or connection errors.
         print("REMINDER_OPERATOR=REFUSED configuration_or_execution")
         return 2

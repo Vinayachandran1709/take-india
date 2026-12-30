@@ -12,7 +12,14 @@ from app.models import Merchant
 from app.services.email_service import get_last_response_details, send_email
 
 Sender = Callable[..., Awaitable[bool]]
-RETRY_DELAY = timedelta(hours=1)
+# The job runs every hour. A little less than an hour, so an early run still retries.
+RETRY_DELAY = timedelta(minutes=50)
+# The email provider drops a repeated key for 24 hours. Later, a retry could send twice.
+RETRY_WINDOW = timedelta(hours=23)
+# Rows from before Release 3 have no first attempt time; assume the longest earlier spacing.
+FIRST_ATTEMPT = (
+    "coalesce(d.first_attempt_at, d.last_attempt_at - d.attempt_count * interval '2 hours')"
+)
 MAX_ATTEMPTS = 5
 
 
@@ -106,9 +113,10 @@ async def run_trial_reminders(
                 VALUES (:merchant_id, :kind, 'pending')
                 ON CONFLICT (merchant_id, kind) DO NOTHING
             """), {"merchant_id": merchant_id, "kind": kind})
-            row = (await db.execute(text("""
-                SELECT status, attempt_count, last_attempt_at
-                FROM trial_reminder_deliveries
+            row = (await db.execute(text(f"""
+                SELECT status, attempt_count, last_attempt_at,
+                       {FIRST_ATTEMPT} AS first_attempt_at
+                FROM trial_reminder_deliveries d
                 WHERE merchant_id = :merchant_id AND kind = :kind
                 FOR UPDATE
             """), {"merchant_id": merchant_id, "kind": kind})).one()
@@ -116,7 +124,7 @@ async def run_trial_reminders(
                 row.last_attempt_at is not None and
                 (
                     require_aware_utc(row.last_attempt_at) > now - RETRY_DELAY
-                    or require_aware_utc(row.last_attempt_at) <= now - timedelta(hours=2)
+                    or require_aware_utc(row.first_attempt_at) <= now - RETRY_WINDOW
                 )
             ):
                 stats["skipped"] += 1
@@ -125,13 +133,18 @@ async def run_trial_reminders(
             recipient = merchant.email if production else test_recipient
             environment_key = "live" if production else "test"
             key = f"typein-trial-{environment_key}-{merchant_id}-{kind}"
-            success = await send(
-                recipient, subject, f"<p>{escape(body)}</p>", body, idempotency_key=key
-            )
+            try:
+                success = await send(
+                    recipient, subject, f"<p>{escape(body)}</p>", body, idempotency_key=key
+                )
+            except Exception:
+                # The same key is used again, so an email that did go out is not repeated.
+                success = False
             _, provider_id = get_last_response_details() if send is send_email else (None, None)
             await db.execute(text("""
                 UPDATE trial_reminder_deliveries
                 SET status = :status, attempt_count = attempt_count + 1,
+                    first_attempt_at = coalesce(first_attempt_at, :now),
                     last_attempt_at = :now, sent_at = :sent_at,
                     provider_message_id = :provider_id
                 WHERE merchant_id = :merchant_id AND kind = :kind
