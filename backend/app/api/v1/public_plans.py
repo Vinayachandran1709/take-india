@@ -365,7 +365,10 @@ async def plan_from_token(db, token, now, *, lock=False, lock_plan=True):
     if row is None:
         raise AppError("NOT_FOUND", "Plan not found", 404)
     plan, merchant = row
-    if plan.status == "DECLINED" or (
+    closed = plan.status == "DECLINED" and not await db.scalar(select(PlanDue.id).where(
+        PlanDue.merchant_id == merchant.id, PlanDue.client_plan_id == plan.id, open_due(now),
+    ).limit(1))
+    if closed or (
         plan.ended_at and now > plan.ended_at + timedelta(days=60)
     ):
         raise AppError("NOT_FOUND", "Plan not found", 404)

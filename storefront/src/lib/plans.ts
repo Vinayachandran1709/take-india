@@ -11,6 +11,7 @@ export type PlanPayment = {
 export type PrivatePlan = {
   name: string; business_name: string; person: string; customer_name: string; customer_phone: string;
   price: string; status: string; slug: string; today?: string; paid_till?: string; kind: PlanOffer["kind"];
+  due?: { status: string } | null;
   sessions_left?: number; ends_on?: string; services: PlanOffer["services"];
   upcoming: { date: string; start_time: string; status: string; service: string }[];
   history: { date: string; start_time: string; status: string; service: string }[];

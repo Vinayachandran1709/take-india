@@ -118,16 +118,28 @@ export function PrivatePlanPanel({ initial, token, businessDay }: {
   const [pay, setPay] = useState<PlanPayment>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [reported, setReported] = useState(initial.due?.status === "CLAIMED");
   const { name, business_name: business, person } = initial;
   async function startPayment() {
     setBusy(true); setError("");
     try { const { data } = await axios.post<PlanPayment>(apiBaseUrl + "/plans/" + encodeURIComponent(token) + "/renew"); setPay(data); }
     catch (error) { setError(requestError(error)); } finally { setBusy(false); }
   }
+  async function reportPayment() {
+    setBusy(true); setError("");
+    try {
+      await axios.post(apiBaseUrl + "/plans/" + encodeURIComponent(token) + "/payment-claim", {});
+      setReported(true);
+    } catch (error) { setError(requestError(error)); } finally { setBusy(false); }
+  }
   return <div className="space-y-4">
     <h1 className="text-3xl font-bold">{name}</h1><p>{business} · {person}</p>
     <p>{planStatus(initial.status)} · {initial.kind === "MONTHLY" ? initial.paid_till
       ? "Paid till " + displayDate(initial.paid_till, businessDay) : "Fee not yet recorded" : initial.sessions_left + " sessions left"}</p>
+    {initial.status === "DECLINED" && (reported ? <p role="status">{business} will check your payment.</p> :
+      <section className="rounded-2xl border p-4"><p>{business} did not accept this plan request. Please do not pay now.</p>
+        <button type="button" className="mt-3 min-h-11 rounded-xl border px-4 py-3 font-bold" disabled={busy}
+          onClick={() => void reportPayment()}>I have already paid</button></section>)}
     {["ACTIVE", "REQUESTED"].includes(initial.status) && !pay && <button className="rounded-xl bg-[var(--brand)] px-4 py-3 font-bold text-white"
       disabled={busy} onClick={() => void startPayment()}>{initial.kind === "MONTHLY" ? "Pay " + rupees(initial.price) : "Renew"}</button>}
     {pay?.payment && pay.expires_at && <PaymentPanel payment={pay.payment} expiresAt={pay.expires_at} serverNow={pay.server_now}
