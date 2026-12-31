@@ -351,3 +351,13 @@ Worktree typein-release-4, branch claude/release-4. The founder confirmed that t
 - Checks: 30 Instagram database tests, lint, 539 database-free, 42 waitlist and 56 node tests, and the release gates. The full database, browser and rehearsal runs were not repeated for this small change. They run again on the exact commit before staging.
 
 Next: wait for "Release 3 is live". No staging, production or Meta change was made.
+
+## 2027-01-01 IST | Release 4: why the store preview failed
+
+Worktree typein-release-4, branch claude/release-4. Vercel was only read. Nothing was changed there.
+
+- `take-india-storefront` failed at 0917472 and 5f52a6f in `check_release.cjs`, before the build began. It named `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `NEXT_PUBLIC_WAITLIST_API_URL`. The store has these Preview settings per branch, and `claude/release-4` has none. The general Preview value of `NEXT_PUBLIC_API_URL` is not the staging address.
+- `take-india-dashboard` is READY at both commits. Its general Preview value of `VITE_API_URL` passes the check, so it needs nothing.
+- With the three values of `claude/release-3`, the unchanged check and the full store build pass locally.
+
+Next: the founder adds the three settings for Preview and this branch only. Then a new preview build must be READY before staging is used.
