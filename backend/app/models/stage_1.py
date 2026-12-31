@@ -39,7 +39,10 @@ class CustomerMessageTask(MerchantRecord, CreatedRecord, Base):
             ["booking_id", "merchant_id"], ["bookings.id", "bookings.merchant_id"],
             name="fk_customer_message_tasks_booking_tenant", ondelete="CASCADE",
         ),
-        CheckConstraint("status IN ('PENDING','OPENED','DISMISSED','SUPERSEDED')", name="status"),
+        # SENT: the owner's own number sent it automatically, so no draft is needed.
+        CheckConstraint(
+            "status IN ('PENDING','OPENED','DISMISSED','SUPERSEDED','SENT')", name="status",
+        ),
         Index(
             "uq_customer_message_tasks_pending", "booking_id", unique=True,
             postgresql_where=text("status = 'PENDING'"),

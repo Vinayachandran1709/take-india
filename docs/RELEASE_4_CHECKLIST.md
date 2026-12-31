@@ -1,0 +1,50 @@
+# Release 4 checklist
+
+Source: `docs/RELEASE_4_PROMPT.md`. Branch `claude/release-4`, from
+`39c9185996dde85e3a4898d29516a0812a64bd20`. Meta's pages were read on 31 December 2026.
+
+## Where Meta differs from the file
+
+| Subject | What Meta says | What typein does |
+|---|---|---|
+| Order of `{{1}}`, `{{2}}` … | They must follow the order of the text. | "Received" and "not confirmed" use the business as `{{2}}` and the service as `{{3}}`. The sentences stay the same. |
+| Link button | One fixed address with one changing end, for each template. | One short address on the store, `/m/<code>`. It opens the private booking page, the private plan page or the store. |
+| Old chats and contacts | Meta writes that they must be synced within 24 hours, "otherwise they must be offboarded". In another place it writes that the sync is optional. | typein never asks for them, as the file says. The real test must show that the connection still works after 24 hours. |
+| Payment problem | Often comes later, as a failed delivery (131042), not at the moment of sending. | The message is marked failed, its draft opens again and drafts are used until Meta reports that the account can send. |
+| Webhook signature for Instagram | The page does not say which of the two app secrets signs it. | Both are accepted. The real test shows which one it is. |
+| Private replies | A person who does not follow the business gets the DM in "Requests". | Nothing can change this. The test line on the page says so. |
+| Adding Instagram to the existing app | The pages do not say that the approved WhatsApp permissions change, and do not promise that they stay. A use case cannot be removed later. | The founder is told before the first click, see `docs/INSTAGRAM_APP_REVIEW.md`. |
+| Own business portfolio | An account that belongs to the app's own business portfolio cannot be connected (error 3441128). | The real test needs a number of another small business. |
+
+The file says that a customer's own store booking creates no customer message today. It does create the
+draft (`confirmed_bookings.py`). What was missing: a move, a cancellation or "I've paid" by the customer,
+and plan requests. These now create the automatic message.
+
+## Decisions
+
+- Both features are hidden when their switch is off, the business is not in the test list, a setting is
+  missing, or the business is a demo store. The test lists take store addresses (slugs) or business ids.
+- A locked business sends no automatic customer message. Its drafts stay.
+- A message is queued only when the connection is **Ready**. Nothing old is sent later.
+- An owner who declines a plan request sends "cancelled", because the "not confirmed" text speaks about a payment.
+- The Instagram backup check reads posts of the last month and comments of the last 2 days.
+- `scripts/verify_release_gates.py` looks for an old trial length. It now skips lines about comments,
+  because Release 4 deletes the comment log after a month.
+- `e2e/standing-local.cjs` now takes its approval for disposable databases from the Release 4 file.
+
+## Work
+
+- [ ] Migration `10ac00000010`, SQL files, rehearsal
+- [ ] Switches and settings
+- [ ] Instagram: connect, reconnect, disconnect, callbacks
+- [ ] Instagram: auto DM form, list, matching, sending, public reply
+- [ ] Instagram: webhook, backup check, token refresh, deletion of the log
+- [ ] `docs/INSTAGRAM_APP_REVIEW.md`
+- [ ] Privacy page
+- [ ] WhatsApp: connect, templates, test message, status, disconnect
+- [ ] WhatsApp: queue and sending for every event, retry, delivery status, STOP
+- [ ] WhatsApp: Settings, Today card, booking line, consent text
+- [ ] `CLAUDE.md` rule, data deletion
+- [ ] Tests from section 5
+- [ ] All checks on one clean commit, second reading of the diff
+- [ ] Ask to push, ask for staging (only after Release 3 is live)

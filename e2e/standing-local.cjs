@@ -4,11 +4,11 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { root, env } = require('./runtime.cjs');
-// The founder's Release 3 prompt approves "Docker test runs with new disposable databases" (section 1).
-const POLICY = path.join(root, 'docs/RELEASE_3_PROMPT.md');
-const POLICY_HASH = '8acb50e6da9291f3a20eb0ed34edc502aa68d5992a4534b01991ef7192f5e7d6';
-const SOURCE = 'release-3-founder-prompt';
-const FULL_SCHEMA_HASH = '1622d3d0e004281bf360c09f8c98f8651098ac72a7a11b7ba2ac5bc861f54ae9';
+// The founder's Release 4 prompt approves local tests (section 0) on disposable PostgreSQL (section 3).
+const POLICY = path.join(root, 'docs/RELEASE_4_PROMPT.md');
+const POLICY_HASH = '2d1ab4c9860603c363df6406a4f138a95ff1abcbd8e0bb89057312f214fa8364';
+const SOURCE = 'release-4-founder-prompt';
+const FULL_SCHEMA_HASH = 'f71326799969f18b5a14f5808b6c9478bfb1f38d5ebdfa1997b220a418375fe0';
 const CANDIDATE = 'fece3b2c2eee03c5e41b11b39a95cd0666c9de906cb358cbf503f8a3c12cf453';
 const PROTECTED = new Set(['4a532f97fe444c7655051a491438742245fa3eb624608a362876a1d64c78a351',
   '7b4ad356d245a121dfb4192736a3ccd49567f00bfcf279f5ca2b56c612a088f4']);
@@ -42,7 +42,7 @@ function check(value, sha, schema, mode, requireReady = true) {
       !/^[a-f0-9]{32}$/.test(value.run_id ?? '') || !/^[a-f0-9]{64}$/.test(value.container_id ?? '') ||
       PROTECTED.has(value.container_id) || !/^[a-f0-9]{40}$/.test(sha ?? '') || value.code_sha !== sha || value.schema_sha256 !== schema ||
       schema !== FULL_SCHEMA_HASH || !['full', 'diagnose'].includes(mode) || value.target_mode !== mode ||
-      value.database !== 'typein_mvp_e2e' || value.user !== 'typein_e2e' || value.revision !== '10ac00000009' ||
+      value.database !== 'typein_mvp_e2e' || value.user !== 'typein_e2e' || value.revision !== '10ac00000010' ||
       (requireReady && value.stage !== 'initialized')) refuse();
   const selected = profile(value);
   if (value.port !== selected.port || value.container_name !== selected.name || value.label !== selected.label ||
@@ -96,7 +96,7 @@ async function prepare(mode, suppliedId) {
   const value = { scope, policy_sha256: POLICY_HASH,
     source: SOURCE,
     run_id: runId, target_mode: mode, container_id: suppliedId, database: 'typein_mvp_e2e', user: 'typein_e2e',
-    code_sha: code, schema_sha256: schema, revision: '10ac00000009', stage: 'preparing' };
+    code_sha: code, schema_sha256: schema, revision: '10ac00000010', stage: 'preparing' };
   // Only the exact owner-created full candidate can be adopted. All other targets are created here.
   if (suppliedId) {
     if (suppliedId !== CANDIDATE || mode !== 'full') refuse();

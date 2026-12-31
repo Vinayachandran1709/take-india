@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { root, env } = require('./runtime.cjs');
 const schema = path.join(root, 'docs/migrations/pilot_disposable_full_schema.sql');
-const revision = '10ac00000009';
+const revision = '10ac00000010';
 // Recovery never admits or modifies the preserved failed container/approval.
 const profiles = Object.freeze({
   diagnose: { name: '/typein-mvp-e2e-diagnose', label: 'mvp-e2e-diagnose', port: 54330,
@@ -95,7 +95,7 @@ function inspectDatabase(id, requireEmpty) {
   } catch { refuse('read-only schema/identity check'); }
 }
 function rejectInheritedConfiguration() {
-  if (Object.keys(process.env).some(name => /^(DATABASE_URL|DIRECT_DATABASE_URL|TEST_DATABASE_URL|JWT_SECRET_KEY|RAZORPAY_|WHATSAPP_|META_|RESEND_API_KEY|SENTRY_DSN|TURNSTILE_SECRET_KEY)/.test(name))) refuse('inherited provider/database configuration; use a clean CMD process');
+  if (Object.keys(process.env).some(name => /^(DATABASE_URL|DIRECT_DATABASE_URL|TEST_DATABASE_URL|JWT_SECRET_KEY|RAZORPAY_|WHATSAPP_|META_|INSTAGRAM_|RESEND_API_KEY|SENTRY_DSN|TURNSTILE_SECRET_KEY)/.test(name))) refuse('inherited provider/database configuration; use a clean CMD process');
 }
 function verifyApproval({ requireEmpty = true, mode } = {}) {
   rejectInheritedConfiguration();

@@ -71,6 +71,16 @@ class Settings(BaseSettings):
     affiliate_api_key: SecretStr | None = None
     affiliate_api_url: str = "https://app.referralrocket.io/api/v1"
     affiliate_alert_email: str | None = None
+    # Release 4. The switches are off, and the lists name the only businesses that may test.
+    customer_messages_enabled: bool = False
+    customer_messages_test_merchants: Annotated[list[str], NoDecode] = []
+    instagram_dm_enabled: bool = False
+    instagram_dm_test_merchants: Annotated[list[str], NoDecode] = []
+    meta_app_id: str | None = None
+    whatsapp_signup_config_id: str | None = None
+    instagram_app_id: str | None = None
+    instagram_app_secret: SecretStr | None = None
+    instagram_webhook_verify_token: SecretStr | None = None
     razorpay_key_id: str | None = None
     razorpay_key_secret: SecretStr | None = None
     razorpay_webhook_secret: SecretStr | None = None
@@ -92,11 +102,12 @@ class Settings(BaseSettings):
     app_timezone: str = "Asia/Kolkata"
     booking_hold_minutes: int = Field(default=10, gt=0)
 
-    @field_validator("cors_origins", mode="before")
+    @field_validator("cors_origins", "customer_messages_test_merchants",
+                     "instagram_dm_test_merchants", mode="before")
     @classmethod
-    def parse_cors_origins(cls, value: object) -> object:
+    def parse_comma_list(cls, value: object) -> object:
         if isinstance(value, str):
-            return [origin.strip() for origin in value.split(",") if origin.strip()]
+            return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
     @field_validator("app_timezone")

@@ -21,6 +21,14 @@ from app.models.payments import (
     PaymentWebhookEvent,
 )
 from app.models.release_3 import AffiliateDelivery, LoginAttempt, ManualAccessRecord
+from app.models.release_4 import (
+    CustomerMessage,
+    InstagramAutoDm,
+    InstagramComment,
+    InstagramConnection,
+    InstagramLogin,
+    WhatsAppConnection,
+)
 from app.models.scheduling import ScheduleException
 from app.models.stage_1 import (
     ContactCheck,
@@ -49,6 +57,12 @@ from app.models.stage_2 import (
 from app.models.waitlist import WaitlistEntry
 
 __all__ = [
+    "CustomerMessage",
+    "InstagramAutoDm",
+    "InstagramComment",
+    "InstagramConnection",
+    "InstagramLogin",
+    "WhatsAppConnection",
     "AffiliateDelivery",
     "Base",
     "LoginAttempt",

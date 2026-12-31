@@ -6,7 +6,7 @@ const sha = 'a'.repeat(40), runId = 'b'.repeat(32), containerId = 'c'.repeat(64)
 const manifest = { scope: standing.scope, policy_sha256: standing.POLICY_HASH, source: standing.SOURCE,
   run_id: runId, target_mode: 'full', container_id: containerId,
   container_name: `/typein-mvp-e2e-auto-${runId.slice(0, 12)}`, label: 'mvp-e2e-auto', port: 54340,
-  code_sha: sha, schema_sha256: standing.FULL_SCHEMA_HASH, revision: '10ac00000009',
+  code_sha: sha, schema_sha256: standing.FULL_SCHEMA_HASH, revision: '10ac00000010',
   database: 'typein_mvp_e2e', user: 'typein_e2e', stage: 'initialized' };
 
 test('standing provenance is exact; no stale code schema authority or protected target', () => {
@@ -45,7 +45,7 @@ test('standing targets reject host bind mounts privilege public ports and change
 });
 test('manifest paths cannot escape task work and initialized schema still must be empty', () => {
   for (const id of ['../other', '/absolute', 'staging', 'x'.repeat(32)]) assert.throws(() => standing.manifestPath(id));
-  const database = { database: 'typein_mvp_e2e', user: 'typein_e2e', revision: ['10ac00000009'], version: '180001', merchants: 1, waitlist: 0 };
+  const database = { database: 'typein_mvp_e2e', user: 'typein_e2e', revision: ['10ac00000010'], version: '180001', merchants: 1, waitlist: 0 };
   assert.throws(() => guard.checkDatabase(database));
 });
 test('every edit including a coordination appendix invalidates the frozen policy seal', () => {

@@ -2,11 +2,39 @@ BEGIN;
 
 DO $$ BEGIN
     IF (SELECT count(*) FROM alembic_version) <> 1
-       OR NOT EXISTS (SELECT FROM alembic_version WHERE version_num = '10ac00000009') THEN
+       OR NOT EXISTS (SELECT FROM alembic_version WHERE version_num = '10ac00000010') THEN
         RAISE EXCEPTION 'Unexpected migration version; stop and reconcile';
     END IF;
 END $$;
 
+
+-- Running downgrade 10ac00000010 -> 10ac00000009
+
+DO $$ BEGIN
+        IF EXISTS (SELECT FROM customer_messages) OR EXISTS (SELECT FROM whatsapp_connections) OR EXISTS (SELECT FROM instagram_comments) OR EXISTS (SELECT FROM instagram_auto_dms) OR EXISTS (SELECT FROM instagram_logins) OR EXISTS (SELECT FROM instagram_connections)
+        OR EXISTS (SELECT FROM customer_message_tasks WHERE status = 'SENT')
+        THEN RAISE EXCEPTION 'Preserve Release 4 data; use a forward fix.';
+        END IF;
+    END $$;
+
+ALTER TABLE customer_message_tasks
+        DROP CONSTRAINT ck_customer_message_tasks_status,
+        ADD CONSTRAINT ck_customer_message_tasks_status CHECK (
+            status IN ('PENDING','OPENED','DISMISSED','SUPERSEDED'));
+
+DROP TABLE customer_messages;
+
+DROP TABLE whatsapp_connections;
+
+DROP TABLE instagram_comments;
+
+DROP TABLE instagram_auto_dms;
+
+DROP TABLE instagram_logins;
+
+DROP TABLE instagram_connections;
+
+UPDATE alembic_version SET version_num='10ac00000009' WHERE alembic_version.version_num = '10ac00000010';
 
 -- Running downgrade 10ac00000009 -> 10ac00000008
 

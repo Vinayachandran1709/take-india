@@ -126,7 +126,10 @@ def sources(settings):
             ):
                 continue
             for number, line in enumerate(path.read_text("utf8").splitlines(), 1):
-                stale = re.search(r"\b30[ -]days?\b(?! refresh)", line, re.IGNORECASE)
+                # An old trial length. The Instagram comment log is really kept this long.
+                stale = re.search(r"\b30[ -]days?\b(?! refresh)", line, re.IGNORECASE) and not (
+                    re.search(r"\bcomments?\b", line, re.IGNORECASE)
+                )
                 upload = re.search(r"\bfile upload\b", line, re.IGNORECASE)
                 label = re.search(
                     r"(?:>|(?:label|title|placeholder)=['\"])\s*(?:[A-Z]+_[A-Z_]+|Batch)\s*(?:<|['\"])",
@@ -211,15 +214,23 @@ def offline(head):
             == (ROOT / "docs/migrations/stage_2_upgrade.sql").read_text("utf8"),
             "Stage 2 one-step SQL matches",
         )
-        from scripts.release_sql import release_sql
+        from scripts.release_sql import CURRENT, RELEASES, release_sql, rollback_sql
 
-        raw = run("alembic", "upgrade", f"{stage_two}:{head}", "--sql")
-        for place in ("staging", "production"):
-            check(
-                release_sql(place, raw)
-                == (ROOT / f"docs/migrations/release_3_{place}.sql").read_text("utf8"),
-                f"Release 3 {place} SQL matches",
-            )
+        check(RELEASES[CURRENT][1] == head, "release SQL head alignment")
+        for release, (before, after) in RELEASES.items():
+            raw = run("alembic", "upgrade", f"{before}:{after}", "--sql")
+            for place in ("staging", "production"):
+                check(
+                    release_sql(place, raw, release)
+                    == (ROOT / f"docs/migrations/release_{release}_{place}.sql").read_text("utf8"),
+                    f"Release {release} {place} SQL matches",
+                )
+        before, after = RELEASES[CURRENT]
+        check(
+            rollback_sql(run("alembic", "downgrade", f"{after}:{before}", "--sql"))
+            == (ROOT / f"docs/migrations/release_{CURRENT}_production_rollback.sql").read_text("utf8"),
+            f"Release {CURRENT} rollback SQL matches",
+        )
         tests = (
             "release_dry_run",
             "v1_readiness",
