@@ -13,7 +13,9 @@ from app.core.config import get_settings
 from app.services import meta_api
 
 SECRETS = {
-    "instagram_app_secret": "instagram-app-secret", "whatsapp_app_secret": "whatsapp-app-secret",
+    "instagram_app_secret": "instagram-app-secret",
+    "instagram_meta_app_secret": "instagram-meta-app-secret",
+    "whatsapp_app_secret": "whatsapp-app-secret",
     "instagram_webhook_verify_token": "verify-me",
 }
 LONG = "long-token-"

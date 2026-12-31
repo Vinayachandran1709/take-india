@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     whatsapp_signup_config_id: str | None = None
     instagram_app_id: str | None = None
     instagram_app_secret: SecretStr | None = None
+    # The App Secret under App settings > Basic of the separate Instagram app.
+    instagram_meta_app_secret: SecretStr | None = None
     instagram_webhook_verify_token: SecretStr | None = None
     razorpay_key_id: str | None = None
     razorpay_key_secret: SecretStr | None = None

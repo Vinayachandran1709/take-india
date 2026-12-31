@@ -341,3 +341,13 @@ Checks on code commit 29d2eee: lint and types of the API, owner app and store, 5
 Not checked: the real Meta connection, text approval, delivery, Instagram review, staging and production.
 
 Next: ask the founder to push claude/release-4. Staging waits until Release 3 is live and needs its own yes. Clicks for the founder: [WhatsApp](WHATSAPP_CONNECT_SETUP.md) and [Instagram](INSTAGRAM_APP_REVIEW.md).
+
+## 2026-12-31 IST | Release 4: separate Instagram app
+
+Worktree typein-release-4, branch claude/release-4. The founder confirmed that the WhatsApp billing currency is INR, that Release 3 is not live yet, and chose a separate Instagram app under the same verified business. The WhatsApp app stays untouched.
+
+- [Instagram App Review](INSTAGRAM_APP_REVIEW.md) now goes from creating the new app to submitting it.
+- Correction: Meta signs Instagram webhooks with the App Secret of the app itself (App settings > Basic). With a separate app typein had no setting for it, so calls would have been refused. New optional setting `INSTAGRAM_META_APP_SECRET`. The secret of the WhatsApp app is no longer accepted for Instagram.
+- Checks: 30 Instagram database tests, lint, 539 database-free, 42 waitlist and 56 node tests, and the release gates. The full database, browser and rehearsal runs were not repeated for this small change. They run again on the exact commit before staging.
+
+Next: wait for "Release 3 is live". No staging, production or Meta change was made.

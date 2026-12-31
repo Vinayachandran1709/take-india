@@ -35,10 +35,11 @@ MAX_BODY = 3_200_000
 
 
 def app_secrets():
-    """Meta does not say which of the two app secrets signs an Instagram call."""
+    """Meta signs with the App Secret of the Instagram app. Its sample for a removed access does
+    not say which of the two secrets it means, so both work. The WhatsApp app never signs here."""
     settings = get_settings()
     found = [item.get_secret_value() for item in (
-        settings.instagram_app_secret, settings.whatsapp_app_secret,
+        settings.instagram_meta_app_secret, settings.instagram_app_secret,
     ) if item is not None and item.get_secret_value()]
     if settings.instagram_app_secret is None or not found:
         raise AppError("INSTAGRAM_UNAVAILABLE", "Webhook is not configured", 503)

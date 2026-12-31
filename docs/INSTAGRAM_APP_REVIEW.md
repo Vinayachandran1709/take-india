@@ -1,81 +1,127 @@
-# Instagram App Review: what to click, write and record
+# Instagram App Review: a separate app, from creating it to submitting it
 
-For the founder. Meta must approve three Instagram permissions before typein can serve other
-businesses. Meta's pages were read on 31 December 2026. Button names in Meta can differ a little.
+For the founder. You chose a **second app only for Instagram** on 31 December 2026. It belongs to the same
+verified business. **Never open or change the WhatsApp app for this.** Check the app name at the top of the
+page before every click.
 
-## 0. Decide first: the same app or a second app
+Meta's pages were read on 31 December 2026. They describe an older and a newer screen, so a button can have
+a slightly different name. If a screen looks different, stop and send Claude a screenshot without secrets.
 
-Meta's pages do not say that adding Instagram changes the approved WhatsApp permissions. They also do
-not promise that nothing changes, and **a use case cannot be removed after it was added**.
+**Order:** part 1 can be done now. Parts 2 to 6 need typein Release 4 on staging, because Meta checks the
+addresses. Claude tells you when it is there.
 
-- **Same app** (your plan): one app to look after. Small, unknown risk for the WhatsApp owner alerts.
-- **Second app only for Instagram:** no risk for WhatsApp. It needs its own icon, privacy address and
-  business link. typein already has separate settings for Instagram, so no code changes.
+## 1. Create the app (can be done now)
 
-Tell Claude which one you choose **before you click anything in part 1**. If you use the same app, first
-open App Review > Permissions and features and take a screenshot of the approved WhatsApp permissions.
-After part 1 compare it. If anything changed, stop and send both screenshots.
+1. Open https://developers.facebook.com/apps/creation/ with the Facebook account that manages your business.
+2. **App details:** name `typein bookings`, your business email. Press Next.
+   Do not put "Instagram", "Insta", "IG" or "Meta" in the name.
+3. **Use cases:** choose the one for Instagram messaging and content ("Manage messaging & content on
+   Instagram"). If it is not in the list, choose **Other**, Next, then **Business**, Next.
+   Choose nothing for WhatsApp, Facebook Login or ads. A use case cannot be removed later.
+4. **Business:** choose your **verified business portfolio**, the same one as the WhatsApp app. Press Next.
+5. **Requirements:** Next. **Overview:** check the name and the business, then **Go to dashboard**.
+6. App settings > Basic > Verification: it must show the business as verified. A new verification is not
+   needed when the app is connected to the verified business.
 
-## 1. Add Instagram
+## 2. Basic settings
 
-1. Open developers.facebook.com > My Apps > typein.
-2. Use cases > Add use case > the Instagram one ("Manage messaging & content on Instagram").
-3. Open it and choose **API setup with Instagram login**. Do not choose Facebook login.
-4. Under Permissions add only these three:
-   `instagram_business_basic`, `instagram_business_manage_comments`,
-   `instagram_business_manage_messages`.
-5. Under **Business login settings** enter the addresses below and save.
-6. Under **Webhooks** enter the callback address and your verify word, press Verify and save. Then
-   subscribe only to **comments**. Do not subscribe to live_comments or messages.
-   The verify word must be in Railway first (part 2).
+App settings > Basic of **typein bookings**:
 
-| Field in Meta | Staging | Production |
+| Field | Value |
+|---|---|
+| App icon | The typein logo, 1024 x 1024 |
+| Privacy policy URL | `https://typein.co/privacy` |
+| Category | Business and pages |
+| Contact email | A business email that you read. Meta sends the decision there |
+| App purpose, if Meta asks | **Clients**, because other businesses use typein |
+
+Save. On this page you also find the **App Secret** for part 4.
+
+## 3. Instagram settings
+
+In the left menu open **Instagram** (newer screen: Use cases > Customize). If Meta shows **Set up**, press
+it. Then open **API setup with Instagram login**. Do not choose Facebook login.
+
+**Permissions.** Use only these three. Do not ask for content publishing, insights or Human Agent.
+
+- `instagram_business_basic`
+- `instagram_business_manage_comments`
+- `instagram_business_manage_messages`
+
+**First do part 4 (Railway).** Meta can check the webhook only after the verify word is there.
+
+**Webhooks:** press Configure. Enter the callback address and your verify word, press Save. Press Manage and
+leave only **comments** on. Switch off live_comments and everything about messages.
+
+**Set up Instagram business login:** press Set up, enter the redirect address, Save. Then open **Business
+login settings**, enter the other addresses and Save.
+
+| Field in Meta | Staging, for the test and the review | Production, only after approval |
 |---|---|---|
-| OAuth redirect | the dashboard address of staging + `/dashboard/instagram` | `https://app.typein.co/dashboard/instagram` |
+| OAuth redirect | Claude gives you the exact staging address, ending in `/dashboard/instagram` | `https://app.typein.co/dashboard/instagram` |
 | Webhook callback | `https://typein-v1-api-staging.up.railway.app/api/v1/webhooks/instagram` | `https://api.typein.co/api/v1/webhooks/instagram` |
 | Deauthorize callback | `https://typein-v1-api-staging.up.railway.app/api/v1/webhooks/instagram/deauthorize` | `https://api.typein.co/api/v1/webhooks/instagram/deauthorize` |
 | Data deletion request | `https://typein-v1-api-staging.up.railway.app/api/v1/webhooks/instagram/data-deletion` | `https://api.typein.co/api/v1/webhooks/instagram/data-deletion` |
 
-Both redirect addresses can be saved at the same time. The other three hold one address. Use staging for
-the video and change them to production when typein goes live with Instagram.
+Both redirect addresses can be saved together. The other three hold one address each.
 
-## 2. Settings in Railway
+## 4. Settings in Railway staging
 
-You type these yourself in the API service **and** in the owner-alert job. Do not send them in chat.
+You type these yourself in the API service **and** in the owner-alert job. Never send them in chat. Do not
+change `WHATSAPP_APP_SECRET` or `META_APP_ID`. They belong to the WhatsApp app.
 
-| Name | Where you find it |
+| Name | Where you find it in **typein bookings** |
 |---|---|
-| `INSTAGRAM_APP_ID` | API setup with Instagram login > Instagram app ID (not the Meta app ID) |
-| `INSTAGRAM_APP_SECRET` | The same page > Instagram app secret |
-| `INSTAGRAM_WEBHOOK_VERIFY_TOKEN` | You invent it: a long random word. Only the API needs it |
+| `INSTAGRAM_APP_ID` | Business login settings > Instagram App ID. Not the App ID at the top of the page |
+| `INSTAGRAM_APP_SECRET` | Business login settings > Instagram app secret |
+| `INSTAGRAM_META_APP_SECRET` | App settings > Basic > App Secret. This is a different secret |
+| `INSTAGRAM_WEBHOOK_VERIFY_TOKEN` | You invent it: a long random word. Type the same word in Meta |
 | `INSTAGRAM_DM_TEST_MERCHANTS` | The store address of the test business, for example `my-test-salon` |
-| `INSTAGRAM_DM_ENABLED` | Leave it out or `false` until Meta approved |
+| `INSTAGRAM_DM_ENABLED` | Leave it out or `false` |
 
-The API and the job must have the same `CREDENTIAL_ENCRYPTION_KEY`, `JWT_SECRET_KEY`,
-`PUBLIC_STOREFRONT_URL` and `PUBLIC_DASHBOARD_URL`.
+## 5. Test accounts
 
-## 3. Test account
+Until Meta approves, only accounts with a role in this app work.
 
-Before approval only accounts with a role in the app work.
+1. Take an Instagram account that is **professional** and **public**. Best is a small business that agreed
+   to help. Take a second account for writing the comment.
+2. App Roles > Roles > Add people > **Instagram Tester**. Enter the username. Do this for both accounts.
+   If Meta sends you to Business settings for the roles, add them there.
+3. On each Instagram account: Settings > Website permissions > Apps and websites > Tester invites > Accept.
 
-1. Take an Instagram account that is **professional** and **public**. Best is a small business that
-   agreed to help.
-2. In Meta: App roles > Roles > Add people > **Instagram Tester**, and enter its username.
-3. On that Instagram account: Settings > Website permissions > Apps and websites > Tester invites >
-   Accept.
-4. Add the account that will write the comment as a tester too.
+Meta sends comment webhooks only for a published app with Advanced Access. Before that, typein reads new
+comments with its job, so a DM can take up to 10 minutes.
 
-Until Meta gives Advanced Access it sends no comment webhooks. typein then reads new comments with its
-job, so the DM can take up to 10 minutes.
+Claude then runs the test with you. It also makes the successful call for each permission that Meta wants to
+see. Submit **within 4 weeks** after it. Meta can need 2 days to show the calls.
 
-## 4. Before you press Submit
+## 6. Submit
 
-- App icon 1024 x 1024, category "Business and pages", privacy address `https://typein.co/privacy`.
-- The business is verified (Settings > Basic > Verification).
-- Each permission was used once in the last weeks. The recording in part 6 does this.
-- App Review > Permissions and features > ask for **Advanced Access** for the three permissions.
+Wait until the test worked and the video is ready.
 
-## 5. Texts to paste
+1. Instagram > API setup with Instagram login > **Complete app review** > Continue to app review.
+   On the newer screen: App Review > Requests > Edit.
+2. The list must hold only the three permissions from part 3, each with **Advanced Access**. Remove others.
+3. **App settings:** check the values from part 2.
+4. **Data handling questions:** answer as below. Read each question. If one is not in the list, ask Claude.
+5. **App verification:** paste the reviewer instructions and enter the test login of typein.
+6. For **each** permission: paste its text and upload the video.
+7. Press **Submit for Review** and accept Meta's terms. Meta writes that a decision usually comes within a
+   week.
+
+**Facts for the data handling questions**
+
+| Question about | Answer |
+|---|---|
+| Who is responsible for the data | Your registered business, with its legal name and country |
+| Companies that process the data for typein | Railway (hosting) and Neon (database) handle the Instagram data. Vercel serves the pages |
+| What is stored | Account id and username of the connected business, its encrypted access, the auto DM settings, comment ids, a one-way code of the person, status and time |
+| What is not stored | Text of comments, usernames of people who comment, messages |
+| How long | Comment records 30 days. The access until the business disconnects |
+| Selling or using it for ads | No |
+| Requests from public authorities | Answer what is true for your company. Claude does not know this |
+
+### Texts for the three permissions
 
 **instagram_business_basic**
 
@@ -98,9 +144,11 @@ job, so the DM can take up to 10 minutes.
 > the owner's booking page. It is one message for one comment and only after the person's own comment. We do
 > not read the inbox, do not send marketing messages and do not continue the conversation.
 
-**Instructions for the reviewer**
+### Instructions for the reviewer
 
-> 1. Open https://app.typein.co and sign in with the test login in the box below.
+Replace OWNER_APP with the staging address that Claude gives you.
+
+> 1. Open OWNER_APP and sign in with the typein test login given here.
 > 2. Open More > Instagram auto DM.
 > 3. Press "Connect Instagram" and log in with a professional Instagram test account.
 > 4. Press "New auto DM". The form is already filled in. Press "Save".
@@ -109,15 +157,18 @@ job, so the DM can take up to 10 minutes.
 >    appears under the comment. The page shows "DMs sent: 1".
 > 7. Press "Disconnect" to remove the access.
 
-You type the test login into Meta's form yourself. Make a separate typein test business for it, add its
-store address to `INSTAGRAM_DM_TEST_MERCHANTS`, and leave the owner PIN off. Use the addresses of the
-place where the feature is switched on for this business.
+- Make a separate typein test business only for the reviewer. Add its store address to
+  `INSTAGRAM_DM_TEST_MERCHANTS` and leave the owner PIN off. Never give Meta your own login.
+- Before you submit, open OWNER_APP in a private browser window. You must see typein's sign-in page. If you
+  see a Vercel login, stop and tell Claude, because the reviewer cannot get in.
+- Staging must stay switched on, with these settings, until Meta decides.
 
-## 6. The video, less than 3 minutes
+### The video, less than 3 minutes
 
-Record the computer screen and one phone. English app language. No music. Show the full login.
+Record the computer screen and one phone, 1080p or better. English app language, no sound. Write the
+sentences on the screen. Show the full login.
 
-| Time | Show | Say or write on the screen |
+| Time | Show | Write on the screen |
 |---|---|---|
 | 0:00 | typein, signed in, More > Instagram auto DM | "The owner of a small business opens typein." |
 | 0:10 | Press Connect Instagram. The whole Instagram login with the three permissions, press Allow | "The owner connects their own professional account and sees the permissions." |
@@ -125,7 +176,7 @@ Record the computer screen and one phone. English app language. No music. Show t
 | 0:50 | New auto DM > One post > the pictures of the posts, choose one | "basic: the owner chooses one of their own posts." |
 | 1:05 | Word BOOK, the DM text, the reply text, Save | "The owner writes the word and both texts." |
 | 1:20 | Phone, second account: comment "BOOK" on this post | "A customer comments the word." |
-| 1:35 | Cut to the arrived DM on the phone. Open the link: the booking page | "manage messages: one private reply with the booking link." |
+| 1:35 | The arrived DM on the phone. Open the link: the booking page | "manage messages: one private reply with the booking link." |
 | 2:00 | The post on the phone: "Sent you a DM 😊" under the comment | "manage comments: one public reply, only after the DM." |
 | 2:15 | typein: "DMs sent: 1", then Off, then Disconnect | "The owner can stop it at any time." |
 
@@ -133,6 +184,8 @@ If the DM takes some minutes, cut the waiting time out and write "a few minutes 
 
 ## 7. After approval
 
-1. Meta: change the three single addresses from part 1 to production.
-2. Railway production: the settings from part 2.
-3. Write **INSTAGRAM DM ON** in chat. Only then `INSTAGRAM_DM_ENABLED` becomes `true`.
+1. Release 4 must be live in production first, after your GO LIVE.
+2. Railway production: the settings from part 4, with the same values from **typein bookings**.
+3. Meta, **typein bookings**: change the webhook, deauthorize and data deletion addresses to production.
+4. Publish the app: switch the app mode at the top from Development to **Live**. Only the Instagram app.
+5. Write **INSTAGRAM DM ON** in chat. Only then `INSTAGRAM_DM_ENABLED` becomes `true`.

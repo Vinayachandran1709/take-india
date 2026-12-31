@@ -11,9 +11,9 @@ Source: `docs/RELEASE_4_PROMPT.md`. Branch `claude/release-4`, from
 | Link button | One fixed address with one changing end, for each template. | One short address on the store, `/m/<code>`. It opens the private booking page, the private plan page or the store. |
 | Old chats and contacts | Meta writes that they must be synced within 24 hours, "otherwise they must be offboarded". In another place it writes that the sync is optional. | typein never asks for them, as the file says. The real test must show that the connection still works after 24 hours. |
 | Payment problem | Often comes later, as a failed delivery (131042), not at the moment of sending. | The message is marked failed, its draft opens again and drafts are used until Meta reports that the account can send. |
-| Webhook signature for Instagram | The page does not say which of the two app secrets signs it. | Both are accepted. The real test shows which one it is. |
+| Webhook signature for Instagram | It is the App Secret under App settings > Basic, not the Instagram app secret. The data deletion page only says "app secret". | `INSTAGRAM_META_APP_SECRET` holds it. Both secrets of the Instagram app are accepted. The secret of the WhatsApp app is refused. |
 | Private replies | A person who does not follow the business gets the DM in "Requests". | Nothing can change this. The test line on the page says so. |
-| Adding Instagram to the existing app | The pages do not say that the approved WhatsApp permissions change, and do not promise that they stay. A use case cannot be removed later. | The founder is told before the first click, see `docs/INSTAGRAM_APP_REVIEW.md`. |
+| Adding Instagram to the existing app | The pages do not say that the approved WhatsApp permissions change, and do not promise that they stay. A use case cannot be removed later. | The founder chose a separate Instagram app on 31 December 2026. The WhatsApp app stays as it is. See `docs/INSTAGRAM_APP_REVIEW.md`. |
 | Own business portfolio | An account that belongs to the app's own business portfolio cannot be connected (error 3441128). | The real test needs a number of another small business. |
 
 The file says that a customer's own store booking creates no customer message today. It does create the

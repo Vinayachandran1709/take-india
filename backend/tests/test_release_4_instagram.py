@@ -279,7 +279,7 @@ async def test_posts_have_a_picture_and_a_lost_access_is_shown(world):
 # Answering.
 
 @pytest.mark.parametrize("nested,secret", [
-    (False, "instagram_app_secret"), (True, "whatsapp_app_secret"),
+    (False, "instagram_app_secret"), (True, "instagram_meta_app_secret"),
 ])
 async def test_comment_gets_one_dm_then_one_public_reply(world, nested, secret):
     await ready(world)
@@ -295,6 +295,16 @@ async def test_comment_gets_one_dm_then_one_public_reply(world, nested, secret):
     assert (row.status, row.reply_status) == ("SENT", "SENT")
     assert row.person_hash != "77" and len(row.person_hash) == 64
     assert (await world.client.get(PAGE)).json()["auto_dms"][0]["sent_count"] == 1
+
+
+async def test_the_whatsapp_app_cannot_sign_an_instagram_call(world):
+    await ready(world)
+    assert (await hook(world, comment(), secret="whatsapp_app_secret")).status_code == 403
+    for path in ("deauthorize", "data-deletion"):
+        assert (await world.client.post(f"{HOOK}/{path}", data={
+            "signed_request": signed_request("91001", "whatsapp_app_secret")})).status_code == 403
+    assert not await rows(world) and not world.meta.sent("/messages")
+    assert (await world.client.get(PAGE)).json()["status"] == "CONNECTED"
 
 
 async def test_service_link_is_always_included(world):
@@ -547,7 +557,8 @@ async def test_access_removed_in_instagram_and_data_deletion(world):
         assert (await world.client.post(f"{HOOK}/{path}", data={
             "signed_request": signed_request("91001") + "x"})).status_code == 403
     answer = await world.client.post(
-        f"{HOOK}/deauthorize", data={"signed_request": signed_request("91001")})
+        f"{HOOK}/deauthorize", data={
+            "signed_request": signed_request("91001", "instagram_meta_app_secret")})
     assert answer.status_code == 200
     assert (await world.client.get(PAGE)).json()["status"] == "RECONNECT"
     answer = (await world.client.post(
