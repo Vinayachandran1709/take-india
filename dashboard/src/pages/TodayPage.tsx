@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 
 import { MessageSheet, PLAN_NO_MESSAGE } from '../components/MessageSheet'
 import { SetupNotice } from '../components/SetupNotice'
+import { WhatsAppCard } from '../components/WhatsAppConnect'
 import { DayTimeline, type OwnerDay } from '../components/DayTimeline'
 import { api, errorMessage } from '../lib/api'
 import { useConfirm } from '../lib/confirm'
@@ -150,6 +151,7 @@ export function TodayPage() {
           </Link>)}
       </section>}
     </>}
+    <WhatsAppCard/>
     <SetupNotice/>
     {message && <MessageSheet plan name={message.name} id={message.id} kind="PLAN_READY"
       onClose={() => setMessage(undefined)} onTaskChanged={q.reload}/>}

@@ -69,6 +69,7 @@ from app.services.customer_messages import (
     supersede_message_tasks,
     task_query,
 )
+from app.services.customer_sends import last_message
 from app.services.display import date_text, first_name, service_words, wa_link, when_text
 from app.services.finish_visit import adjust_booking_session, finish_visit, undo_visit
 from app.services.money_entries import record_booking_money, visit_snapshot, void_visit_money
@@ -321,6 +322,7 @@ async def owner_booking_detail(row, merchant, db, now):
                      can_void=entry.kind == "VISIT" and bool(entry.before)
                      and now - entry.created_at <= timedelta(hours=24)) for entry in entries
     ]
+    item.auto_message = await last_message(db, booking)
     item.series_visits = [
         SeriesVisit(id=peer.id, date=peer.booking_date, start=peer.start_time,
                     status=peer.booking_status) for peer in peers
@@ -617,7 +619,7 @@ async def cancel_owner_booking(
         if visit.id != booking.id:
             await supersede_message_tasks(db, visit, now)
     kind = "CANCELLED_AS_ASKED" if customer_requested else "CANCELLED_BY_BUSINESS"
-    await add_message_task(db, booking, kind, now)
+    await add_message_task(db, booking, kind, now, visits=len(visits))
     await db.commit()
     return {"booking_status": "CANCELLED", "refund_due": booking.refund_due}
 

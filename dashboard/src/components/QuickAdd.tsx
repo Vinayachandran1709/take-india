@@ -20,7 +20,7 @@ type Slot = { day: string; start_time: string; end_time?: string; batch_schedule
   max_capacity?: number; remaining_capacity?: number; available_staff?: { id: string; name: string }[];
   demo_seats_remaining?: number; now?: boolean }
 type Options = { slots: Slot[]; closed: boolean; appointment_total: object | null }
-type Saved = { owner_booking_id: string; booking_date: string; start_time: string; booking_status: string }
+type Saved = { sends_message?: boolean; owner_booking_id: string; booking_date: string; start_time: string; booking_status: string }
 type RepeatRow = { date: string; start_time: string | null; problem: string | null }
 const emptyOptions: Options = { slots: [], closed: false, appointment_total: null }
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -196,7 +196,9 @@ function QuickAddForm({ seed, onClose, onAnother }: {
     return <><p role="status" className="my-4 font-semibold">{first.booking_status === 'CONFIRMED'
       ? 'Booked. ' : 'Time held for 30 minutes. '}{savedName}, {whenText(first.booking_date, first.start_time)}.
       {saved.length > 1 && ' ' + saved.length + ' visits added.'}</p>
-      <div className="flex flex-wrap gap-2">{mayMessage && <button className="primary" onClick={() => setDraft(true)}>Send on WhatsApp</button>}
+      <div className="flex flex-wrap gap-2">{first.sends_message
+        ? <p className="w-full text-sm">The WhatsApp message goes from your number.</p>
+        : mayMessage && <button className="primary" onClick={() => setDraft(true)}>Send on WhatsApp</button>}
         <button className="secondary" onClick={() => onAnother(first.booking_date)}>Add another</button>
         <Link className="secondary" onClick={onClose} to={'/dashboard/bookings/' + first.owner_booking_id}>Open booking</Link></div>
       {draft && <MessageSheet id={first.owner_booking_id} name={savedName}

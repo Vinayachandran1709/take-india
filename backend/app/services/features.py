@@ -17,11 +17,19 @@ def instagram_allowed(merchant) -> bool:
     ))
 
 
+def customer_messages_configured() -> bool:
+    """False in a place that never set the feature up, so an event needs no extra query."""
+    settings = get_settings()
+    return bool(
+        settings.meta_app_id and settings.whatsapp_app_secret
+        and settings.whatsapp_signup_config_id and settings.credential_encryption_key
+        and (settings.customer_messages_enabled or settings.customer_messages_test_merchants)
+    )
+
+
 def customer_messages_allowed(merchant) -> bool:
     settings = get_settings()
     return _allowed(
-        merchant, settings.customer_messages_enabled, settings.customer_messages_test_merchants, (
-            settings.meta_app_id, settings.whatsapp_app_secret,
-            settings.whatsapp_signup_config_id, settings.credential_encryption_key,
-        ),
+        merchant, settings.customer_messages_enabled, settings.customer_messages_test_merchants,
+        (customer_messages_configured(),),
     )

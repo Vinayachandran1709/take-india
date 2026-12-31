@@ -35,6 +35,7 @@ from app.services.calendar_export import booking_calendar
 from app.services.change_policy import cancel_booking, customer_permissions
 from app.services.consents import message_consent, stop_client_messages
 from app.services.customer_messages import refund_text, supersede_message_tasks
+from app.services.customer_sends import queue_booking_message
 from app.services.demo_stores import accept_demo_booking, booking_previews, is_demo
 from app.services.next_visits import next_visit_cancelled
 from app.services.owner_alerts import CANCEL, CHECK, MOVE, deliver_owner_alert, queue_booking_alert
@@ -265,6 +266,7 @@ async def cancel_managed_booking(
     cancel_booking(booking, now=now)
     await next_visit_cancelled(db, booking, merchant, now)
     alert_id = await queue_booking_alert(db, booking, CANCEL, f"cancel:{booking.id}", now)
+    await queue_booking_message(db, booking, "CANCELLED", now)
     await supersede_message_tasks(db, booking, now)
     await db.commit()
     if alert_id is not None:
@@ -295,6 +297,7 @@ async def reschedule_managed_booking(
     alert_id = await queue_booking_alert(
         db, booking, MOVE, f"move:{booking.id}:{now_utc.isoformat()}", now_utc
     )
+    await queue_booking_message(db, booking, "MOVED", now_utc)
     await supersede_message_tasks(db, booking, now_utc)
     await db.commit()
     if alert_id is not None:
@@ -357,6 +360,7 @@ async def claim_payment(
     booking.payment_review_required = True
     booking.hold_expires_at = None
     alert_id = await queue_booking_alert(db, booking, CHECK, f"claim:{booking.id}", now)
+    await queue_booking_message(db, booking, "RECEIVED", now)
     await db.commit()
     if alert_id is not None:
         background_tasks.add_task(deliver_owner_alert, alert_id)

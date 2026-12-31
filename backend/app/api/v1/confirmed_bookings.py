@@ -23,6 +23,7 @@ from app.schemas.quick_add import OwnerBookingRequest, SeriesRequest
 from app.services.billing_service import billing_summary
 from app.services.booking_service import confirm_booking_without_payment
 from app.services.customer_messages import add_message_task
+from app.services.customer_sends import last_message, queue_booking_message
 from app.services.demo_stores import is_demo, limit_demo_visitor
 from app.services.owner_alerts import NEW, deliver_owner_alert, queue_booking_alert
 from app.services.quick_add import (
@@ -61,10 +62,13 @@ async def create_owner_booking(
             Booking.merchant_id == merchant.id, Booking.request_id == payload.request_id,
         ))
         if existing is not None:
-            return owner_response(existing, merchant, clock)
+            return owner_response(
+                existing, merchant, clock,
+                sends_message=await last_message(db, existing) is not None)
     booking = await save_owner_booking(db, await owner_customer(db, merchant.id, payload), clock)
     await db.commit()
-    return owner_response(booking, merchant, clock)
+    return owner_response(
+        booking, merchant, clock, sends_message=await last_message(db, booking) is not None)
 
 
 @router.post("/series/preview")
@@ -96,8 +100,14 @@ async def create_owner_series(
             bookings.append(await save_owner_booking(
                 db, booking, clock, series_id=payload.request_id,
             ))
+        ahead = [booking for booking in bookings if booking.booking_status == "CONFIRMED"]
+        if ahead:
+            await queue_booking_message(
+                db, ahead[0], "CONFIRMED", clock(), visits=len(ahead))
         await db.commit()
-    return [owner_response(booking, merchant, clock) for booking in bookings]
+    automatic = bool(bookings) and await last_message(db, bookings[0]) is not None
+    return [owner_response(booking, merchant, clock, sends_message=automatic)
+            for booking in bookings]
 
 
 async def require_booking_access(

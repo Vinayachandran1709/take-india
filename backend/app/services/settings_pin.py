@@ -46,6 +46,7 @@ OPEN_ROUTES = {
     "GET /merchants/me/follow-up", "PATCH /merchants/me/next-visits/{visit_id}",
     "POST /merchants/me/trials/{booking_id}/close",
     "POST /merchants/me/plans/{plan_id}/message-preview",
+    "GET /merchants/me/whatsapp",
     "GET /merchants/me/share", "GET /merchants/me/share/free-times",
     "GET /merchants/me/share/group", "GET /merchants/me/share/choices",
     "GET /merchants/me/classes/{schedule_id}/{day}",
@@ -60,6 +61,7 @@ OPEN_ROUTES = {
 }
 
 PROTECTED_ROUTES = {
+    "POST /merchants/me/whatsapp/connect", "DELETE /merchants/me/whatsapp",
     "POST /merchants/me/classes/workshops",
     "PUT /merchants/me/setup/mark", "POST /merchants/me/setup/test/{booking_id}/cancel",
     "POST /merchants/me/setup/services",

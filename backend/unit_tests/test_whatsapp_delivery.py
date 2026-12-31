@@ -117,7 +117,8 @@ async def test_receipt_order_never_regresses(monkeypatch, initial, incoming, exp
     monkeypatch.setattr(
         whatsapp_webhooks,
         "get_settings",
-        lambda: SimpleNamespace(whatsapp_app_secret=SecretStr("dummy-app-secret")),
+        lambda: SimpleNamespace(
+            whatsapp_app_secret=SecretStr("dummy-app-secret"), whatsapp_phone_number_id="own"),
     )
     db = FakeWebhookDB()
     db.record.status = initial
@@ -160,6 +161,7 @@ async def test_webhook_handshake_signature_status_and_dedupe(monkeypatch):
         whatsapp_webhooks,
         "get_settings",
         lambda: SimpleNamespace(
+            whatsapp_phone_number_id="own",
             whatsapp_app_secret=SecretStr("dummy-app-secret"),
             whatsapp_webhook_verify_token=SecretStr("dummy-verify-token"),
         ),

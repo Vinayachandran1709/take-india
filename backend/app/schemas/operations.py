@@ -52,6 +52,7 @@ class OwnerBooking(BaseModel):
     plan_name: str | None = None
     next_visit_on: date | None = None
     money: list[BookingMoney] = Field(default_factory=list)
+    auto_message: dict | None = None
     series_visits: list[SeriesVisit] = Field(default_factory=list)
     appointment_items: list[dict] | None = None
     is_demo: bool = False

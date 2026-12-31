@@ -1,4 +1,7 @@
-"""Prepare customer text for the owner's WhatsApp. This module cannot send messages."""
+"""Prepare customer text for the owner's WhatsApp. This module cannot send messages.
+
+With a connected number, customer_sends also sends an automatic message for the same event.
+"""
 
 from datetime import timedelta
 from typing import Literal
@@ -11,6 +14,7 @@ from app.core.management_token import new_management_token
 from app.models import Booking, BookingManagementLink, Customer, CustomerMessageTask, Service
 from app.services.availability_service import local_datetime
 from app.services.consents import message_consent, message_permission
+from app.services.customer_sends import KIND_OF_DRAFT, queue_booking_message
 from app.services.display import first_name, rupee_text, service_words, wa_link, when_text
 
 MessageKind = Literal[
@@ -28,12 +32,15 @@ async def supersede_message_tasks(db, booking, now):
     ).values(status="SUPERSEDED", closed_at=now))
 
 
-async def add_message_task(db, booking, kind, now):
+async def add_message_task(db, booking, kind, now, *, visits=1):
+    """One draft, and one automatic message for `visits` visits. 0 visits: only the draft."""
     customer = await db.scalar(select(Customer).where(
         Customer.id == booking.customer_id, Customer.merchant_id == booking.merchant_id,
     ))
     if customer is None or not message_consent(customer):
         return
+    if visits:
+        await queue_booking_message(db, booking, KIND_OF_DRAFT[kind], now, visits=visits)
     await supersede_message_tasks(db, booking, now)
     db.add(CustomerMessageTask(
         merchant_id=booking.merchant_id, booking_id=booking.id, kind=kind, created_at=now,

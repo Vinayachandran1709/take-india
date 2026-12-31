@@ -64,7 +64,7 @@ from app.services.schedule_exceptions import (
 )
 from app.services.working_hours import fitting_window, on_slot_grid, staff_works
 
-CONSENT_TEXT_VERSION = "stage-1-a"
+CONSENT_TEXT_VERSION = "release-4-a"
 CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 ReferenceFactory = Callable[[date], str]
 _COUNTED_BOOKING_STATUSES = (

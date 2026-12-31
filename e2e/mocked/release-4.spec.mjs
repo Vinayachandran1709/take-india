@@ -148,3 +148,146 @@ test('Instagram: cancelled login, personal account and an ended connection', asy
   await expect(page.getByText('No DMs are sent until you connect again.')).toBeVisible();
   await fits(page);
 });
+
+// ---- The owner's own WhatsApp number ----
+const WA = API + '/merchants/me/whatsapp';
+const SIGNUP = { app_id: '222', config_id: '333', version: 'v27.0' };
+const connection = (status, more = {}) => ({ status, phone: status === 'NOT_CONNECTED' ? null : '+91 90000 00001',
+  needs_payment: false, payment_url: 'https://business.facebook.com/latest/billing_hub/', problem: false, signup: SIGNUP, ...more });
+/** Meta's script without Meta. `answer` is what its window gives back. */
+async function fakeFacebook(page, answer) {
+  await page.route('https://connect.facebook.net/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    window.FB = { init: options => { window.fbInit = options; }, login: (done, options) => {
+      window.fbLogin = options;
+      const say = (origin, data) => window.dispatchEvent(new MessageEvent('message', { origin, data: JSON.stringify(data) }));
+      const answer = ${JSON.stringify(answer)};
+      say('https://facebook.com.evil.example', { type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { waba_id: '666' } });
+      if (answer.account) say('https://www.facebook.com', { type: 'WA_EMBEDDED_SIGNUP',
+        event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: answer.account, phone_number_id: '8001' } });
+      done({ authResponse: answer.code ? { code: answer.code } : null });
+    } };` }));
+}
+
+test('WhatsApp: hidden from a business that may not use it', async ({ page, request }) => {
+  await signIn(page, request);
+  await page.goto(DASH + '/dashboard/settings');
+  await expect(page.getByRole('heading', { name: 'Weekly operating hours' })).toBeVisible();
+  await expect(page.getByText('Connect your WhatsApp')).toHaveCount(0);
+  await page.goto(DASH + '/dashboard');
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.getByText('Connect your WhatsApp')).toHaveCount(0);
+});
+
+test('WhatsApp: Today card, connect, almost ready, payment, ready and disconnect', async ({ page, request }) => {
+  await signIn(page, request);
+  await changeOwner(page, { customer_messages_allowed: true });
+  await fakeFacebook(page, { code: 'synthetic-code', account: '7001' });
+  let state = connection('NOT_CONNECTED');
+  const connects = [];
+  await answer(page, WA, call => {
+    if (call.method() === 'DELETE') state = connection('NOT_CONNECTED');
+    return state;
+  });
+  await answer(page, WA + '/connect', call => {
+    connects.push(call.postDataJSON());
+    state = connection('CONNECTING');
+    return state;
+  });
+  await page.goto(DASH + '/dashboard');
+  await expect(page.getByRole('heading', { name: 'Connect your WhatsApp' })).toBeVisible();
+  await fits(page);
+  await page.getByRole('link', { name: 'Connect', exact: true }).click();
+  const box = page.locator('#whatsapp');
+  await expect(box.getByRole('listitem')).toHaveText([
+    'Use WhatsApp Business app on your phone', 'Log in with Facebook', 'Scan the code']);
+  await fits(page);
+  await box.getByRole('button', { name: 'Connect my WhatsApp' }).click();
+  await expect(box.getByRole('listitem').filter({ hasText: 'Connecting' })).toHaveAttribute('aria-current', 'step');
+  expect(connects).toEqual([{ code: 'synthetic-code', account_id: '7001', phone_number_id: '8001' }]);
+  expect(await page.evaluate(() => [window.fbInit.appId, window.fbLogin.config_id, window.fbLogin.extras.featureType]))
+    .toEqual(['222', '333', 'whatsapp_business_app_onboarding']);
+  await fits(page);
+
+  state = connection('ALMOST_READY', { needs_payment: true });
+  await page.reload();
+  await expect(box.getByRole('listitem').filter({ hasText: 'Almost ready' })).toHaveAttribute('aria-current', 'step');
+  await expect(box.getByRole('link', { name: 'Add payment method' })).toHaveAttribute('href', state.payment_url);
+  await fits(page);
+  state = connection('ALMOST_READY', { problem: true });
+  await page.reload();
+  await expect(box.getByRole('alert')).toContainText('has not accepted everything yet');
+  await expect(box.getByRole('link', { name: 'Help, opens WhatsApp' })).toBeVisible();
+  state = connection('READY');
+  await page.reload();
+  await expect(box.getByRole('listitem').filter({ hasText: /^Ready$/ })).toHaveAttribute('aria-current', 'step');
+  await expect(box.getByRole('alert')).toHaveCount(0);
+  await fits(page);
+  await box.getByRole('button', { name: 'Disconnect' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(box.getByRole('button', { name: 'Connect my WhatsApp' })).toBeVisible();
+
+  // The card stays away after Close, but a lost connection is always shown.
+  await page.goto(DASH + '/dashboard');
+  const card = page.getByRole('region', { name: 'Connect your WhatsApp' });
+  await card.getByRole('button', { name: 'Close' }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.getByText('Connect your WhatsApp')).toHaveCount(0);
+  state = connection('RECONNECT');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Connect your WhatsApp again' })).toBeVisible();
+  await fits(page);
+});
+
+test('WhatsApp: a closed window and a refused number give one sentence and Help', async ({ page, request }) => {
+  await signIn(page, request);
+  await changeOwner(page, { customer_messages_allowed: true });
+  await fakeFacebook(page, {});
+  await answer(page, WA, connection('NOT_CONNECTED'));
+  await answer(page, WA + '/connect', fail('WHATSAPP_IN_USE', 'This number is connected to another typein business.', 409));
+  await page.goto(DASH + '/dashboard/settings#whatsapp');
+  const box = page.locator('#whatsapp');
+  await box.getByRole('button', { name: 'Connect my WhatsApp' }).click();
+  await expect(box.getByRole('alert')).toHaveText('WhatsApp was not connected. You can try again.');
+  await expect(box.getByRole('link', { name: 'Help, opens WhatsApp' })).toBeVisible();
+  await page.unroute('https://connect.facebook.net/**');
+  await fakeFacebook(page, { code: 'synthetic-code', account: '7001' });
+  await page.reload();
+  await box.getByRole('button', { name: 'Connect my WhatsApp' }).click();
+  await expect(box.getByRole('alert')).toHaveText('This number is connected to another typein business.');
+  await fits(page);
+});
+
+test('WhatsApp: one small line on the booking page', async ({ page, request }) => {
+  await signIn(page, request);
+  let status = 'DELIVERED';
+  await page.route(API + '/merchants/me/bookings/*', async route => {
+    const response = await route.fetch();
+    if (!response.ok() || route.request().method() !== 'GET') return route.fulfill({ response });
+    return route.fulfill({ response, json: { ...await response.json(),
+      auto_message: status && { kind: 'CONFIRMED', status, at: '2030-01-07T04:30:00Z' } } });
+  });
+  for (const [value, words] of [['DELIVERED', 'delivered'], ['NOT_SENT', 'not sent']]) {
+    status = value;
+    await page.goto(DASH + '/dashboard/bookings/00000000-0000-4000-8000-000000000004');
+    await expect(page.getByText('WhatsApp message: ' + words, { exact: true })).toBeVisible();
+    await fits(page);
+  }
+  status = null;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Booking', exact: true })).toBeVisible();
+  await expect(page.getByText('WhatsApp message:')).toHaveCount(0);
+});
+
+test('The button of a WhatsApp message opens the right page and nothing else', async ({ request }) => {
+  const token = 'A'.repeat(43);
+  for (const [code, target] of [['b-' + token, '/manage/' + token], ['p-' + token, '/plan/' + token],
+    ['s-synthetic-studio', '/synthetic-studio'], ['b-short', '/'], ['s-%2F%2Fevil.example', '/'], ['x', '/']]) {
+    const response = await request.get('/m/' + code, { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toBe(target);
+    expect(response.headers()['cache-control']).toBe('no-store');
+    expect(response.headers()['referrer-policy']).toBe('no-referrer');
+  }
+});

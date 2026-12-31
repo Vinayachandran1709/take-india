@@ -9,8 +9,8 @@ Write to the founder in simple English.
 - Nothing goes to production until the founder writes GO LIVE in chat for one exact commit.
 - Do not change GoDaddy, DNS, the waitlist service, the landing project, Razorpay settings
   or anything in Meta (app, webhook, templates, numbers, App Review).
-- typein's WhatsApp number only alerts owners. Customer messages are drafts that
-  the owner sends from their own WhatsApp.
+- typein's WhatsApp number only alerts owners. Customer messages are sent automatically only
+  from the owner's own connected number. Otherwise they stay drafts that the owner sends.
 - Never delete backups, snapshots, branches or Docker data. Never prune Docker.
   Remove only containers and volumes that this work created.
 - Never ask for, open, print or store passwords, PINs, keys or `.env` files.
@@ -41,7 +41,8 @@ Read `storefront/AGENTS.md` before editing the store.
 - Railway: API, owner-alert job (every 10 min), reminder job (minute 10)
 - Vercel: dashboard and store
 - Neon: PostgreSQL, separate production and staging branches
-- Meta WhatsApp: owner alerts. Resend: email. Razorpay: typein subscription only
+- Meta WhatsApp: owner alerts, and customer messages from a connected owner number.
+  Meta Instagram: one DM for a comment. Resend: email. Razorpay: typein subscription only
 - Cloudflare: Turnstile and R2 photos. Sentry: errors
 
 ## Code rules

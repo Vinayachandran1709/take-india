@@ -39,6 +39,7 @@ from app.schemas.plans import (
 from app.services.change_policy import cancel_booking
 from app.services.consents import message_permission
 from app.services.customer_messages import add_message_task
+from app.services.customer_sends import queue_plan_message
 from app.services.next_visits import next_visit_cancelled
 from app.services.plans import (
     activate_without_payment,
@@ -261,6 +262,7 @@ async def assign_plan(
         await receive_plan_money(db, plan, merchant, payload.payment, clock())
     else:
         activate_without_payment(plan)
+    await queue_plan_message(db, plan, "CONFIRMED", "start", clock())
     await db.commit()
     return {"id": plan.id}
 
@@ -540,10 +542,15 @@ async def decide_plan(
             plan.status = "DECLINED"
         elif not due:
             raise AppError("INVALID_STATE", "There is no payment to reject", 409)
+        if due:
+            await queue_plan_message(db, plan, "NOT_CONFIRMED", due.id, clock())
+        else:
+            await queue_plan_message(db, plan, "CANCELLED", "declined", clock())
     elif payload.action == "ACTIVATE":
         if plan.status != "REQUESTED" or due:
             raise AppError("INVALID_STATE", "Record the verified decision for this plan", 409)
         activate_without_payment(plan)
+        await queue_plan_message(db, plan, "CONFIRMED", "start", clock())
     elif plan.status in {"ACTIVE", "REQUESTED"} or due:
         if due:
             payment = PlanReceipt(
@@ -558,10 +565,13 @@ async def decide_plan(
         else:
             raise AppError("PAYMENT_REQUIRED", "Enter the amount received", 400)
         await receive_plan_money(db, plan, merchant, payment, clock())
+        automatic = await queue_plan_message(
+            db, plan, "CONFIRMED", payment.request_id or clock().isoformat(), clock())
     else:
         raise AppError("INVALID_STATE", "This plan cannot receive a payment", 409)
     result = {"status": plan.status}
-    if payload.action == "RECEIVED":
+    # Without an automatic message the owner gets the draft.
+    if payload.action == "RECEIVED" and automatic is None:
         consent = await db.scalar(select(Customer.id).where(
             Customer.merchant_id == merchant.id, Customer.id == plan.customer_id,
             message_permission(),
@@ -680,11 +690,15 @@ async def end_plan(
     keep, cancel = set(payload.keep), set(payload.cancel)
     if keep & cancel or keep | cancel != ids:
         raise AppError("BOOKINGS_CHANGED", "Choose keep or cancel for every later visit", 409)
+    told = 0
     for booking in affected:
         if booking.id in cancel:
             cancel_booking(booking, now=now)
             await next_visit_cancelled(db, booking, merchant, now)
-            await add_message_task(db, booking, "CANCELLED_BY_BUSINESS", now)
+            # One automatic message for all of them, and a draft for each as before.
+            await add_message_task(
+                db, booking, "CANCELLED_BY_BUSINESS", now, visits=0 if told else len(cancel))
+            told += 1
     await db.execute(
         update(PlanBatch)
         .where(

@@ -14,6 +14,8 @@ import { OwnerReschedule } from './OwnerReschedule'
 import { PrivateLink } from './PrivateLink'
 import { Sheet } from './Sheet'
 
+const autoMessageLabels = { SENDING: 'sending', SENT: 'sent', DELIVERED: 'delivered', READ: 'read',
+  UNKNOWN: 'not sure if it arrived', NOT_SENT: 'not sent' }
 const openStates = ['CONFIRMED','PENDING_PAYMENT','PAYMENT_UNDER_REVIEW']
 const phoneNumber = (phone: string) => phone.replace(/\D/g,'')
 
@@ -110,6 +112,7 @@ export function BookingCard({ booking, actions, compact = false }: {
       </div>
     </>}
     <p className="mt-1 break-words text-sm text-[#68756e]">{booking.booking_reference}</p>
+    {!compact && booking.auto_message && <p className="mt-1 text-sm text-[#68756e]">WhatsApp message: {autoMessageLabels[booking.auto_message.status]}</p>}
     {booking.advance_status === 'CLAIMED' && <p className="mt-3 rounded-lg bg-[#fff8e9] p-3 text-sm text-[#614819]">Check your bank or UPI app before you accept this payment.</p>}
     {compact ? <div className="mt-3 grid grid-cols-2 gap-2">
       <Link className="primary" to={base}>Open booking</Link>

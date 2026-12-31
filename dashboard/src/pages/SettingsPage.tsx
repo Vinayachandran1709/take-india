@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { OwnerPinSettings } from '../components/OwnerPinSettings'
 import { TimeInput } from '../components/TimeInput'
 import { SharePage } from '../components/SharePage'
+import { WhatsAppConnect } from '../components/WhatsAppConnect'
 import { UpiSettings } from '../components/UpiSettings'
 import { BookingRules } from '../components/BookingRules'
 import { ProfilePhotos } from '../components/PhotoPicker'
@@ -84,6 +85,7 @@ export function SettingsPage() {
   }
   return <div className="mx-auto max-w-5xl"><h1 className="text-3xl font-bold tracking-tight">Business settings</h1><p className="mt-2 text-[#68756e]">Times are shown in {merchant.timezone}.</p>
     <ContactChecks merchant={merchant} onChecked={() => { setMerchant(null); profile.reload(); void session.reload() }} />
+    <WhatsAppConnect/>
     <ChangePolicySettings /><BookingRules merchant={merchant} onSaved={setMerchant} /><UpiSettings merchant={merchant} onSaved={setMerchant} /><SharePage key={merchant.slug} /><div id="photos"><ProfilePhotos merchant={merchant} onSaved={setMerchant} /></div>
     <div className="mt-8 grid gap-7 xl:grid-cols-2"><section className="panel"><h2>Profile</h2>
       <form onSubmit={saveProfile} className="mt-5 grid gap-4"><fieldset disabled={busy} className="contents">

@@ -32,6 +32,13 @@ class FakeMeta:
         self.calls, self.answers, self.accounts = [], {}, {}
         self.media, self.comments, self.permissions = {}, {}, None
         self.count = 0
+        # Token (the same word as the login code) to the WhatsApp account of one owner.
+        self.numbers, self.templates, self.first_state = {}, {}, "APPROVED"
+        self.health = "AVAILABLE"
+
+    def number(self, name, account, phone, display, on_app=True):
+        self.numbers[name] = {"account": account, "phone": phone, "row": {
+            "id": phone, "display_phone_number": display, "is_on_biz_app": on_app}}
 
     def install(self, monkeypatch):
         client = partial(httpx.AsyncClient, transport=httpx.MockTransport(self.handle))
@@ -69,7 +76,44 @@ class FakeMeta:
                     if isinstance(answer, Exception):
                         raise answer
                     return answer
-        return self.instagram(call)
+        return self.facebook(call) if call.host == "graph.facebook.com" else self.instagram(call)
+
+    def facebook(self, call):
+        parts = call.path.split("/")[2:]
+        if parts == ["oauth", "access_token"]:
+            if call.query["code"] not in self.numbers:
+                return error(100)
+            return httpx.Response(200, json={"access_token": call.query["code"]})
+        if call.token not in self.numbers:
+            return error(190)
+        own = self.numbers[call.token]
+        # An access never works for the account or the number of another owner.
+        assert parts[0] in {own["account"], own["phone"], *(
+            row["id"] for row in self.templates.get(own["account"], {}).values())}, call.path
+        last = parts[-1]
+        if last == "phone_numbers":
+            return httpx.Response(200, json={"data": [own["row"]]})
+        if last == "subscribed_apps":
+            return httpx.Response(200, json={"success": True})
+        if last == "message_templates":
+            rows = self.templates.setdefault(own["account"], {})
+            if call.method == "GET":
+                return httpx.Response(200, json={"data": list(rows.values())})
+            self.count += 1
+            rows[call.data["name"]] = {
+                **call.data, "id": f"t{self.count}", "status": self.first_state}
+            return httpx.Response(200, json={
+                "id": f"t{self.count}", "status": self.first_state, "category": "UTILITY"})
+        if last == "messages":
+            self.count += 1
+            return httpx.Response(200, json={"messages": [{"id": f"wamid.{self.count}"}]})
+        if last == own["phone"]:
+            return httpx.Response(200, json={
+                "health_status": {"can_send_message": self.health}})
+        for row in self.templates[own["account"]].values():
+            if row["id"] == last:
+                row.update(call.data, status="PENDING")
+        return httpx.Response(200, json={"success": True})
 
     def instagram(self, call):
         last = call.path.rsplit("/", 1)[-1]
@@ -121,7 +165,7 @@ def feature_settings(monkeypatch, **changes):
     values = {
         "instagram_dm_enabled": True, "customer_messages_enabled": True,
         "instagram_app_id": "111", "meta_app_id": "222", "whatsapp_signup_config_id": "333",
-        "public_storefront_url": "https://typein.co",
+        "public_storefront_url": "https://typein.co", "whatsapp_phone_number_id": "9999",
         "credential_encryption_key": SecretStr(Fernet.generate_key().decode()),
         **{name: SecretStr(value) for name, value in SECRETS.items()}, **changes,
     }

@@ -193,6 +193,7 @@ export type OwnerBooking = {
   can_retain?: boolean
   review_may_retain?: boolean
   can_message?: boolean
+  auto_message?: { kind: string; status: 'SENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'UNKNOWN' | 'NOT_SENT'; at: string } | null
   refund_resolution?: string
   booking_status: string
   payment_status: string

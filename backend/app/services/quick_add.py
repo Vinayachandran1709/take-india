@@ -48,6 +48,7 @@ async def owner_customer(db, merchant_id, payload: OwnerBookingRequest) -> Owner
 
 
 async def save_owner_booking(db, payload, clock, *, series_id=None):
+    """A series gets one automatic message from its caller."""
     booking = await confirm_booking_without_payment(db, payload, clock=clock, owner_override=True)
     _, booking.management_token_hash = new_management_token()
     booking.series_id = series_id
@@ -69,14 +70,15 @@ async def save_owner_booking(db, payload, clock, *, series_id=None):
             await adjust_booking_session(db, booking, booking.booking_status)
             await update_last_visit(db, booking)
         else:
-            await add_message_task(db, booking, "CONFIRMED", now)
+            await add_message_task(db, booking, "CONFIRMED", now, visits=0 if series_id else 1)
     return booking
 
 
-def owner_response(booking, merchant, clock):
+def owner_response(booking, merchant, clock, *, sends_message=False):
     return BookingInitiateResponse.model_validate(booking).model_copy(update={
         "management_token": None, "owner_booking_id": booking.id,
         "payment": payment_instructions(booking, merchant), "server_now": clock(),
+        "sends_message": sends_message,
     })
 
 

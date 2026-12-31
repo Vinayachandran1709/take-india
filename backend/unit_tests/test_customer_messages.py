@@ -114,7 +114,14 @@ def test_only_owner_worker_and_inbound_reply_can_call_whatsapp_transport():
                 if name in {"_send_template", "send_payload"}:
                     callers.add((path.name, name))
         if "graph.facebook.com" in source:
-            assert path.name == "whatsapp_service.py"
+            assert path.name in {"whatsapp_service.py", "meta_api.py"}
+        # typein's own number: only alerts and the redirect reply. An owner's own number: only
+        # its connection, its automatic messages and the answer to STOP.
+        if "send_message(" in source or "add_task(send_message" in source:
+            assert path.name in {
+                "whatsapp_account.py", "customer_sends.py", "customer_webhook.py"}
+        if path.name in {"whatsapp_account.py", "customer_sends.py", "customer_webhook.py"}:
+            assert "whatsapp_api_token" not in source and "whatsapp_service" not in source
     assert callers == {
         ("whatsapp_service.py", "send_payload"),
         ("owner_alerts.py", "_send_template"),

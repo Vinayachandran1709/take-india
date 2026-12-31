@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.api.dependencies import require_billing_access
+from app.api.dependencies import require_billing_access, send_customer_messages
 from app.api.v1 import (
     agenda,
     auth,
@@ -41,6 +41,7 @@ from app.api.v1 import (
     staff,
     storefront,
     today,
+    whatsapp_connection,
     whatsapp_webhooks,
 )
 from app.core.config import get_settings
@@ -99,17 +100,25 @@ for router in (
     billing.router,
     billing_webhooks.router,
     meta_webhooks.router,
+    whatsapp_connection.router,
     whatsapp_webhooks.router,
 ):
+    # These can create an automatic customer message.
+    sends = [Depends(send_customer_messages)] if router in (
+        operations.router, plans.router, public_plans.router, schedule_exceptions.router,
+        confirmed_bookings.router, manage.router,
+    ) else []
     if router in (
         agenda.router, classes.router, today.router, operations.router, quick_add.router,
         schedule_exceptions.router, plans.router, follow_up.router, share.router,
         services.router, staff.router, schedules.router, contact_checks.router,
         money_reports.router, clients.router, setup.router, instagram.router,
+        whatsapp_connection.router,
     ):
-        app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])
+        app.include_router(
+            router, prefix="/api/v1", dependencies=[Depends(require_billing_access), *sends])
     else:
-        app.include_router(router, prefix="/api/v1")
+        app.include_router(router, prefix="/api/v1", dependencies=sends)
 
 
 @app.get("/health", tags=["system"])

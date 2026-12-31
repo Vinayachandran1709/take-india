@@ -227,8 +227,8 @@ async def test_owner_booking_checks_tenant_and_uses_override(monkeypatch):
         assert kwargs["owner_override"] is True
         return booking
 
-    async def enqueue(db, item, kind, now):
-        assert item is booking and kind == "CONFIRMED"
+    async def enqueue(db, item, kind, now, *, visits=1):
+        assert item is booking and kind == "CONFIRMED" and visits == 1
         assert "commit" not in seen
         seen.append("draft")
 

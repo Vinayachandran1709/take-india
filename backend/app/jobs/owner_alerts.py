@@ -44,7 +44,7 @@ async def run_operator(settings, args):
     from app.core import observability
     from app.core.clock import utc_now
     from app.core.database import SessionLocal, engine
-    from app.jobs import instagram
+    from app.jobs import customer_messages, instagram
     from app.models import MessageLog
     from app.services import affiliate
     from app.services.demo_upkeep import refresh_demo_stores
@@ -138,8 +138,11 @@ async def run_operator(settings, args):
             except Exception as error:
                 observability.report_job_error(error)
                 partner["partner_error"] = True
+        messages = await customer_messages.run(SessionLocal, now)
         social = await instagram.run(SessionLocal, now)
-        return exit_code(counts), {"mode": "delivery", **counts, **demo, **partner, **social}
+        return exit_code(counts), {
+            "mode": "delivery", **counts, **demo, **partner, **messages, **social,
+        }
     finally:
         await engine.dispose()
 

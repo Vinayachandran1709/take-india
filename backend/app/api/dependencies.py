@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, Request
+from fastapi import BackgroundTasks, Depends, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +12,7 @@ from app.core.exceptions import AppError
 from app.core.security import decode_access_claims
 from app.models import AuthSession, Merchant
 from app.services.billing_service import billing_summary
+from app.services.features import customer_messages_configured
 from app.services.session_service import ACCESS_COOKIE, require_csrf, session_uuid
 from app.services.settings_pin import OPEN_ROUTES, require_settings_pin
 
@@ -24,6 +25,14 @@ def get_clock() -> Clock:
 
 
 CurrentClock = Annotated[Clock, Depends(get_clock)]
+
+
+async def send_customer_messages(db: DatabaseSession, background_tasks: BackgroundTasks):
+    """Send what this request saved, after its commit and after the answer."""
+    from app.services.customer_sends import send_queued
+
+    if customer_messages_configured():
+        background_tasks.add_task(send_queued, db.info.setdefault("customer_messages", []))
 
 
 async def get_access_credential(

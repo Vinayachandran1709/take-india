@@ -40,12 +40,14 @@ from app.services.availability_service import class_capacity_calendar
 from app.services.billing_service import billing_summary
 from app.services.booking_rules import booking_window_end
 from app.services.booking_service import (
+    CONSENT_TEXT_VERSION,
     confirm_booking_without_payment,
     resolve_person,
     upsert_customer,
 )
 from app.services.consents import allow_offers_from_form
 from app.services.customer_messages import add_message_task
+from app.services.customer_sends import queue_plan_message
 from app.services.demo_stores import (
     accept_demo_plan,
     demo_person,
@@ -322,9 +324,9 @@ async def join_plan(
     )
     await replace_expired_requests(db, merchant.id, person.id, offer.id, now)
     if payload.whatsapp_consent:
-        customer.messages_ok_at, customer.messages_ok_version = now, "stage-1-a"
+        customer.messages_ok_at, customer.messages_ok_version = now, CONSENT_TEXT_VERSION
     if payload.offers_consent:
-        allow_offers_from_form(customer, now, "stage-1-a")
+        allow_offers_from_form(customer, now, CONSENT_TEXT_VERSION)
     plan, service_ids = await snapshot_plan(
         db, offer, person, payload.starts_on, "STORE", request_id
     )
@@ -336,6 +338,7 @@ async def join_plan(
     ) else None
     token = create_plan_link(db, plan)
     alert = await queue_plan_request_alert(db, merchant, plan.id, now)
+    await queue_plan_message(db, plan, "RECEIVED", "request", now)
     await db.commit()
     if alert:
         background_tasks.add_task(deliver_owner_alert, alert)
@@ -568,6 +571,7 @@ async def claim_plan_payment(
     due.status, due.claimed_at = "CLAIMED", now
     due.txn_ref = None if is_demo(merchant) else payload.transaction_reference
     alert = await queue_plan_payment_alert(db, merchant, plan.id, due.id, now)
+    await queue_plan_message(db, plan, "RECEIVED", due.id, now)
     await db.commit()
     if alert:
         background_tasks.add_task(deliver_owner_alert, alert)

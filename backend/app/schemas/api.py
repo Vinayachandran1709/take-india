@@ -747,6 +747,8 @@ class BookingInitiateRequest(ApiModel):
 class BookingInitiateResponse(ApiModel):
     seats: int = 1
     owner_booking_id: uuid.UUID | None = None
+    # Owner bookings only: the connected number sends the message, so no draft is offered.
+    sends_message: bool = False
     is_demo: bool = False
     public_booking_token: str | None = None
     management_token: str | None = None
