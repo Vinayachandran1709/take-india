@@ -51,5 +51,5 @@ and plan requests. These now create the automatic message.
 - [x] WhatsApp: Settings, Today card, booking line, consent text
 - [x] `CLAUDE.md` rule, data deletion
 - [x] Tests from section 5
-- [ ] All checks on one clean commit, second reading of the diff
+- [x] All checks on one clean commit, second reading of the diff
 - [ ] Ask to push, ask for staging (only after Release 3 is live)

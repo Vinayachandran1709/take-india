@@ -336,4 +336,8 @@ Worktree typein-release-4, branch claude/release-4, from Release 3 commit 39c918
 - Both switches are off by default. With them off, both features are hidden and drafts work as before.
 - No test called the real Meta. The real connection, approval of the texts and real delivery are not checked.
 
-Next: all checks on one commit, then ask the founder to push. Staging waits until Release 3 is live.
+Checks on code commit 29d2eee: lint and types of the API, owner app and store, 539 database-free tests, 42 waitlist tests, 56 node tests, release gates, 162 mocked, 188 full and 14 acceptance browser tests, and the Stage 1, Stage 2, Release 3 and Release 4 schema rehearsals passed. The 354 database tests passed on fcc8f8b, which adds only a document. Their first official run stopped at the script's 10-minute limit while other checks ran beside it. Alone it needs 8 minutes, so run it alone.
+
+Not checked: the real Meta connection, text approval, delivery, Instagram review, staging and production.
+
+Next: ask the founder to push claude/release-4. Staging waits until Release 3 is live and needs its own yes. Clicks for the founder: [WhatsApp](WHATSAPP_CONNECT_SETUP.md) and [Instagram](INSTAGRAM_APP_REVIEW.md).
