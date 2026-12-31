@@ -325,3 +325,15 @@ Both no-send dry runs passed. The owner-alert job's first scheduled delivery log
 The public pages, install files, signed-out owner routes, live class opening at 390 px and post-readiness CORS passed. The sole store had no public plan offers, so the section was omitted. The sole combined runtime check found zero scoped exception/privacy markers or post-ready Railway 5xx, and zero Vercel runtime error/fatal groups. Thirty old-API readiness warnings were confined to the expected schema handoff. Main, Stage 1 and staging Preview aliases are unchanged. Waitlist, landing, signup flag, GoDaddy, Razorpay and Meta were preserved. No production form was submitted and no WhatsApp message was sent by hand.
 
 Production now uses codex/stage-2 at the pinned release. Do not push this branch without fresh founder approval. Later work starts on a new branch. The founder still owns the production phone walkthrough. See [release evidence](../work/stage-2-evidence/stage-2-production-rc2.json).
+
+## 2026-12-31 IST | Release 4 built locally
+
+Worktree typein-release-4, branch claude/release-4, from Release 3 commit 39c9185. Not pushed. Staging, production, Meta, Railway, Vercel and Neon unchanged. Source: [prompt](RELEASE_4_PROMPT.md), [checklist and decisions](RELEASE_4_CHECKLIST.md).
+
+- Database: migration 10ac00000010 with production, staging and rollback SQL. Six new tables, one wider check. Applied only to disposable local databases.
+- Instagram comment to DM: page, webhook, backup check in the 10-minute job, token refresh, deletion callbacks, and the [App Review package](INSTAGRAM_APP_REVIEW.md).
+- Customer WhatsApp messages: connecting the owner's own number, five texts, automatic sending with retry, delivery status, STOP, Settings section, Today card, booking line, and the short address `/m/` on the store.
+- Both switches are off by default. With them off, both features are hidden and drafts work as before.
+- No test called the real Meta. The real connection, approval of the texts and real delivery are not checked.
+
+Next: all checks on one commit, then ask the founder to push. Staging waits until Release 3 is live.

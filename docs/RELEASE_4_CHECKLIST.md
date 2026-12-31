@@ -31,20 +31,25 @@ and plan requests. These now create the automatic message.
 - `scripts/verify_release_gates.py` looks for an old trial length. It now skips lines about comments,
   because Release 4 deletes the comment log after a month.
 - `e2e/standing-local.cjs` now takes its approval for disposable databases from the Release 4 file.
+- A plan request and a later "I've paid" are two events, so each sends "received".
+- A message that Meta may have taken (lost answer) is never sent again. Its draft stays open until Meta reports.
+- After Quick add and after Received on a plan, no draft is offered when the message goes automatically.
+  If that plan message fails, the draft is under **Send plan details** on the plan page.
+- typein starts to send only when all five texts are approved as Utility. A text that Meta makes a marketing message is not used.
 
 ## Work
 
-- [ ] Migration `10ac00000010`, SQL files, rehearsal
-- [ ] Switches and settings
-- [ ] Instagram: connect, reconnect, disconnect, callbacks
-- [ ] Instagram: auto DM form, list, matching, sending, public reply
-- [ ] Instagram: webhook, backup check, token refresh, deletion of the log
-- [ ] `docs/INSTAGRAM_APP_REVIEW.md`
-- [ ] Privacy page
-- [ ] WhatsApp: connect, templates, test message, status, disconnect
-- [ ] WhatsApp: queue and sending for every event, retry, delivery status, STOP
-- [ ] WhatsApp: Settings, Today card, booking line, consent text
-- [ ] `CLAUDE.md` rule, data deletion
-- [ ] Tests from section 5
+- [x] Migration `10ac00000010`, SQL files, rehearsal
+- [x] Switches and settings
+- [x] Instagram: connect, reconnect, disconnect, callbacks
+- [x] Instagram: auto DM form, list, matching, sending, public reply
+- [x] Instagram: webhook, backup check, token refresh, deletion of the log
+- [x] `docs/INSTAGRAM_APP_REVIEW.md`
+- [x] Privacy page
+- [x] WhatsApp: connect, templates, test message, status, disconnect
+- [x] WhatsApp: queue and sending for every event, retry, delivery status, STOP
+- [x] WhatsApp: Settings, Today card, booking line, consent text
+- [x] `CLAUDE.md` rule, data deletion
+- [x] Tests from section 5
 - [ ] All checks on one clean commit, second reading of the diff
 - [ ] Ask to push, ask for staging (only after Release 3 is live)

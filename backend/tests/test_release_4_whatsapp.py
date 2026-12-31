@@ -93,7 +93,7 @@ def words(call):
     assert all(value.strip() and "\n" not in value for value in values)
     text = TEMPLATES[NAMES[template["name"]]][2]
     for number, value in enumerate(values, 1):
-        text = text.replace("{{%s}}" % number, value)
+        text = text.replace(f"{{{{{number}}}}}", value)
     return NAMES[template["name"]], text, template["components"][1]["parameters"][0]["text"]
 
 
@@ -541,8 +541,12 @@ async def test_plan_request_payment_and_decisions(world):
     assert [item[0] for item in sent(world)] == ["RECEIVED", "RECEIVED"]
     assert "We will check your payment of ₹2,000." in sent(world)[1][1]
     world.at += timedelta(minutes=1)
+    paid = {"action": "RECEIVED", "payment": {
+        "amount": "2000", "method": "UPI", "request_id": str(uuid4())}}
     for _ in range(2):
-        await world.client.post(f"{API}/plans/{plan_id}/decision", json={"action": "RECEIVED"})
+        answer = await world.client.post(f"{API}/plans/{plan_id}/decision", json=paid)
+        # The message goes by itself, so the owner app gets no draft to offer.
+        assert answer.status_code == 200 and "can_prepare_message" not in answer.json()
     confirmed = [item for item in sent(world) if item[0] == "CONFIRMED"]
     assert "your Monthly hair care at Test Studio is confirmed. 5 sessions are left, " \
            "to use by 6 Feb." in confirmed[0][1]

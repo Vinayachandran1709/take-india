@@ -63,6 +63,7 @@ DRAFTS = {
     "NOT_CONFIRMED": ("PAYMENT_NOT_RECEIVED",),
     "CANCELLED": ("CANCELLED_BY_BUSINESS", "CANCELLED_AS_ASKED"), "RECEIVED": (),
 }
+NOT_SENT = ("SKIPPED", "FAILED")
 KIND_OF_DRAFT = {draft: kind for kind, drafts in DRAFTS.items() for draft in drafts}
 RANK = {"QUEUED": 0, "SENDING": 0, "UNKNOWN": 0, "SENT": 1, "FAILED": 2, "DELIVERED": 3, "READ": 4}
 
@@ -92,7 +93,9 @@ async def _queue(db, merchant_id, customer_id, kind, key, now, **subject):
         unique_key=key, status="QUEUED", next_attempt_at=now, created_at=now, **subject,
     ).on_conflict_do_nothing(index_elements=["unique_key"]).returning(CustomerMessage.id))
     if saved is None:
-        return None
+        # The same event again, for example a second tap.
+        return await db.scalar(select(CustomerMessage.id).where(
+            CustomerMessage.unique_key == key, CustomerMessage.status.not_in(NOT_SENT)))
     db.info.setdefault("customer_messages", []).append(saved)
     return saved
 
@@ -392,9 +395,15 @@ async def last_message(db, booking):
     ).order_by(CustomerMessage.created_at.desc(), CustomerMessage.id).limit(1))
     if row is None:
         return None
-    state = {"QUEUED": "SENDING", "SKIPPED": "NOT_SENT", "FAILED": "NOT_SENT"}
+    state = {"QUEUED": "SENDING", **dict.fromkeys(NOT_SENT, "NOT_SENT")}
     return {"kind": row.kind, "status": state.get(row.status, row.status),
             "at": row.sent_at or row.created_at}
+
+
+async def sends_itself(db, booking):
+    """True when the owner does not need the draft right after saving a booking."""
+    message = await last_message(db, booking)
+    return message is not None and message["status"] != "NOT_SENT"
 
 
 async def clean_up(make_session, now):
