@@ -16,6 +16,7 @@ from app.schemas.api import AuthResponse, LoginRequest, MerchantOut, SignupReque
 from app.schemas.billing import BillingSummary
 from app.services import affiliate
 from app.services.billing_service import billing_summary
+from app.services.features import customer_messages_allowed, instagram_allowed
 from app.services.login_limits import (
     DEVICE_COOKIE,
     clear_attempts,
@@ -33,6 +34,8 @@ _DUMMY_HASH = hash_password("typein-invalid-account-check")
 def session_merchant(merchant, now):
     result = MerchantOut.model_validate(merchant)
     result.billing = BillingSummary.model_validate(billing_summary(merchant, now))
+    result.instagram_dm_allowed = instagram_allowed(merchant)
+    result.customer_messages_allowed = customer_messages_allowed(merchant)
     if merchant.settings_pin_hash:
         result.upi_id = result.upi_payee_name = result.owner_alert_phone = result.review_url = None
         result.alert_phone = result.owner_name = ""

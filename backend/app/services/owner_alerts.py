@@ -33,6 +33,8 @@ PLAN_REQUEST = "PLAN_REQUEST"
 OWNER_DAY = "OWNER_DAY"
 MONTHLY_REPORT = "MONTHLY_REPORT"
 LEGACY_PLAN_CHECK = "OWNER_PLAN_PAYMENT_CHECK"
+INSTAGRAM_LOST = "INSTAGRAM_LOST"
+WHATSAPP_LOST = "WHATSAPP_LOST"
 FALLBACK_AGE = timedelta(hours=24)
 LABELS = {
     NEW: "New booking", CHECK: "Payment to check", CANCEL: "Booking cancelled by customer",
@@ -40,6 +42,8 @@ LABELS = {
     PLAN_CHECK: "Plan payment to check", LEGACY_PLAN_CHECK: "Plan payment to check",
     PLAN_REQUEST: "New plan request", OWNER_DAY: "Morning message",
     MONTHLY_REPORT: "Monthly money report",
+    INSTAGRAM_LOST: "Instagram is not connected",
+    WHATSAPP_LOST: "Your WhatsApp is not connected",
 }
 RETRY_MINUTES = (1, 5, 30, 120)
 

@@ -20,6 +20,8 @@ from app.api.v1 import (
     contact_checks,
     faqs,
     follow_up,
+    instagram,
+    instagram_webhooks,
     manage,
     media,
     merchants,
@@ -89,6 +91,8 @@ for router in (
     confirmed_bookings.router,
     contact_checks.router,
     faqs.router,
+    instagram.router,
+    instagram_webhooks.router,
     manage.router,
     media.router,
     media.public,
@@ -101,7 +105,7 @@ for router in (
         agenda.router, classes.router, today.router, operations.router, quick_add.router,
         schedule_exceptions.router, plans.router, follow_up.router, share.router,
         services.router, staff.router, schedules.router, contact_checks.router,
-        money_reports.router, clients.router, setup.router,
+        money_reports.router, clients.router, setup.router, instagram.router,
     ):
         app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_billing_access)])
     else:

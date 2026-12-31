@@ -1,0 +1,27 @@
+"""Which business may use a Release 4 feature. Both switches are off by default."""
+
+from app.core.config import get_settings
+
+
+def _allowed(merchant, enabled, testers, needed):
+    if getattr(merchant, "is_demo_store", False) or not all(needed):
+        return False
+    return enabled or merchant.slug in testers or str(merchant.id) in testers
+
+
+def instagram_allowed(merchant) -> bool:
+    settings = get_settings()
+    return _allowed(merchant, settings.instagram_dm_enabled, settings.instagram_dm_test_merchants, (
+        settings.instagram_app_id, settings.instagram_app_secret,
+        settings.credential_encryption_key,
+    ))
+
+
+def customer_messages_allowed(merchant) -> bool:
+    settings = get_settings()
+    return _allowed(
+        merchant, settings.customer_messages_enabled, settings.customer_messages_test_merchants, (
+            settings.meta_app_id, settings.whatsapp_app_secret,
+            settings.whatsapp_signup_config_id, settings.credential_encryption_key,
+        ),
+    )

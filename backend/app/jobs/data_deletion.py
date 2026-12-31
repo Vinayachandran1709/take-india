@@ -109,6 +109,7 @@ async def erase_customer(db, merchant, phone, *, apply):
         ClientMessage,
         ClientPlan,
         Customer,
+        CustomerMessage,
         CustomerMessageTask,
         MessageLog,
         MoneyEntry,
@@ -156,6 +157,7 @@ async def erase_customer(db, merchant, phone, *, apply):
         ("people", Person, Person.id.in_(people)),
         ("plan_links", PlanLink, PlanLink.client_plan_id.in_(plans)),
         ("client_messages", ClientMessage, ClientMessage.customer_id == identifier),
+        ("automatic_messages", CustomerMessage, CustomerMessage.customer_id == identifier),
         ("next_visits", NextVisit, NextVisit.customer_id == identifier),
     ):
         results[name] = await count_rows(db, model, model.merchant_id == merchant.id, relation)
@@ -176,6 +178,7 @@ async def erase_customer(db, merchant, phone, *, apply):
     for model, condition in (
         (PlanLink, PlanLink.client_plan_id.in_(plans)),
         (ClientMessage, ClientMessage.customer_id == identifier),
+        (CustomerMessage, CustomerMessage.customer_id == identifier),
         (NextVisit, NextVisit.customer_id == identifier),
     ):
         await db.execute(delete(model).where(model.merchant_id == merchant.id, condition))
@@ -252,8 +255,13 @@ async def erase_merchant(db, merchant, *, apply):
         ClientPlanService,
         ContactCheck,
         Customer,
+        CustomerMessage,
         CustomerMessageTask,
         ImportRun,
+        InstagramAutoDm,
+        InstagramComment,
+        InstagramConnection,
+        InstagramLogin,
         ManualAccessRecord,
         MediaAsset,
         MerchantFaq,
@@ -279,6 +287,7 @@ async def erase_merchant(db, merchant, *, apply):
         ServiceCustomField,
         ServiceStaff,
         StaffMember,
+        WhatsAppConnection,
     )
     from app.services.media import asset_keys
 
@@ -309,6 +318,8 @@ async def erase_merchant(db, merchant, *, apply):
         ))
     ))
     for model in (
+        InstagramComment, InstagramAutoDm, InstagramConnection, InstagramLogin,
+        CustomerMessage, WhatsAppConnection,
         PaymentTransaction, MerchantPaymentConfig, BookingManagementLink, CustomerMessageTask,
         MessageLog, MediaAsset, ClientMessage, NextVisit, MoneyEntry, PlanUse, ClassMark,
         BookingGuest, Booking, PlanLink, PlanDue, ClientPlanService, PlanBatch, ClientPlan,

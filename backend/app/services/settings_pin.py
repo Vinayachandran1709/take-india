@@ -89,6 +89,11 @@ PROTECTED_ROUTES = {
     "PATCH /services/{service_id}/batch-schedules/{schedule_id}",
     "DELETE /services/{service_id}/batch-schedules/{schedule_id}", "GET /staff", "POST /staff",
     "PATCH /staff/{staff_id}", "DELETE /staff/{staff_id}",
+    "GET /merchants/me/instagram", "DELETE /merchants/me/instagram",
+    "POST /merchants/me/instagram/login", "POST /merchants/me/instagram/connect",
+    "GET /merchants/me/instagram/media", "PUT /merchants/me/instagram/auto-dms/{auto_dm_id}",
+    "PATCH /merchants/me/instagram/auto-dms/{auto_dm_id}",
+    "DELETE /merchants/me/instagram/auto-dms/{auto_dm_id}",
 }
 
 

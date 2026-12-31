@@ -110,6 +110,8 @@ class TokenResponse(ApiModel):
 
 
 class MerchantOut(ApiModel):
+    instagram_dm_allowed: bool = False
+    customer_messages_allowed: bool = False
     morning_message_hour: int | None = 8
     monthly_report_email: bool = True
     settings_pin_set: bool = False

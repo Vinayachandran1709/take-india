@@ -21,7 +21,7 @@ try {
   if (target.container_id !== run.container_id ||
       target.container_id === require('./standing-local.cjs').CANDIDATE) throw Error();
   // The founder runs these exact files, so rehearse the files and not a new copy.
-  const file = place => fs.readFileSync(path.join(root, `docs/migrations/release_4_${place}.sql`), 'utf8');
+  const file = place => fs.readFileSync(path.join(root, `docs/migrations/release_4_${place}.sql`), 'utf8').replaceAll('\r\n', '\n');
   const print = what => execFileSync(python, ['scripts/release_sql.py', '--print', what], io).replaceAll('\r\n', '\n');
   const staging = file('staging'), production = file('production'), rollback = file('production_rollback');
   if (staging !== print('staging') || production !== print('production') || rollback !== print('rollback')) throw Error();
