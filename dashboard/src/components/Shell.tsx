@@ -1,6 +1,6 @@
 import {
   ArrowLeft, CalendarCheck, CalendarDays, CalendarRange, CircleHelp, CreditCard, Download,
-  Clock, Image, Link as LinkIcon, LogOut, Menu, Plus, Settings, Store, Users, type LucideIcon,
+  Clock, Image, Link as LinkIcon, LogOut, Menu, MessageCircle, Plus, Settings, Store, Users, type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
@@ -35,6 +35,7 @@ const links = {
   followUp: { to: base + '/follow-up', label: 'Follow up', icon: CalendarCheck },
   plans: { to: base + '/plans', label: 'Plans', icon: CreditCard },
   questions: { to: base + '/questions', label: 'Questions', icon: CircleHelp },
+  instagram: { to: base + '/instagram', label: 'Instagram auto DM', icon: MessageCircle },
   settings: { to: base + '/settings', label: 'Settings', icon: Settings },
   money: { to: base + '/money', label: 'Money', icon: CreditCard },
   billing: { to: base + '/billing', label: 'Billing', icon: CreditCard },
@@ -63,7 +64,7 @@ export function MorePage() {
   const hasStaff = staff.data?.some(member => member.is_active !== false)
   const options = [
     links.followUp, links.plans, links.services, ...(hasStaff ? [links.staffHours] : []), ...(hasClasses ? [links.timetable] : []),
-    links.blockTime, links.share, links.questions, links.photos, links.money, links.settings, links.billing,
+    links.blockTime, links.share, ...(session.merchant?.instagram_dm_allowed ? [links.instagram] : []), links.questions, links.photos, links.money, links.settings, links.billing,
   ].filter(item => !session.merchant?.billing?.locked || item === links.billing)
   async function signOut() {
     if (busy) return

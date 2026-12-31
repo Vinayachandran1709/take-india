@@ -1,4 +1,6 @@
 export type Merchant = {
+  instagram_dm_allowed?: boolean
+  customer_messages_allowed?: boolean
   settings_pin_set?: boolean
   morning_message_hour?: number | null
   monthly_report_email?: boolean

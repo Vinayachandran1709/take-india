@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { MorePage, Shell } from './components/Shell'
+import { useSession } from './lib/session'
 import { AuthPage } from './pages/AuthPage'
 import { TodayPage } from './pages/TodayPage'
 
@@ -27,6 +28,7 @@ const StaffHoursPage = lazy(() => import('./pages/StaffHoursPage').then(module =
 const FollowUpPage = lazy(() => import('./pages/FollowUpPage').then(module => ({ default: module.FollowUpPage })))
 const PlansPage = lazy(() => import('./pages/PlansPage').then(module => ({ default: module.PlansPage })))
 const PlanPage = lazy(() => import('./pages/PlansPage').then(module => ({ default: module.PlanPage })))
+const InstagramPage = lazy(() => import('./pages/InstagramPage').then(module => ({ default: module.InstagramPage })))
 const QuestionsPage = lazy(() => import('./pages/QuestionsPage').then(module => ({ default: module.QuestionsPage })))
 const ServicesPage = lazy(() => import('./pages/ServicesPage').then(module => ({ default: module.ServicesPage })))
 const SetupPage = lazy(() => import('./pages/SetupPage').then(module => ({ default: module.SetupPage })))
@@ -45,6 +47,11 @@ function DashboardLayout() {
 function CustomerRedirect() {
   const { search, hash } = useLocation()
   return <Navigate to={{ pathname: '/dashboard/clients', search, hash }} replace/>
+}
+
+/** Hidden until this business may use the feature. */
+function InstagramRoute() {
+  return useSession().merchant?.instagram_dm_allowed ? <InstagramPage/> : <Navigate to="/dashboard" replace/>
 }
 
 export default function App() {
@@ -72,6 +79,7 @@ export default function App() {
       <Route path="follow-up" element={<FollowUpPage/>}/>
       <Route path="plans" element={<PlansPage/>}/>
       <Route path="plans/:planId" element={<PlanPage/>}/>
+      <Route path="instagram" element={<InstagramRoute/>}/>
       <Route path="questions" element={<QuestionsPage/>}/>
       <Route path="setup" element={<SetupPage/>}/>
       <Route path="settings" element={<SettingsPage/>}/>

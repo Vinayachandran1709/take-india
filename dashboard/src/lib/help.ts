@@ -8,7 +8,7 @@ const pages: [string, string][] = [
   ['/dashboard/money', 'Money'], ['/dashboard/services', 'Services and staff'],
   ['/dashboard/staff-hours', 'Staff hours'], ['/dashboard/follow-up', 'Follow up'],
   ['/dashboard/plans/', 'Plan'], ['/dashboard/plans', 'Plans'], ['/dashboard/questions', 'Questions'],
-  ['/dashboard/setup', 'Finish setting up'], ['/dashboard/settings', 'Settings'],
+  ['/dashboard/instagram', 'Instagram auto DM'], ['/dashboard/setup', 'Finish setting up'], ['/dashboard/settings', 'Settings'],
   ['/dashboard/block-time', 'Block time'], ['/dashboard/schedules', 'Class timetable'],
   ['/dashboard/share', 'Share'], ['/dashboard/billing', 'Billing'], ['/dashboard', 'Today'],
 ]
