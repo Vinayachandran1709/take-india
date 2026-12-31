@@ -361,3 +361,14 @@ Worktree typein-release-4, branch claude/release-4. Vercel was only read. Nothin
 - With the three values of `claude/release-3`, the unchanged check and the full store build pass locally.
 
 Next: the founder adds the three settings for Preview and this branch only. Then a new preview build must be READY before staging is used.
+
+## 2027-01-01 IST | Release 4: both previews are Ready
+
+The founder added the three store settings for Preview and `claude/release-4` only. Commit b77459e was pushed to `claude/release-4` only. Staging and production were not changed.
+
+- `take-india-dashboard` and `take-india-storefront` are READY at b77459e as Preview. The unchanged release check passed in the store build.
+- The served public files name only the staging booking API. The production API address is not in them. The store's waitlist setting is the shared live waitlist, as in earlier previews.
+- Staging refuses browser calls (CORS) from the two new branch addresses. It accepts only the two fixed staging addresses. This is expected: at the staging release those two addresses are moved to the new previews.
+- Not tested: sign-in and booking in these previews. That needs Release 4 on staging.
+
+Next: wait for "Release 3 is live", then ask once before staging.
