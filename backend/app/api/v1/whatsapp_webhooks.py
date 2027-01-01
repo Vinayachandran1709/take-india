@@ -15,7 +15,7 @@ from app.api.dependencies import DatabaseSession
 from app.core.config import get_settings
 from app.models import MessageLog, MetaInboundMessage, WhatsAppWebhookEvent
 from app.services.contact_checks import consume_phone, verify_code
-from app.services.customer_webhook import handle, is_customer_number
+from app.services.customer_webhook import handle, is_customer_number, throw_away_chats
 from app.services.redirect_reply import eligible, reply_once, reply_text, reserve
 
 router = APIRouter(prefix="/webhooks/whatsapp", tags=["whatsapp webhook"])
@@ -65,6 +65,8 @@ async def receive_webhook(
     if not isinstance(payload, dict) or payload.get("object") != "whatsapp_business_account":
         raise HTTPException(status_code=400, detail="Invalid webhook object")
 
+    if throw_away_chats(payload):
+        return {"status": "ok"}
     # First, and in its own steps: events about the numbers that owners connected.
     own_number = get_settings().whatsapp_phone_number_id
     await handle(payload, background_tasks, own_number)

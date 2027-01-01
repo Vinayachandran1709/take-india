@@ -1,13 +1,15 @@
 """Connect the owner's own WhatsApp Business number, and get it ready to send.
 
 The owner keeps the WhatsApp Business app, the number and the chats. typein never registers or
-deregisters the number and never asks for old chats or contacts.
+deregisters the number. Meta wants the contacts and old chats to be synced within 24 hours, or the
+owner must connect again. So typein asks for them, and customer_webhook throws them away unread.
 """
 
+import logging
 import re
 from datetime import timedelta
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 
 from app.core.clock import utc_now
 from app.core.config import get_settings
@@ -21,6 +23,7 @@ from app.services.features import customer_messages_allowed
 from app.services.owner_alerts import WHATSAPP_LOST, queue_owner_alert
 from app.services.payments.security import decrypt, encrypt
 
+logger = logging.getLogger(__name__)
 LANGUAGE = "en"
 # Meta wants the numbers in the order of the text.
 TEMPLATES = {
@@ -56,6 +59,9 @@ PAYMENT_MISSING = 131042
 # The test message can fail because of the owner's phone. The connection itself works.
 ABOUT_THE_PHONE = {131021, 131026, 131047, 131049, 131050}
 CHECK_AGAIN = timedelta(hours=6)
+# In Meta's order. Each one works once for each login, and only in this time.
+SYNC = (("contacts_asked_at", "smb_app_state_sync"), ("history_asked_at", "history"))
+SYNC_TIME = timedelta(hours=24)
 CONNECT_FAILED = "Facebook did not finish the connection. Please try again."
 
 
@@ -204,6 +210,7 @@ async def connect(db, merchant, payload, now):
     )
     connection.status, connection.created_at = "SETUP", now
     connection.subscribed_at = connection.checked_at = connection.problem = None
+    connection.contacts_asked_at = connection.history_asked_at = None
     connection.templates, connection.needs_payment = {}, False
     await db.commit()
     return connection
@@ -350,6 +357,26 @@ async def _can_send(phone_number_id, token):
         "can_send_message") in {"AVAILABLE", "LIMITED"}
 
 
+async def _ask_for_sync(phone_number_id, token, missing):
+    """Return what Meta accepted, and the answer when the access has ended.
+
+    A refusal is not shown to the owner: it is also Meta's answer when the sync was done before.
+    """
+    accepted = []
+    for column, kind in missing:
+        answer = await meta_api.call(
+            "POST", f"{meta_api.FACEBOOK}/{phone_number_id}/smb_app_data", token=token,
+            json={"messaging_product": "whatsapp", "sync_type": kind},
+        )
+        if answer.ok:
+            accepted.append(column)
+            continue
+        logger.warning("WhatsApp sync %s was not accepted: %s", kind, answer.error)
+        if answer.token_ended:
+            return accepted, answer
+    return accepted, None
+
+
 async def advance(identifier):
     """One step towards Ready. The login, the webhook and the job may all call it."""
     now = utc_now()
@@ -369,8 +396,10 @@ async def advance(identifier):
             return
         subscribed, needs_payment = connection.subscribed_at, connection.needs_payment
         account_id, phone_number_id = connection.account_id, connection.phone_number_id
+        missing = [item for item in SYNC if getattr(connection, item[0]) is None
+                   ] if now < connection.created_at + SYNC_TIME else []
 
-    problem, states = None, None
+    problem, states, accepted = None, None, []
     answer = None
     if not subscribed:
         answer = await meta_api.call(
@@ -378,6 +407,9 @@ async def advance(identifier):
         subscribed = answer.ok
         problem = None if answer.ok else "subscribe"
     if subscribed:
+        # After the webhook is on, because Meta sends the sync there.
+        accepted, answer = await _ask_for_sync(phone_number_id, token, missing)
+    if subscribed and answer is None:
         states, answer = await _templates(account_id, token)
         problem = "template" if answer else template_problem(states)
         if answer is None and needs_payment:
@@ -397,6 +429,8 @@ async def advance(identifier):
             return
         if subscribed and connection.subscribed_at is None:
             connection.subscribed_at = now
+        for column in accepted:
+            setattr(connection, column, now)
         if states:
             connection.templates = {**connection.templates, **states}
         connection.needs_payment, connection.problem = needs_payment, problem
@@ -467,5 +501,8 @@ async def waiting_connections(make_session, now):
             WhatsAppConnection.status != "RECONNECT",
             or_(WhatsAppConnection.status == "SETUP", WhatsAppConnection.needs_payment.is_(True),
                 WhatsAppConnection.checked_at.is_(None),
+                and_(WhatsAppConnection.created_at > now - SYNC_TIME,
+                     or_(WhatsAppConnection.contacts_asked_at.is_(None),
+                         WhatsAppConnection.history_asked_at.is_(None))),
                 WhatsAppConnection.checked_at <= now - CHECK_AGAIN),
         ).order_by(WhatsAppConnection.checked_at.asc().nulls_first()).limit(200)))

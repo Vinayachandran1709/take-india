@@ -1,6 +1,7 @@
 """Meta's events about the owners' own connected numbers.
 
 Normal chats are read only to find the word STOP. They are never stored and never answered.
+Old chats, contacts and messages from the owner's app are thrown away before anything reads them.
 Every step can run twice, because Meta may send an event again.
 """
 
@@ -26,6 +27,7 @@ from app.services.whatsapp_account import (
 )
 
 LOST = {"PARTNER_REMOVED", "ACCOUNT_OFFBOARDED", "ACCOUNT_DELETED"}
+THROWN_AWAY = {"history", "smb_app_state_sync", "smb_message_echoes"}
 OWN_NAMES = {item[0] for item in TEMPLATES.values()}
 
 
@@ -34,6 +36,21 @@ def is_customer_number(value, own_number):
     details = value.get("metadata")
     number = details.get("phone_number_id") if isinstance(details, dict) else None
     return bool(number) and str(number) != own_number
+
+
+def throw_away_chats(payload):
+    """Remove old chats and contacts in place. True when nothing else was in the event."""
+    removed = left = 0
+    entries = payload.get("entry")
+    for entry in entries if isinstance(entries, list) else []:
+        rows = entry.get("changes") if isinstance(entry, dict) else None
+        if not isinstance(rows, list):
+            continue
+        entry["changes"] = [row for row in rows if not (
+            isinstance(row, dict) and row.get("field") in THROWN_AWAY)]
+        removed += len(rows) - len(entry["changes"])
+        left += len(entry["changes"])
+    return removed > 0 and left == 0
 
 
 def changes(payload):

@@ -97,6 +97,10 @@ class FakeMeta:
             return httpx.Response(200, json={"data": [own["row"]]})
         if last == "subscribed_apps":
             return httpx.Response(200, json={"success": True})
+        if last == "smb_app_data":
+            assert parts[0] == own["phone"] and call.method == "POST"
+            return httpx.Response(200, json={
+                "messaging_product": "whatsapp", "request_id": "r1"})
         if last == "message_templates":
             rows = self.templates.setdefault(own["account"], {})
             if call.method == "GET":

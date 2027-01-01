@@ -29,9 +29,11 @@ from app.models import (
     Person,
     PlanLink,
     WhatsAppConnection,
+    WhatsAppWebhookEvent,
 )
 from app.models.enums import BookingMode
 from app.services import customer_sends, customer_webhook, whatsapp_account
+from app.services.consents import message_consent
 from app.services.whatsapp_account import TEMPLATES
 from app.v1_main import app
 from tests.conftest import FIXED_NOW
@@ -163,7 +165,7 @@ async def test_connect_prepares_everything_and_hides_the_token(world):
     assert "glow-code" not in page.text and "token" not in page.text
     assert page.headers["cache-control"] == "no-store"
     paths = [call.path for call in world.meta.calls]
-    assert not any("register" in path or "smb_app_data" in path for path in paths)
+    assert not any("register" in path for path in paths)
     made = world.meta.sent("/message_templates")
     assert {call.data["name"] for call in made} == set(NAMES)
     for call in made:
@@ -182,6 +184,114 @@ async def test_connect_prepares_everything_and_hides_the_token(world):
     await job.run(world.make, world.at)
     assert len(world.meta.sent("/messages")) == 1
     assert len(world.meta.sent("/message_templates")) == 5
+
+
+def asked(world):
+    return [call.data["sync_type"] for call in world.meta.sent("/smb_app_data")]
+
+
+async def test_sync_is_asked_once_after_the_webhook_is_on(world):
+    await connect(world)
+    assert asked(world) == ["smb_app_state_sync", "history"]
+    calls = [call for call in world.meta.calls if call.method == "POST"]
+    assert [call.path.rsplit("/", 1)[-1] for call in calls[:3]] == [
+        "subscribed_apps", "smb_app_data", "smb_app_data"]
+    assert calls[1].path.endswith("/8001/smb_app_data")
+    assert calls[1].data["messaging_product"] == "whatsapp"
+    for hours in (1, 7, 30):
+        world.at += timedelta(hours=hours)
+        await job.run(world.make, world.at)
+    assert len(asked(world)) == 2
+    # Meta wants it again after every new login.
+    await connect(world)
+    assert len(asked(world)) == 4
+
+
+async def test_sync_is_tried_again_only_within_24_hours(world):
+    busy = error(131000)
+    world.meta.answers["/smb_app_data"] = [busy, busy]
+    await connect(world)
+    # The other steps do not wait for it, and the owner sees no problem.
+    page = (await world.client.get(PAGE)).json()
+    assert page["status"] == "READY" and page["problem"] is False
+    world.at += timedelta(minutes=10)
+    await job.run(world.make, world.at)
+    assert asked(world) == ["smb_app_state_sync", "history"] * 2
+    world.at += timedelta(minutes=10)
+    await job.run(world.make, world.at)
+    assert len(asked(world)) == 4
+
+    world.meta.calls.clear()
+    world.meta.answers["/smb_app_data"] = error(100)
+    await connect(world)
+    world.at += timedelta(hours=23)
+    await job.run(world.make, world.at)
+    assert len(asked(world)) == 4
+    world.at += timedelta(hours=2)
+    await job.run(world.make, world.at)
+    assert len(asked(world)) == 4
+
+
+async def test_sync_with_ended_access_asks_the_owner_to_connect_again(world):
+    world.meta.answers["/smb_app_data"] = error(190)
+    await connect(world)
+    assert (await world.client.get(PAGE)).json()["status"] == "RECONNECT"
+    assert world.meta.sent("/message_templates") == []
+
+
+async def test_old_chats_and_contacts_are_thrown_away_unread(world, caplog):
+    await ready(world)
+    await book(world)
+    world.meta.calls.clear()
+    caplog.clear()
+    caplog.set_level("DEBUG", logger="app")
+    about = {"messaging_product": "whatsapp", "metadata": {"phone_number_id": "8001"}}
+    secret, other = "PRIVATE-CHAT-WORDS", "919811112222"
+    old = {"from": PHONE, "id": "wamid.old", "timestamp": "1", "type": "text",
+           "text": {"body": "STOP"}}
+    before = len(await rows(world, WhatsAppWebhookEvent))
+    people = len(await rows(world, Customer))
+    for field, value in (
+        ("history", {**about, "history": [{
+            "metadata": {"phase": 0, "chunk_order": 1, "progress": 100},
+            "threads": [{"id": other, "messages": [{**old, "text": {"body": secret}}]}]}]}),
+        # Pictures of old chats come as messages of their own.
+        ("history", {**about, "contacts": [{"wa_id": PHONE}], "messages": [old]}),
+        ("history", {**about, "history": [{"errors": [{"code": 2593109, "message": secret}]}]}),
+        ("smb_app_state_sync", {**about, "state_sync": [{"type": "contact", "action": "add",
+            "contact": {"full_name": secret, "phone_number": other}}]}),
+        ("smb_message_echoes", {**about, "message_echoes": [{**old, "to": other}]}),
+        # typein's own number is treated in the same way.
+        ("history", {"metadata": {"phone_number_id": "9999"}, "messages": [old]}),
+    ):
+        assert await hook(world, value, field) == {"status": "ok"}
+    assert len(await rows(world, WhatsAppWebhookEvent)) == before
+    assert await rows(world, MetaInboundMessage) == []
+    assert len(await rows(world, Customer)) == people
+    assert world.meta.calls == []
+    assert secret not in caplog.text and other not in caplog.text and PHONE not in caplog.text
+    async with world.make() as db:
+        saved = await db.scalar(select(Customer).where(Customer.phone_number == f"+{PHONE}"))
+        assert saved is not None and message_consent(saved)
+    refused = await world.client.post(HOOK, content=b"{}", headers={
+        "X-Hub-Signature-256": "sha256=wrong"})
+    assert refused.status_code == 403
+
+
+async def test_a_new_message_beside_old_chats_still_counts(world):
+    await ready(world)
+    await book(world)
+    body = json.dumps({"object": "whatsapp_business_account", "entry": [{"id": "7001", "changes": [
+        {"field": "history", "value": {"metadata": {"phone_number_id": "8001"}, "history": []}},
+        {"field": "messages", "value": chat("STOP")},
+    ]}]}).encode()
+    signature = hmac.new(SECRETS["whatsapp_app_secret"].encode(), body, hashlib.sha256).hexdigest()
+    answer = await world.client.post(
+        HOOK, content=body, headers={"X-Hub-Signature-256": f"sha256={signature}"})
+    assert answer.status_code == 200
+    async with world.make() as db:
+        saved = await db.scalar(select(Customer).where(Customer.phone_number == f"+{PHONE}"))
+        assert not message_consent(saved)
 
 
 async def test_connect_refuses_wrong_codes_numbers_and_other_owners(world):

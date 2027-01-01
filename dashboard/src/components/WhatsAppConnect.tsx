@@ -6,7 +6,7 @@ import { useConfirm } from '../lib/confirm'
 import { useOnline } from '../lib/connection'
 import { useSession } from '../lib/session'
 import { useDashboardQuery } from '../lib/useDashboardQuery'
-import { loadFacebook, signUp, type Signup } from '../lib/whatsapp-signup'
+import { loadFacebook, signUp, type Refusal, type Signup } from '../lib/whatsapp-signup'
 import { HelpButton } from './HelpButton'
 
 type Connection = {
@@ -16,6 +16,12 @@ type Connection = {
 const PATH = '/merchants/me/whatsapp'
 const DISMISSED = 'typein.whatsapp-card-dismissed'
 const FAILED = 'Facebook did not finish the connection. Please try again.'
+const LATER = 'Use it in the WhatsApp Business app for some days, then try again.'
+const REFUSED: Record<Refusal, string> = {
+  TOO_NEW: 'WhatsApp says this number is too new. ' + LATER,
+  AT_NUMBER: 'WhatsApp was not connected. If Facebook said that your number is not eligible, it may be too new. ' + LATER,
+  CLOSED: 'WhatsApp was not connected. You can try again.',
+}
 const STEPS = [['CONNECTING', 'Connecting'], ['ALMOST_READY', 'Almost ready'], ['READY', 'Ready']] as const
 
 export function WhatsAppConnect() {
@@ -63,7 +69,7 @@ function Section() {
     let result
     try { result = await signUp(page.signup) }
     catch { setError(FAILED); setBusy(false); return }
-    if (!result) { setError('WhatsApp was not connected. You can try again.'); setBusy(false); return }
+    if (typeof result === 'string') { setError(REFUSED[result]); setBusy(false); return }
     try { await api.post(PATH + '/connect', result) }
     catch (failure) { setError(errorMessage(failure)) }
     finally { setBusy(false) }
@@ -92,6 +98,7 @@ function Section() {
         <li>Log in with Facebook</li>
         <li>Scan the code</li>
       </ol>
+      <p className="mt-3">WhatsApp also sends us your recent chats and contacts. We throw them away at once and never save them.</p>
       <button className="primary mt-4 w-full sm:w-auto" disabled={busy || !online || !ready} onClick={() => void connect()}>
         {busy ? 'Connecting…' : 'Connect my WhatsApp'}
       </button>

@@ -164,6 +164,7 @@ async function fakeFacebook(page, answer) {
       say('https://facebook.com.evil.example', { type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { waba_id: '666' } });
       if (answer.account) say('https://www.facebook.com', { type: 'WA_EMBEDDED_SIGNUP',
         event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: answer.account, phone_number_id: '8001' } });
+      if (answer.says) say('https://www.facebook.com', { type: 'WA_EMBEDDED_SIGNUP', ...answer.says });
       done({ authResponse: answer.code ? { code: answer.code } : null });
     } };` }));
 }
@@ -200,6 +201,8 @@ test('WhatsApp: Today card, connect, almost ready, payment, ready and disconnect
   const box = page.locator('#whatsapp');
   await expect(box.getByRole('listitem')).toHaveText([
     'Use WhatsApp Business app on your phone', 'Log in with Facebook', 'Scan the code']);
+  await expect(box.getByText('WhatsApp also sends us your recent chats and contacts. We throw them away at once and never save them.',
+    { exact: true })).toBeVisible();
   await fits(page);
   await box.getByRole('button', { name: 'Connect my WhatsApp' }).click();
   await expect(box.getByRole('listitem').filter({ hasText: 'Connecting' })).toHaveAttribute('aria-current', 'step');
@@ -257,6 +260,31 @@ test('WhatsApp: a closed window and a refused number give one sentence and Help'
   await box.getByRole('button', { name: 'Connect my WhatsApp' }).click();
   await expect(box.getByRole('alert')).toHaveText('This number is connected to another typein business.');
   await fits(page);
+});
+
+test('WhatsApp: a number that is too new gets a clear message', async ({ page, request }) => {
+  await signIn(page, request);
+  await changeOwner(page, { customer_messages_allowed: true });
+  await answer(page, WA, connection('NOT_CONNECTED'));
+  const tooNew = 'WhatsApp says this number is too new. Use it in the WhatsApp Business app for some days, then try again.';
+  const maybe = 'WhatsApp was not connected. If Facebook said that your number is not eligible, it may be too new. '
+    + 'Use it in the WhatsApp Business app for some days, then try again.';
+  const box = page.locator('#whatsapp');
+  for (const [says, words] of [
+    [{ event: 'ERROR', data: { error_code: 3441045, error_message: 'private words' } }, tooNew],
+    [{ event: 'ERROR', data: { error_code: '3441077', error_message: 'private words' } }, tooNew],
+    [{ event: 'CANCEL', data: { current_step: 'WHATSAPP_BUSINESS_APP_ONBOARDING_PHONE_CREATION' } }, maybe],
+    [{ event: 'CANCEL', data: { current_step: 'ASSET_SELECTION' } }, 'WhatsApp was not connected. You can try again.'],
+  ]) {
+    await page.unroute('https://connect.facebook.net/**');
+    await fakeFacebook(page, { says });
+    await page.goto(DASH + '/dashboard/settings#whatsapp');
+    await page.reload();
+    await box.getByRole('button', { name: 'Connect my WhatsApp' }).click();
+    await expect(box.getByRole('alert')).toHaveText(words);
+    await expect(box.getByRole('link', { name: 'Help, opens WhatsApp' })).toBeVisible();
+    await fits(page);
+  }
 });
 
 test('WhatsApp: one small line on the booking page', async ({ page, request }) => {

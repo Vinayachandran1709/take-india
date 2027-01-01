@@ -8,7 +8,7 @@ const { root, env } = require('./runtime.cjs');
 const POLICY = path.join(root, 'docs/RELEASE_4_PROMPT.md');
 const POLICY_HASH = '2d1ab4c9860603c363df6406a4f138a95ff1abcbd8e0bb89057312f214fa8364';
 const SOURCE = 'release-4-founder-prompt';
-const FULL_SCHEMA_HASH = 'f71326799969f18b5a14f5808b6c9478bfb1f38d5ebdfa1997b220a418375fe0';
+const FULL_SCHEMA_HASH = 'a1a0c33946ce0a843279a6340c53e6cea382ce12713851eed84391036bb49718';
 const CANDIDATE = 'fece3b2c2eee03c5e41b11b39a95cd0666c9de906cb358cbf503f8a3c12cf453';
 const PROTECTED = new Set(['4a532f97fe444c7655051a491438742245fa3eb624608a362876a1d64c78a351',
   '7b4ad356d245a121dfb4192736a3ccd49567f00bfcf279f5ca2b56c612a088f4']);

@@ -110,6 +110,8 @@ CREATE TABLE whatsapp_connections (
         status varchar(12) NOT NULL DEFAULT 'SETUP' CONSTRAINT ck_whatsapp_connections_status
             CHECK (status IN ('SETUP','READY','RECONNECT')),
         subscribed_at timestamptz,
+        contacts_asked_at timestamptz,
+        history_asked_at timestamptz,
         templates jsonb NOT NULL DEFAULT '{}'::jsonb,
         test_status varchar(8) CONSTRAINT ck_whatsapp_connections_test_status
             CHECK (test_status IN ('SENDING','SENT','FAILED')),

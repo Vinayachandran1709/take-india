@@ -130,6 +130,9 @@ class WhatsAppConnection(Record, Base):
     token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(12), server_default=text("'SETUP'"))
     subscribed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When Meta accepted the two sync requests of this login.
+    contacts_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    history_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Template name to the state that Meta reported.
     templates: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     test_status: Mapped[str | None] = mapped_column(String(8))

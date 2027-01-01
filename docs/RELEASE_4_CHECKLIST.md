@@ -9,7 +9,9 @@ Source: `docs/RELEASE_4_PROMPT.md`. Branch `claude/release-4`, from
 |---|---|---|
 | Order of `{{1}}`, `{{2}}` … | They must follow the order of the text. | "Received" and "not confirmed" use the business as `{{2}}` and the service as `{{3}}`. The sentences stay the same. |
 | Link button | One fixed address with one changing end, for each template. | One short address on the store, `/m/<code>`. It opens the private booking page, the private plan page or the store. |
-| Old chats and contacts | Meta writes that they must be synced within 24 hours, "otherwise they must be offboarded". In another place it writes that the sync is optional. | typein never asks for them, as the file says. The real test must show that the connection still works after 24 hours. |
+| Old chats and contacts | Meta writes that they must be synced within 24 hours, "otherwise they must be offboarded". In another place it writes that the sync is optional. | Changed by the founder on 1 January 2027: typein asks for the sync, accepts the events and throws the content away unread. The owner sees one line about it, and the privacy page says it. The real test must show that the connection still works after 24 hours. |
+| Version of the login window | v2 and v3 ended on 15 October 2026. Without a version Meta uses v4, which has no end date. v5 is the newest. | typein uses v4. The reader of Meta's answer also understands the v5 names. |
+| A number that is too new | Errors 3441045 and 3441077, with no number of days. Meta shows them in its own window and does not promise to tell the website. | A clear message when Meta tells us. When the owner closes the window at the number step, the message says that the number may be too new. |
 | Payment problem | Often comes later, as a failed delivery (131042), not at the moment of sending. | The message is marked failed, its draft opens again and drafts are used until Meta reports that the account can send. |
 | Webhook signature for Instagram | It is the App Secret under App settings > Basic, not the Instagram app secret. The data deletion page only says "app secret". | `INSTAGRAM_META_APP_SECRET` holds it. Both secrets of the Instagram app are accepted. The secret of the WhatsApp app is refused. |
 | Private replies | A person who does not follow the business gets the DM in "Requests". | Nothing can change this. The test line on the page says so. |
@@ -35,6 +37,8 @@ and plan requests. These now create the automatic message.
 - A message that Meta may have taken (lost answer) is never sent again. Its draft stays open until Meta reports.
 - After Quick add and after Received on a plan, no draft is offered when the message goes automatically.
   If that plan message fails, the draft is under **Send plan details** on the plan page.
+- A refused sync request is logged with Meta's error number only and tried again until 24 hours after the login. The
+  owner sees no problem, because Meta's answer for a sync that was already done is not documented.
 - typein starts to send only when all five texts are approved as Utility. A text that Meta makes a marketing message is not used.
 
 ## Work
