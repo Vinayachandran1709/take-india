@@ -126,10 +126,12 @@ async def test_connect_keeps_the_token_secret_and_the_login_works_once(world):
     assert (await world.client.get(PAGE)).json()["status"] == "NOT_CONNECTED"
     url = (await world.client.post(f"{PAGE}/login")).json()["url"]
     query = {name: value[0] for name, value in parse_qs(urlsplit(url).query).items()}
-    assert url.startswith("https://www.instagram.com/oauth/authorize?")
+    assert url.startswith("https://www.facebook.com/v27.0/dialog/oauth?")
     assert query["redirect_uri"].endswith("/dashboard/instagram")
-    assert query["scope"] == ("instagram_business_basic,instagram_business_manage_comments,"
-                              "instagram_business_manage_messages")
+    # Meta keeps the permissions in the configuration. The login page offers Instagram too.
+    assert (query["client_id"], query["config_id"]) == ("111", "444")
+    assert (query["response_type"], query["prompt"]) == ("code", "login")
+    assert "scope" not in query
     body = {"code": "glow", "state": query["state"]}
     answer = await world.client.post(f"{PAGE}/connect", json=body)
     assert answer.json()["status"] == "CONNECTED" and answer.json()["username"] == "glow"
@@ -137,7 +139,7 @@ async def test_connect_keeps_the_token_secret_and_the_login_works_once(world):
     async with world.make() as db:
         saved = await db.scalar(select(InstagramConnection))
         assert saved.account_id == "1001" and LONG not in saved.token_encrypted
-        assert saved.token_expires_at == world.at + timedelta(days=60)
+        assert saved.token_expires_at is None
     assert world.meta.sent("/1001/subscribed_apps")[0].query == {"subscribed_fields": "comments"}
     calls = len(world.meta.calls)
     assert (await world.client.post(f"{PAGE}/connect", json=body)).status_code == 400
@@ -163,10 +165,11 @@ async def test_wrong_old_and_foreign_logins_are_refused(world):
     assert not world.meta.calls
 
 
-async def test_personal_account_and_missing_permission_are_not_connected(world):
-    world.meta.account("private", "1002", "PERSONAL")
-    assert (await login(world, "private")).json()["error"]["code"] == "INSTAGRAM_PERSONAL"
-    world.meta.permissions = "instagram_business_basic"
+async def test_no_account_and_missing_permission_are_not_connected(world):
+    world.meta.account("private", "1002")
+    world.meta.shared["private"] = []
+    assert (await login(world, "private")).json()["error"]["code"] == "INSTAGRAM_NONE"
+    world.meta.permissions = ["instagram_basic"]
     assert (await login(world)).json()["error"]["code"] == "INSTAGRAM_PERMISSIONS"
     assert (await login(world, "wrong-code")).json()["error"]["code"] == "INSTAGRAM_LOGIN"
     assert (await world.client.get(PAGE)).json()["status"] == "NOT_CONNECTED"
@@ -180,6 +183,25 @@ async def test_an_account_belongs_to_one_business(world):
     sign_in(other)
     assert (await login(world)).json()["error"]["code"] == "INSTAGRAM_IN_USE"
     assert (await world.client.get(PAGE)).json()["status"] == "NOT_CONNECTED"
+
+
+async def test_several_shared_accounts(world):
+    one, two = {"id": "1001", "username": "glow"}, {"id": "1005", "username": "spa"}
+    world.meta.shared["glow"] = [one, two]
+    # typein cannot know which one is meant.
+    assert (await login(world)).json()["error"]["code"] == "INSTAGRAM_SEVERAL"
+    assert not world.meta.sent("/subscribed_apps")
+    world.meta.shared["glow"] = [two]
+    assert (await login(world)).json()["username"] == "spa"
+    # Connecting again keeps the account, also when Meta shares one more.
+    world.meta.shared["glow"] = [one, two]
+    assert (await login(world)).json()["username"] == "spa"
+    # A second business of the same owner gets the account that is still free.
+    async with world.make() as db:
+        other = await merchant(db, slug="other-studio", email="other@example.com")
+        await db.commit()
+    sign_in(other)
+    assert (await login(world)).json()["username"] == "glow"
 
 
 async def test_disconnect_removes_the_token_and_keeps_the_auto_dms(world):
@@ -200,17 +222,17 @@ async def test_disconnect_removes_the_token_and_keeps_the_auto_dms(world):
     assert not await rows(world)
 
 
-async def test_refresh_before_the_end_and_an_ended_access_tells_the_owner_once(world):
+async def test_weekly_check_and_an_ended_access_tells_the_owner_once(world):
     await ready(world)
+    calls = len(world.meta.calls)
     await job.run(world.make, world.at)
-    assert not [call for call in world.meta.calls if call.path == "/refresh_access_token"]
+    assert not [call for call in world.meta.calls[calls:] if call.path.endswith("_accounts")]
     world.at += timedelta(days=8)
     result = await job.run(world.make, world.at)
-    assert result["instagram_access"] == {"refreshed": 1, "lost": 0}
-    async with world.make() as db:
-        saved = await db.scalar(select(InstagramConnection))
-        assert saved.token_expires_at == world.at + timedelta(days=60)
-    world.meta.answers["/refresh_access_token"] = error(190)
+    assert result["instagram_access"] == {"checked": 1, "lost": 0}
+    assert len(world.meta.sent("/1001/subscribed_apps")) == 2
+    assert (await job.run(world.make, world.at))["instagram_access"]["checked"] == 0
+    world.meta.answers["/assigned_instagram_accounts"] = error(190)
     world.at += timedelta(days=8)
     for _ in range(3):
         await job.run(world.make, world.at)
@@ -221,17 +243,34 @@ async def test_refresh_before_the_end_and_an_ended_access_tells_the_owner_once(w
         alerts = list(await db.scalars(select(MessageLog)))
         assert [item.kind for item in alerts] == ["INSTAGRAM_LOST"]
         assert alerts[0].template_name == "email-only"
-    del world.meta.answers["/refresh_access_token"]
+    del world.meta.answers["/assigned_instagram_accounts"]
     assert (await login(world)).json()["status"] == "CONNECTED"
 
 
 async def test_a_short_problem_at_meta_does_not_end_the_connection(world):
     await ready(world)
     world.at += timedelta(days=8)
-    world.meta.answers["/refresh_access_token"] = error(2, status=500)
+    world.meta.answers["/assigned_instagram_accounts"] = error(2, status=500)
+    world.at += timedelta(days=100)
     await job.run(world.make, world.at)
     assert (await world.client.get(PAGE)).json()["status"] == "CONNECTED"
-    world.at += timedelta(days=53)
+
+
+async def test_an_account_that_is_no_longer_shared_must_connect_again(world):
+    await ready(world)
+    world.meta.shared["glow"] = []
+    world.at += timedelta(days=8)
+    assert (await job.run(world.make, world.at))["instagram_access"] == {"checked": 0, "lost": 1}
+    assert (await world.client.get(PAGE)).json()["status"] == "RECONNECT"
+
+
+async def test_an_access_with_an_end_date_ends_on_that_day(world):
+    world.meta.ends_at = int((world.at + timedelta(days=5)).timestamp())
+    await ready(world)
+    world.at += timedelta(days=4)
+    await job.run(world.make, world.at)
+    assert (await world.client.get(PAGE)).json()["status"] == "CONNECTED"
+    world.at += timedelta(days=1)
     await job.run(world.make, world.at)
     assert (await world.client.get(PAGE)).json()["status"] == "RECONNECT"
 
@@ -278,13 +317,11 @@ async def test_posts_have_a_picture_and_a_lost_access_is_shown(world):
 
 # Answering.
 
-@pytest.mark.parametrize("nested,secret", [
-    (False, "instagram_app_secret"), (True, "instagram_meta_app_secret"),
-])
-async def test_comment_gets_one_dm_then_one_public_reply(world, nested, secret):
+@pytest.mark.parametrize("nested", [False, True])
+async def test_comment_gets_one_dm_then_one_public_reply(world, nested):
     await ready(world)
     for _ in range(3):
-        answer = await hook(world, comment(), nested=nested, secret=secret)
+        answer = await hook(world, comment(), nested=nested)
         assert answer.json() == {"status": "ok"}
     [dm], [reply] = world.meta.sent("/1001/messages"), world.meta.sent("/c1/replies")
     assert dm.data == {"recipient": {"comment_id": "c1"}, "message": {
@@ -558,13 +595,14 @@ async def test_access_removed_in_instagram_and_data_deletion(world):
             "signed_request": signed_request("91001") + "x"})).status_code == 403
     answer = await world.client.post(
         f"{HOOK}/deauthorize", data={
-            "signed_request": signed_request("91001", "instagram_meta_app_secret")})
+            "signed_request": signed_request("91001")})
     assert answer.status_code == 200
     assert (await world.client.get(PAGE)).json()["status"] == "RECONNECT"
     answer = (await world.client.post(
         f"{HOOK}/data-deletion", data={"signed_request": signed_request("1001")})).json()
     assert answer["url"].endswith(answer["confirmation_code"])
-    assert "deleted" in (await world.client.get(urlsplit(answer["url"]).path)).text
+    shown = (await world.client.get(urlsplit(answer["url"]).path)).text
+    assert "Disconnect" in shown
     assert (await world.client.get(f"{HOOK}/data-deletion/{'0' * 32}")).status_code == 404
     page = (await world.client.get(PAGE)).json()
     assert page["status"] == "NOT_CONNECTED" and not page["auto_dms"]
@@ -592,6 +630,6 @@ async def test_a_broken_step_is_counted_and_the_rest_still_runs(world, monkeypat
 
     async def broken(*_):
         raise RuntimeError("no")
-    monkeypatch.setattr(job, "refresh_tokens", broken)
+    monkeypatch.setattr(job, "check_access", broken)
     result = await job.run(world.make, world.at)
     assert result["instagram_errors"] == 1 and result["instagram_accounts"] == 1

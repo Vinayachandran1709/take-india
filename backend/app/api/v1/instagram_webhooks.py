@@ -34,16 +34,12 @@ router = APIRouter(prefix="/webhooks/instagram", tags=["instagram webhook"])
 MAX_BODY = 3_200_000
 
 
-def app_secrets():
-    """Meta signs with the App Secret of the Instagram app. Its sample for a removed access does
-    not say which of the two secrets it means, so both work. The WhatsApp app never signs here."""
-    settings = get_settings()
-    found = [item.get_secret_value() for item in (
-        settings.instagram_meta_app_secret, settings.instagram_app_secret,
-    ) if item is not None and item.get_secret_value()]
-    if settings.instagram_app_secret is None or not found:
+def app_secret():
+    """Meta signs with the App secret of the Instagram app. The WhatsApp app never signs here."""
+    secret = get_settings().instagram_app_secret
+    if secret is None or not secret.get_secret_value():
         raise AppError("INSTAGRAM_UNAVAILABLE", "Webhook is not configured", 503)
-    return found
+    return secret.get_secret_value()
 
 
 @router.get("")
@@ -64,16 +60,16 @@ async def verify_webhook(
 async def receive_comments(
     request: Request, db: DatabaseSession, clock: CurrentClock, background_tasks: BackgroundTasks,
 ):
-    keys = app_secrets()
+    secret = app_secret()
     raw = bytearray()
     async for part in request.stream():
         raw.extend(part)
         if len(raw) > MAX_BODY:
             raise AppError("WEBHOOK_INVALID", "Webhook body too large", 413)
-    given = request.headers.get("X-Hub-Signature-256", "").encode()
-    if not any(hmac.compare_digest(
-        given, b"sha256=" + hmac.new(key.encode(), raw, hashlib.sha256).hexdigest().encode(),
-    ) for key in keys):
+    wanted = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(
+        request.headers.get("X-Hub-Signature-256", "").encode(), wanted.encode(),
+    ):
         raise AppError("WEBHOOK_INVALID", "Invalid webhook signature", 403)
     try:
         payload = json.loads(raw)
@@ -106,7 +102,7 @@ async def receive_comments(
 
 
 async def meta_user(signed_request):
-    user = signed_user(signed_request, app_secrets())
+    user = signed_user(signed_request, app_secret())
     if user is None:
         raise AppError("WEBHOOK_INVALID", "Invalid signed request", 403)
     return user
@@ -135,7 +131,9 @@ async def data_deletion(
         connection = await connection_of_user(db, user)
         if connection:
             await delete_data(db, connection)
-    # The deletion is finished here, so the code only has to prove that typein gave it.
+    # Meta names the person who logged in. typein never stores that person, only the shared
+    # account, so the status page also says how a business deletes the rest. The code only has to
+    # prove that typein gave it.
     number = secrets.token_hex(8)
     code = f"{number}{keyed_hash('instagram-deletion', number)[:16]}"
     base = get_settings().public_api_url.rstrip("/")
@@ -154,6 +152,9 @@ async def deletion_status(code: str):
     return HTMLResponse(
         "<!doctype html><html lang='en'><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width'><title>typein</title>"
-        "<p>Your Instagram data was deleted from typein.</p></html>",
+        "<p>typein finished this request. typein keeps no data about the person who asked.</p>"
+        "<p>If your business still uses Instagram auto DM, open typein, More, Instagram auto DM "
+        "and press Disconnect. To delete your auto DMs and comment records too, write to "
+        "hello@typein.co.</p></html>",
         headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
     )

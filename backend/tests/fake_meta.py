@@ -14,7 +14,6 @@ from app.services import meta_api
 
 SECRETS = {
     "instagram_app_secret": "instagram-app-secret",
-    "instagram_meta_app_secret": "instagram-meta-app-secret",
     "whatsapp_app_secret": "whatsapp-app-secret",
     "instagram_webhook_verify_token": "verify-me",
 }
@@ -33,6 +32,8 @@ class FakeMeta:
     def __init__(self):
         self.calls, self.answers, self.accounts = [], {}, {}
         self.media, self.comments, self.permissions = {}, {}, None
+        # The accounts that the owner picked in Meta's window, and the end of the access (0: none).
+        self.shared, self.ends_at = {}, 0
         self.count = 0
         # Token (the same word as the login code) to the WhatsApp account of one owner.
         self.numbers, self.templates, self.first_state = {}, {}, "APPROVED"
@@ -50,11 +51,9 @@ class FakeMeta:
         monkeypatch.setattr(meta_api, "httpx", proxy)
         return self
 
-    def account(self, name, number, kind="Business"):
+    def account(self, name, number):
         """The login code, the token and the username are made from the name."""
-        self.accounts[name] = {
-            "user_id": number, "id": f"9{number}", "username": name, "account_type": kind,
-        }
+        self.accounts[name] = {"id": number, "username": name}
 
     def sent(self, ending):
         return [call for call in self.calls if call.path.endswith(ending)
@@ -78,7 +77,10 @@ class FakeMeta:
                     if isinstance(answer, Exception):
                         raise answer
                     return answer
-        return self.facebook(call) if call.host == "graph.facebook.com" else self.instagram(call)
+        whatsapp = call.host == "graph.facebook.com" and not (
+            call.query.get("code") in self.accounts or call.path.endswith("/debug_token")
+            or call.token.startswith(LONG))
+        return self.facebook(call) if whatsapp else self.instagram(call)
 
     def facebook(self, call):
         parts = call.path.split("/")[2:]
@@ -122,41 +124,42 @@ class FakeMeta:
         return httpx.Response(200, json={"success": True})
 
     def instagram(self, call):
-        last = call.path.rsplit("/", 1)[-1]
-        if call.host == "api.instagram.com":
-            if call.data["code"] not in self.accounts:
-                return httpx.Response(400, json={
-                    "error_type": "OAuthException", "code": 400, "error_message": "no"})
-            return httpx.Response(200, json={"data": [{
-                "access_token": call.data["code"], "user_id": "1",
-                "permissions": self.permissions or ",".join((
-                    "instagram_business_basic", "instagram_business_manage_comments",
-                    "instagram_business_manage_messages",
-                )),
-            }]})
-        assert call.host == "graph.instagram.com", call.host
-        if last in ("access_token", "refresh_access_token"):
-            name = call.query["access_token"].removeprefix(LONG).split("+")[0]
+        """A new Meta app has only the Unified login, so the old addresses do not exist."""
+        assert call.host == "graph.facebook.com", call.host
+        parts = call.path.split("/")[2:]
+        last = parts[-1]
+        if parts == ["oauth", "access_token"]:
+            assert call.query["client_id"] == "111"
+            assert call.query["client_secret"] == SECRETS["instagram_app_secret"]
+            assert call.query["redirect_uri"].endswith("/dashboard/instagram")
             self.count += 1
             return httpx.Response(200, json={
-                "access_token": f"{LONG}{name}+{self.count}", "token_type": "bearer",
-                "expires_in": 5184000,
-            })
+                "access_token": f"{LONG}{call.query['code']}+{self.count}",
+                "token_type": "bearer"})
+        if last == "debug_token":
+            assert call.token == f"111|{SECRETS['instagram_app_secret']}"
+            name = call.query["input_token"].removeprefix(LONG).split("+")[0]
+            return httpx.Response(200, json={"data": {
+                "is_valid": True, "user_id": f"9{self.accounts[name]['id']}",
+                "expires_at": self.ends_at, "scopes": self.permissions or [
+                    "instagram_basic", "instagram_manage_comments", "instagram_manage_messages",
+                ]}})
         name = call.token.removeprefix(LONG).split("+")[0]
         if name not in self.accounts:
             return error(190)
         own = self.accounts[name]
-        if last == "me":
-            return httpx.Response(200, json={"data": [own]})
+        if parts == ["me", "assigned_instagram_accounts"]:
+            return httpx.Response(200, json={"data": self.shared.get(name, [own])})
+        allowed = {item["id"] for item in self.shared.get(name, [own])}
+        if last in ("subscribed_apps", "media", "messages"):
+            assert parts[0] in allowed, "used for another account"
         if last == "subscribed_apps":
             return httpx.Response(200, json={"success": True})
         if last == "media":
-            return httpx.Response(200, json={"data": self.media.get(own["user_id"], [])})
+            return httpx.Response(200, json={"data": self.media.get(parts[0], [])})
         if last == "comments":
-            return httpx.Response(200, json={
-                "data": self.comments.get(call.path.split("/")[-2], [])})
+            return httpx.Response(200, json={"data": self.comments.get(parts[0], [])})
         if last == "messages":
-            assert call.path.split("/")[-2] == own["user_id"], "sent as another account"
             self.count += 1
             return httpx.Response(200, json={
                 "recipient_id": "5", "message_id": f"m{self.count}"})
@@ -170,7 +173,8 @@ def feature_settings(monkeypatch, **changes):
     """Both switches on, with made-up values."""
     values = {
         "instagram_dm_enabled": True, "customer_messages_enabled": True,
-        "instagram_app_id": "111", "meta_app_id": "222", "whatsapp_signup_config_id": "333",
+        "instagram_app_id": "111", "instagram_login_config_id": "444",
+        "meta_app_id": "222", "whatsapp_signup_config_id": "333",
         "public_storefront_url": "https://typein.co", "whatsapp_phone_number_id": "9999",
         "credential_encryption_key": SecretStr(Fernet.generate_key().decode()),
         **{name: SecretStr(value) for name, value in SECRETS.items()}, **changes,

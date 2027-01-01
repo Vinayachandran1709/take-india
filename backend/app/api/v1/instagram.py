@@ -106,7 +106,7 @@ async def instagram_media(merchant: InstagramMerchant, db: DatabaseSession, cloc
         raise AppError("INSTAGRAM_RECONNECT", "Please connect Instagram again.", 409)
     saved = connection.token_encrypted
     answer = await meta_api.call(
-        "GET", f"{meta_api.INSTAGRAM}/{connection.account_id}/media", token=decrypt(saved),
+        "GET", f"{meta_api.FACEBOOK}/{connection.account_id}/media", token=decrypt(saved),
         params={"fields": "id,media_type,media_url,thumbnail_url,permalink,timestamp",
                 "limit": 24},
     )

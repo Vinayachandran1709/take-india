@@ -13,7 +13,7 @@ def instagram_allowed(merchant) -> bool:
     settings = get_settings()
     return _allowed(merchant, settings.instagram_dm_enabled, settings.instagram_dm_test_merchants, (
         settings.instagram_app_id, settings.instagram_app_secret,
-        settings.credential_encryption_key,
+        settings.instagram_login_config_id, settings.credential_encryption_key,
     ))
 
 

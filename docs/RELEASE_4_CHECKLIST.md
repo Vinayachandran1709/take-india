@@ -13,7 +13,9 @@ Source: `docs/RELEASE_4_PROMPT.md`. Branch `claude/release-4`, from
 | Version of the login window | v2 and v3 ended on 15 October 2026. Without a version Meta uses v4, which has no end date. v5 is the newest. | typein uses v4. The reader of Meta's answer also understands the v5 names. |
 | A number that is too new | Errors 3441045 and 3441077, with no number of days. Meta shows them in its own window and does not promise to tell the website. | A clear message when Meta tells us. When the owner closes the window at the number step, the message says that the number may be too new. |
 | Payment problem | Often comes later, as a failed delivery (131042), not at the moment of sending. | The message is marked failed, its draft opens again and drafts are used until Meta reports that the account can send. |
-| Webhook signature for Instagram | It is the App Secret under App settings > Basic, not the Instagram app secret. The data deletion page only says "app secret". | `INSTAGRAM_META_APP_SECRET` holds it. Both secrets of the Instagram app are accepted. The secret of the WhatsApp app is refused. |
+| Webhook signature for Instagram | The App secret under App settings > Basic. | `INSTAGRAM_APP_SECRET` holds it. The secret of the WhatsApp app is refused. |
+| Login for a new Instagram app (1 January 2027) | Meta: "Newly created apps can't set up the Instagram API with Instagram Login." New apps use Unified login: www.facebook.com, a configuration ID, graph.facebook.com and an access of typein's own. | typein uses only Unified login. No database change. The access is checked once a week instead of renewed. |
+| Not documented by Meta, to be seen in the staging test | If removing typein sends the deauthorize call for this login, and if the public reply and the list of posts need one more permission. | A removed access is also noticed by the 10-minute and weekly checks. A refused public reply never stops the DM. |
 | Private replies | A person who does not follow the business gets the DM in "Requests". | Nothing can change this. The test line on the page says so. |
 | Adding Instagram to the existing app | The pages do not say that the approved WhatsApp permissions change, and do not promise that they stay. A use case cannot be removed later. | The founder chose a separate Instagram app on 31 December 2026. The WhatsApp app stays as it is. See `docs/INSTAGRAM_APP_REVIEW.md`. |
 | Own business portfolio | An account that belongs to the app's own business portfolio cannot be connected (error 3441128). | The real test needs a number of another small business. |
@@ -47,7 +49,7 @@ and plan requests. These now create the automatic message.
 - [x] Switches and settings
 - [x] Instagram: connect, reconnect, disconnect, callbacks
 - [x] Instagram: auto DM form, list, matching, sending, public reply
-- [x] Instagram: webhook, backup check, token refresh, deletion of the log
+- [x] Instagram: webhook, backup check, weekly access check, deletion of the log
 - [x] `docs/INSTAGRAM_APP_REVIEW.md`
 - [x] Privacy page
 - [x] WhatsApp: connect, templates, test message, status, disconnect

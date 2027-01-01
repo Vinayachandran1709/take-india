@@ -4,13 +4,13 @@ from functools import partial
 
 from app.jobs.steps import Steps
 from app.services import instagram_dms
-from app.services.instagram_account import refresh_tokens
+from app.services.instagram_account import check_access
 
 
 async def run(make_session, now):
     step, result = Steps("instagram"), {}
     await step("clean_up", lambda: instagram_dms.clean_up(make_session, now))
-    if tokens := await step("refresh", lambda: refresh_tokens(make_session, now)):
+    if tokens := await step("access", lambda: check_access(make_session, now)):
         result["instagram_access"] = tokens
     checked = 0
     for identifier in await step("accounts", lambda: instagram_dms.accounts(make_session)) or []:

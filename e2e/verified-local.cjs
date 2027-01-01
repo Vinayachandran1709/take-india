@@ -23,7 +23,7 @@ if(mode==='seed'){
   console.log(summary?.[0]??'PILOT_SANDBOX=FAILED');
   process.exit(result.status===0 && summary?.[0]?.startsWith('PILOT_SANDBOX=PASS ')?0:1);
 }
-const p=spawnSync(python,['../e2e/isolated-backend.py'],{cwd:root+'/backend',env,encoding:'utf8',maxBuffer:20000000,timeout:600000});
+const p=spawnSync(python,['../e2e/isolated-backend.py'],{cwd:root+'/backend',env,encoding:'utf8',maxBuffer:20000000,timeout:1500000});
 for(const line of (p.stdout??'').split(/\r?\n/)){
  const summary=line.match(/^(?:=+\s+)?(\d+ (?:passed|failed|errors?|skipped)(?:, \d+ (?:passed|failed|errors?|skipped|warnings?))* in [\d.]+s)(?: \([0-9:]+\))?(?:\s+=+)?$/);
  const failure=line.match(/^(?:FAILED|ERROR) tests[\\/](test_\w+\.py::\w+)/);

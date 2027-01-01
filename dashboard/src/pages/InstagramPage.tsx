@@ -24,12 +24,12 @@ const REPLY_TEXT = 'Sent you a DM 😊'
 const day = (value: string | null) => value
   ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(value)) : 'Post'
 
-/** What Instagram added to the address after the login. It works once. */
+/** What Meta added to the address after the login. It works once. */
 function loginAnswer() {
   const query = new URLSearchParams(window.location.search)
   const code = query.get('code'), state = query.get('state')
   if (code && state) return { code, state }
-  return query.has('error') ? 'cancelled' as const : null
+  return query.has('error') || query.has('error_code') ? 'cancelled' as const : null
 }
 
 function Problem({ text }: { text: string }) {
@@ -48,7 +48,7 @@ export function InstagramPage() {
   const started = useRef(false)
   const [busy, setBusy] = useState(typeof answer === 'object' && answer !== null)
   const [error, setError] = useState(answer === 'cancelled' ? 'Instagram was not connected. You can try again.' : '')
-  const [personal, setPersonal] = useState(false)
+  const [noAccount, setNoAccount] = useState(false)
   const [editing, setEditing] = useState<AutoDm | 'new' | null>(null)
   const page = query.data
 
@@ -59,7 +59,7 @@ export function InstagramPage() {
     if (answer === 'cancelled') return
     api.post(PATH + '/connect', answer)
       .catch(failure => {
-        if (errorCode(failure) === 'INSTAGRAM_PERSONAL') setPersonal(true)
+        if (errorCode(failure) === 'INSTAGRAM_NONE') setNoAccount(true)
         else setError(errorMessage(failure))
       })
       .finally(() => setBusy(false))
@@ -103,6 +103,7 @@ export function InstagramPage() {
             <button className="secondary min-h-11" disabled={busy || !online} onClick={() => void disconnect()}>Disconnect</button>
           </div>
           <p className="mt-3 text-sm">Comment BOOK on your post from another account to test.</p>
+          <p className="mt-2 text-sm">No DM? In the Instagram app, open your message settings and switch on “Allow access to messages”.</p>
         </>}
         {page.status === 'RECONNECT' && <>
           <h2>Connect Instagram again</h2>
@@ -112,11 +113,12 @@ export function InstagramPage() {
         {page.status === 'NOT_CONNECTED' && <>
           <h2>Connect Instagram</h2>
           <p className="mt-2">You need a professional Instagram account.</p>
+          <p className="mt-2 text-sm">A Meta page opens. Log in with Instagram or Facebook, and choose only the Instagram account of this business.</p>
           {connectButton}
         </>}
-        {personal && <div role="alert" className="mt-4 rounded-xl bg-[#fff8e9] p-3 text-[#614819]">
-          <p>This is a personal account. In the Instagram app, open Settings, Account type and tools, Switch to professional account.</p>
-          <p className="mt-1">It is free. Then connect again here.</p>
+        {noAccount && <div role="alert" className="mt-4 rounded-xl bg-[#fff8e9] p-3 text-[#614819]">
+          <p>Meta did not share an Instagram account with typein. A personal account does not work. In the Instagram app, open Settings, Account type and tools, Switch to professional account.</p>
+          <p className="mt-1">It is free. Then connect again here and choose your Instagram account.</p>
         </div>}
         {error && <Problem text={error}/>}
       </section>

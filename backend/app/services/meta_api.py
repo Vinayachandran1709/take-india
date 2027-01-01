@@ -7,7 +7,6 @@ import httpx
 
 VERSION = "v27.0"
 FACEBOOK = f"https://graph.facebook.com/{VERSION}"
-INSTAGRAM = f"https://graph.instagram.com/{VERSION}"
 # Meta did not do the work, and says that it can be tried again.
 TEMPORARY = {1, 2, 4, 17, 32, 341, 613, 80002, 80007, 80008, 130429, 131000, 131016, 131056}
 TOKEN_ENDED = 190
@@ -67,7 +66,6 @@ async def call(method, url, *, token=None, **request) -> Answer:
     if response.is_success and not error:
         return Answer("ok", data)
     if not isinstance(error, dict):
-        # The Instagram login answers with error_type, code and error_message.
         if response.status_code >= 500:
             return Answer("unknown")
         return Answer("rejected", code=number(data.get("code")))

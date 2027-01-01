@@ -173,11 +173,11 @@ async def _claim(db, identifier, now):
 async def _send(replying, comment_id, account_id, token, text):
     if replying:
         return await meta_api.call(
-            "POST", f"{meta_api.INSTAGRAM}/{comment_id}/replies", token=token,
+            "POST", f"{meta_api.FACEBOOK}/{comment_id}/replies", token=token,
             json={"message": text},
         )
     return await meta_api.call(
-        "POST", f"{meta_api.INSTAGRAM}/{account_id}/messages", token=token,
+        "POST", f"{meta_api.FACEBOOK}/{account_id}/messages", token=token,
         json={"recipient": {"comment_id": comment_id}, "message": {"text": text}},
     )
 
@@ -286,7 +286,7 @@ async def _post_ids(connection, token, auto_dms, now):
     if all(item.media_id for item in auto_dms):
         return found, None
     answer = await meta_api.call(
-        "GET", f"{meta_api.INSTAGRAM}/{connection.account_id}/media", token=token,
+        "GET", f"{meta_api.FACEBOOK}/{connection.account_id}/media", token=token,
         params={"fields": "id,timestamp,comments_count", "limit": 24},
     )
     for item in answer.data.get("data") or []:
@@ -302,7 +302,7 @@ async def _new_comments(token, media_id, since):
     }
     for _ in range(6):
         answer = await meta_api.call(
-            "GET", f"{meta_api.INSTAGRAM}/{media_id}/comments", token=token, params=params,
+            "GET", f"{meta_api.FACEBOOK}/{media_id}/comments", token=token, params=params,
         )
         if not answer.ok:
             return found, answer

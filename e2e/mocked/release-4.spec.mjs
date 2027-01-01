@@ -76,6 +76,7 @@ test('Instagram: connect, first auto DM, switch, edit, delete and disconnect', a
   await page.getByRole('link', { name: 'Instagram auto DM' }).click();
   await expect(page.getByRole('heading', { name: 'Instagram auto DM', level: 1 })).toBeVisible();
   await expect(page.getByText('You need a professional Instagram account.')).toBeVisible();
+  await expect(page.getByText('Log in with Instagram or Facebook, and choose only the Instagram account of this business.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'New auto DM' })).toHaveCount(0);
   await fits(page);
   await page.getByRole('button', { name: 'Connect Instagram' }).click();
@@ -83,6 +84,7 @@ test('Instagram: connect, first auto DM, switch, edit, delete and disconnect', a
   await expect(page).toHaveURL(DASH + '/dashboard/instagram');
   expect(connects).toEqual([{ code: 'synthetic-code', state: 'synthetic-state' }]);
   await expect(page.getByText('Comment BOOK on your post from another account to test.')).toBeVisible();
+  await expect(page.getByText('switch on “Allow access to messages”')).toBeVisible();
 
   // The form is filled in already, so the owner can save at once.
   await page.getByRole('button', { name: 'New auto DM' }).click();
@@ -128,12 +130,12 @@ test('Instagram: connect, first auto DM, switch, edit, delete and disconnect', a
   await expect(page.getByRole('button', { name: 'Connect Instagram' })).toBeVisible();
 });
 
-test('Instagram: cancelled login, personal account and an ended connection', async ({ page, request }) => {
+test('Instagram: cancelled login, no shared account and an ended connection', async ({ page, request }) => {
   await signIn(page, request);
   await changeOwner(page, { instagram_dm_allowed: true });
   let state = empty;
   await answer(page, IG, () => state);
-  await answer(page, IG + '/connect', fail('INSTAGRAM_PERSONAL', 'This is a personal Instagram account.', 409));
+  await answer(page, IG + '/connect', fail('INSTAGRAM_NONE', 'No Instagram account was shared with typein.', 409));
   await page.goto(DASH + '/dashboard/instagram?error=access_denied&error_reason=user_denied&state=x');
   await expect(page.getByRole('main').getByRole('alert')).toHaveText('Instagram was not connected. You can try again.');
   await expect(page.getByRole('main').getByRole('link', { name: 'Help, opens WhatsApp' })).toBeVisible();

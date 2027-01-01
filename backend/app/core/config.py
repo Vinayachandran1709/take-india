@@ -78,10 +78,11 @@ class Settings(BaseSettings):
     instagram_dm_test_merchants: Annotated[list[str], NoDecode] = []
     meta_app_id: str | None = None
     whatsapp_signup_config_id: str | None = None
+    # App ID and App secret under App settings > Basic of the separate Instagram app.
     instagram_app_id: str | None = None
     instagram_app_secret: SecretStr | None = None
-    # The App Secret under App settings > Basic of the separate Instagram app.
-    instagram_meta_app_secret: SecretStr | None = None
+    # The configuration under API setup with Unified login. It holds the permissions.
+    instagram_login_config_id: str | None = None
     instagram_webhook_verify_token: SecretStr | None = None
     razorpay_key_id: str | None = None
     razorpay_key_secret: SecretStr | None = None
