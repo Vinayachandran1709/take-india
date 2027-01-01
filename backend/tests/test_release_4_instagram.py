@@ -131,6 +131,8 @@ async def test_connect_keeps_the_token_secret_and_the_login_works_once(world):
     # Meta keeps the permissions in the configuration. The login page offers Instagram too.
     assert (query["client_id"], query["config_id"]) == ("111", "444")
     assert (query["response_type"], query["prompt"]) == ("code", "login")
+    # Meta adds this to the login address that it makes itself.
+    assert query["override_default_response_type"] == "true"
     assert "scope" not in query
     body = {"code": "glow", "state": query["state"]}
     answer = await world.client.post(f"{PAGE}/connect", json=body)

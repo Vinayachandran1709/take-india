@@ -63,7 +63,8 @@ async def start_login(db, merchant, now):
     return f"https://www.facebook.com/{meta_api.VERSION}/dialog/oauth?" + urlencode({
         "client_id": get_settings().instagram_app_id,
         "config_id": get_settings().instagram_login_config_id, "redirect_uri": redirect_url(),
-        "response_type": "code", "prompt": "login", "state": state,
+        "response_type": "code", "override_default_response_type": "true", "prompt": "login",
+        "state": state,
     })
 
 
