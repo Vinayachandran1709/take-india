@@ -214,3 +214,65 @@ async def test_failed_verification_replies_are_limited_per_sender():
         assert await contact_checks.consume_phone(awaitables, "WRONG1", "919000000007", NOW) is None
     finally:
         auth_limits.limiter = previous
+
+
+@pytest.mark.parametrize("order", [("account", "second"), ("second", "account")])
+@pytest.mark.parametrize("body,answer", [("VERIFY QWERTY", "code"), ("Hello", "redirect")])
+async def test_second_messaging_account_copy_never_hides_a_message(
+    monkeypatch, caplog, order, body, answer
+):
+    """Meta sends one copy for each messaging account of the number, in any order."""
+    from httpx import ASGITransport, AsyncClient
+
+    from app.core.database import get_db
+
+    db = FakeWebhookDB()
+    seen, answers = set(), []
+    phone = "919000000006"
+
+    async def execute(statement):
+        key = statement.compile().params["provider_message_id"]
+        new = key not in seen
+        seen.add(key)
+        return SimpleNamespace(scalar_one_or_none=lambda: uuid4() if new else None)
+
+    async def consume(*_):
+        answers.append("code")
+
+    async def reserve(*_):
+        return True
+
+    async def redirect(*_):
+        answers.append("redirect")
+
+    monkeypatch.setattr(db, "execute", execute)
+    monkeypatch.setattr(whatsapp_webhooks, "consume_phone", consume)
+    monkeypatch.setattr(whatsapp_webhooks, "reserve", reserve)
+    monkeypatch.setattr(whatsapp_webhooks, "reply_once", redirect)
+    monkeypatch.setattr(whatsapp_webhooks, "get_settings", lambda: SimpleNamespace(
+        whatsapp_phone_number_id="sender", whatsapp_business_account_id="account",
+        whatsapp_api_token=SecretStr("synthetic"), whatsapp_app_secret=SecretStr("synthetic"),
+    ))
+    value = {
+        "messaging_product": "whatsapp", "metadata": {"phone_number_id": "sender"},
+        "contacts": [{"wa_id": phone}],
+        "messages": [{"id": "one-message", "from": phone, "type": "text",
+                      "timestamp": str(int(datetime.now(UTC).timestamp())),
+                      "text": {"body": body}}],
+    }
+    app = whatsapp_webhooks_router_app()
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            for account in order:
+                raw = json.dumps({"object": "whatsapp_business_account", "entry": [
+                    {"id": account, "changes": [{"field": "messages", "value": value}]}
+                ]}).encode()
+                signature = "sha256=" + hmac.new(b"synthetic", raw, hashlib.sha256).hexdigest()
+                response = await client.post("/api/v1/webhooks/whatsapp", content=raw,
+                                             headers={"X-Hub-Signature-256": signature})
+                assert response.json() == {"status": "ok"}
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+    assert answers == [answer]
+    assert phone not in caplog.text

@@ -1,6 +1,6 @@
 # Razorpay: what is ready and what is open
 
-Written on 30 December 2026 for Release 3. Only typein's own Rs 1,999 subscription uses Razorpay.
+Written on 30 December 2026 for Release 3, updated on 1 January 2027. Only typein's own Rs 1,999 subscription uses Razorpay.
 
 ## Check the setup
 
@@ -27,7 +27,8 @@ said the amount allowed for the current cycle was exceeded. The subscription was
 17 January, so the charge was tried before its first cycle.
 
 **What is not known.** Nobody has confirmed the reason. The early date is a likely clue, not a proof.
-No monthly charge has succeeded in Test Mode yet.
+On 1 January 2027 a first charge of Rs 1,999 succeeded in Test Mode for a business whose trial had
+already ended. A first charge that Razorpay starts by itself when a trial ends is not proven yet.
 
 **What Razorpay must answer.**
 
@@ -35,9 +36,20 @@ No monthly charge has succeeded in Test Mode yet.
 2. Will the first charge run by itself on the start date, without any action?
 3. How can typein test one successful monthly charge now?
 
-**Are live charges at risk?** Yes, until one monthly charge succeeds. typein never starts a charge
+**Are live charges at risk?** Yes, until one charge at the end of a trial succeeds by itself. typein never starts a charge
 itself; Razorpay does this on the start date. If it fails, the business keeps access for 3 days and
 is then locked. No customer booking money is involved.
 
-**Until then.** If Razorpay is not ready, keep a paying business open with
+## Open: the confirmation after payment
+
+On 1 January 2027 Razorpay's window returned a signature that the saved test secret does not explain,
+for both test payments. The same secret works for requests, and the formula is the documented one. The
+test key had been replaced shortly before. The reason is not known, and the live key was not tested.
+
+The webhook, not this confirmation, gives access. When the confirmation is refused, the Billing page
+now reads the real state for a few seconds and warns only if the payment did not arrive.
+
+## Until the ticket is closed
+
+If Razorpay is not ready, keep a paying business open with
 `app.jobs.manual_access`. Every use on production needs the founder's approval.

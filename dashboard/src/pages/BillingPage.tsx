@@ -60,6 +60,18 @@ function ownerMessage(error: unknown, fallback: string): string {
   return ownRule ? errorMessage(error) : fallback
 }
 
+/** Razorpay's webhook, not Checkout, decides access. It can arrive a few seconds after the payment. */
+async function paymentArrived(): Promise<boolean> {
+  for (let look = 0; look < 4 && navigator.onLine; look++) {
+    if (look) await new Promise(resolve => window.setTimeout(resolve, 2000))
+    try {
+      const { summary } = (await api.get<BillingDetail>('/billing')).data
+      if (summary.effective_status === 'active' || (summary.effective_status === 'trialing' && summary.authorization_confirmed)) return true
+    } catch { /* Look again; the caller shows the warning at the end. */ }
+  }
+  return false
+}
+
 export function BillingPage() {
   const { data: billing, loading, error: queryError, reload } = useDashboardQuery<BillingDetail>('/billing')
   const { merchant } = useSession()
@@ -103,7 +115,8 @@ export function BillingPage() {
           setBusy(true)
           api.post('/billing/confirm', result).then(() => {
             void refresh()
-          }).catch(() => {
+          }).catch(async () => {
+            if (await paymentArrived()) return refresh()
             // The payment may be done. No other text, such as "try again", may show here.
             setError('We could not check your payment yet. Do not pay again. Message us and we will help.')
           }).finally(() => setBusy(false))

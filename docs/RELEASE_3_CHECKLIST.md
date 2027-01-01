@@ -55,7 +55,7 @@ A line is ticked only when its named test passed.
 - [x] 5.1 Manual access with record and command: backend/tests/test_release3_access_and_clients.py four test_manual_access tests
 - [x] 5.2 Billing page message when checkout cannot open: e2e/mocked/release-3-owner.spec.mjs "Billing never shows a technical error"
 - [x] 5.3 Read-only Razorpay check and the failed test debit explained: backend/unit_tests/test_razorpay_diagnostic.py; docs/RAZORPAY_STATUS.md
-- [ ] 5.4 Razorpay test account journey on staging. Setup check on 30 December: test key, secrets, plan at Rs 1,999 and Subscriptions all "yes". Open: the founder's test subscription; one successful monthly charge (ticket 22448753)
+- [ ] 5.4 Razorpay test account journey on staging. Setup check on 30 December: test key, secrets, plan at Rs 1,999 and Subscriptions all "yes". On 1 January a business whose trial had ended paid Rs 1,999: captured at once, webhooks applied, Billing Active. A business still on trial was authorised with Rs 5, refunded. Fault found and fixed: Billing showed "We could not check your payment yet" although the payment was good; tests `Paying during the trial shows the real result` and `Paying after the trial shows the real result`. Open: the first charge that Razorpay starts by itself when a trial ends, 2 January (ticket 22448753)
 
 ## Section 6. Small improvements
 - [x] 6.1 Pricing page and header: Start free trial: e2e/full/helpers.mjs verifyTrialLinks, used in mocked and acceptance
@@ -95,14 +95,14 @@ A line is ticked only when its named test passed.
 - [x] A8 Report: given to the founder on 30 December
 
 ## Section 7. Owner alerts
-- [ ] 7.1 Newer templates on staging, five alerts, email fallback, way back. New booking, changed, cancelled, two payment checks and a free trial were accepted by Meta on 30 December within 3 seconds; plan request and plan payment went by email. Open: payment reminder, morning message and the founder's look at the phone, all on 31 December
+- [x] 7.1 Newer templates on staging, five alerts, email fallback, way back. New booking, changed, cancelled, two payment checks and a free trial were accepted by Meta on 30 December within 3 seconds; plan request and plan payment went by email. Payment reminders, the morning message and the two emails arrived on 31 December; the founder sent pictures of them
 
 ## Section 8. Checks
-- [x] 8.1 All existing checks on one clean commit: `be6cbdb` (31 December; later commits change documents only); lint and types clean, 117 gates, 513 unit, 42 waitlist, 513 database-free, 56 Node, 302 PostgreSQL, 146 mocked, 14 acceptance and 188 full browser (19 skipped on purpose on the second screen size), three schema rehearsals
+- [x] 8.1 All existing checks on one clean commit: `be6cbdb` (31 December; after it only documents and the Billing message fix of 1 January changed); lint and types clean, 117 gates, 513 unit, 42 waitlist, 513 database-free, 56 Node, 302 PostgreSQL, 146 mocked, 14 acceptance and 188 full browser (19 skipped on purpose on the second screen size), three schema rehearsals
 - [x] 8.2 New tests for every change: named at each point above
 - [x] 8.3 Nine business journeys: `e2e/full/release-3-journeys.spec.mjs`, on both screen sizes
 - [x] 8.4 Screens at 360, 390 and 1280 px with long names and open keyboard: 22 screens looked at; found the store buttons on two rows at 360 px, fixed: `the store buttons stay on one row on a small phone`
 - [x] 8.5 Whole diff read again by two fresh reviewers: 12 faults found, all fixed; tests named in commit `adf8e59`
-- [ ] 8.6 Staging release and journeys. Tested on 30 and 31 December with the founder signed in: bookings, advance payment with Received, free trial, plan request with Not received, Help, Billing, and one phone-size booking in each of the nine demo stores with no message sent. Two faults found, fixed and tested: a free visit said "Pay at your visit"; Today did not show the day of a payment to check. The human check was replaced by Cloudflare's test answer only during the tests; afterwards three bookings without a valid check were refused. Open: Not received on a booking, on 31 December
+- [x] 8.6 Staging release and journeys. Tested on 30 and 31 December with the founder signed in: bookings, advance payment with Received, free trial, plan request with Not received, Help, Billing, and one phone-size booking in each of the nine demo stores with no message sent. Two faults found, fixed and tested: a free visit said "Pay at your visit"; Today did not show the day of a payment to check. The human check was replaced by Cloudflare's test answer only during the tests; afterwards three bookings without a valid check were refused. Not received on a booking passed on 31 December
 
 ## Notes

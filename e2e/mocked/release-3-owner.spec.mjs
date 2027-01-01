@@ -144,10 +144,37 @@ test('After paying, no message asks the owner to pay or try again', async ({ pag
     await expect(pay).toBeEnabled();
     await context.setOffline(offline);
     await page.evaluate(() => window.paid({}));
-    await expect(alert).toHaveText('We could not check your payment yet. Do not pay again. Message us and we will help.');
+    await expect(alert).toHaveText('We could not check your payment yet. Do not pay again. Message us and we will help.', { timeout: 15_000 });
   }
   await context.setOffline(false);
 });
+
+for (const [name, before, after, text] of [
+  ['during the trial', {}, { has_subscription: true, authorization_confirmed: true }, /Subscription authorization received/],
+  ['after the trial', { effective_status: 'expired', locked: true, days_left: 0 }, { effective_status: 'active', has_subscription: true, authorization_confirmed: true, current_period_end: '2030-02-01T00:00:00Z' }, 'Current period ends'],
+]) {
+  test(`Paying ${name} shows the real result when Razorpay's confirmation is refused`, async ({ page, request }) => {
+    await signIn(page, request);
+    let refused = false, looks = 0;
+    // Razorpay's webhook reaches typein a little later than the refused confirmation.
+    await answer(page, API + '/billing', () => ({ payments: [], summary: billing(refused && ++looks > 1 ? after : before) }));
+    await answer(page, API + '/billing/subscribe', { subscription_id: 'sub_test', key_id: 'rzp_test_x', amount_paise: 199900 });
+    await page.route('https://checkout.razorpay.com/**', route => route.fulfill({ contentType: 'text/javascript',
+      body: 'window.Razorpay = class { constructor(options) { window.paid = options.handler; } open() {} };' }));
+    await answer(page, API + '/billing/confirm', () => {
+      refused = true;
+      return fail('BILLING_CONFIRMATION_INVALID', 'Subscription confirmation is invalid', 400);
+    });
+    await page.goto(DASH + '/dashboard/billing');
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Subscribe', exact: true }).click();
+    await page.waitForFunction(() => window.paid);
+    await page.evaluate(() => window.paid({}));
+    await expect(main.getByText(text)).toBeVisible({ timeout: 15_000 });
+    await expect(main.getByText(/could not check your payment/)).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Subscribe', exact: true })).toHaveCount(0);
+  });
+}
 
 test('More has Staff hours for a business without classes', async ({ page, request }) => {
   await signIn(page, request);
