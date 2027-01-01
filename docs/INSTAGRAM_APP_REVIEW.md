@@ -167,8 +167,10 @@ Replace OWNER_APP with the staging address that Claude gives you.
 >    appears under the comment. The page shows "DMs sent: 1".
 > 7. Press "Disconnect" to remove the access.
 
-- Make a separate typein test business only for the reviewer. Add its store address to
-  `INSTAGRAM_DM_TEST_MERCHANTS` and leave the owner PIN off. Never give Meta your own login.
+- The founder chose the staging business **Razorpay Test C** and the account `typein_demo_salon` for the
+  video and the reviewer. Its password must not be used anywhere else. Leave the owner PIN off.
+- This business must stay open until Meta decides. Its trial ends on 8 January 2027. After that auto DMs
+  stop, so subscribe it with a Razorpay test payment before.
 - Before you submit, open OWNER_APP in a private browser window. You must see typein's sign-in page. If you
   see a Vercel login, stop and tell Claude, because the reviewer cannot get in.
 - Staging must stay switched on, with these settings, until Meta decides.
@@ -186,8 +188,8 @@ sentences on the screen. Show the full login.
 | 0:50 | New auto DM > One post > the pictures of the posts, choose one | "basic: the owner chooses one of their own posts." |
 | 1:05 | Word BOOK, the DM text, the reply text, Save | "The owner writes the word and both texts." |
 | 1:20 | Phone, second account: comment "BOOK" on this post | "A customer comments the word." |
-| 1:35 | The arrived DM on the phone. Open the link: the booking page | "manage messages: one private reply with the booking link." |
-| 2:00 | The post on the phone: "Sent you a DM 😊" under the comment | "manage comments: one public reply, only after the DM." |
+| 1:35 | The arrived DM on the phone, in Message requests. Open the link: the booking page | "manage messages: one private reply with the booking link." |
+| 2:00 | The post on the phone: "Sent you a DM 😊 Please check Message requests too" under the comment | "manage comments: one public reply, only after the DM." |
 | 2:15 | typein: "DMs sent: 1", then Off, then Disconnect | "The owner can stop it at any time." |
 
 If the DM takes some minutes, cut the waiting time out and write "a few minutes later".

@@ -95,7 +95,7 @@ test('Instagram: connect, first auto DM, switch, edit, delete and disconnect', a
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form).toHaveCount(0);
   expect(saves[0]).toEqual({ media_id: null, media_url: null, any_comment: false, words: ['BOOK'], service_id: null,
-    dm_text: 'Hi! Thanks for your comment. You can see our times and book here: {link}', reply_text: 'Sent you a DM 😊', is_active: true });
+    dm_text: 'Hi! Thanks for your comment. You can see our times and book here: {link}', reply_text: 'Sent you a DM 😊 Please check Message requests too', is_active: true });
   await expect(page.getByText('DMs sent: 12')).toBeVisible();
   await fits(page);
 

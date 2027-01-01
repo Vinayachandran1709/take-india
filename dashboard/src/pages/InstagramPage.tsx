@@ -20,7 +20,7 @@ type Post = { id: string; url: string | null; picture: string | null; at: string
 
 const PATH = '/merchants/me/instagram'
 const DM_TEXT = 'Hi! Thanks for your comment. You can see our times and book here: {link}'
-const REPLY_TEXT = 'Sent you a DM 😊'
+const REPLY_TEXT = 'Sent you a DM 😊 Please check Message requests too'
 const day = (value: string | null) => value
   ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' }).format(new Date(value)) : 'Post'
 
