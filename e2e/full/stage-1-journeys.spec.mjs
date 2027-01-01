@@ -110,7 +110,7 @@ test('Stage 1 journey 2: no payment and customer/owner messages open their own W
   await page.getByLabel('Full name').fill('Synthetic Customer');
   await page.getByLabel('Mobile number').fill('9000000002');
   await page.getByRole('button', {name:'Confirm booking',exact:true}).click();
-  const message = page.getByRole('link', {name:/Send details to.*on WhatsApp/});
+  const message = page.getByRole('link', {name:/Message .* on WhatsApp \(optional\)/});
   await expect(message).toHaveAttribute('href', /wa[.]me/);
   expect(new URL(await message.getAttribute('href')).pathname).toBe('/919000000001');
   const list = await result(await owner.call('GET', '/merchants/me/bookings?period=all'));

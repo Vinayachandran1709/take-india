@@ -171,7 +171,8 @@ test('customer opens business WhatsApp and owner opens the draft without an auto
   await capture390(page, 'booking-form');
   await page.getByRole('button', { name: 'Confirm booking', exact: true }).click();
   await expect(page.getByText('Booking confirmed!', { exact: true })).toBeVisible();
-  const businessLink = page.getByRole('link', { name: 'Send details to Synthetic Studio on WhatsApp' });
+  await expect(page.getByText("You're all set. Nothing more to do.", { exact: true })).toBeVisible();
+  const businessLink = page.getByRole('link', { name: 'Message Synthetic Studio on WhatsApp (optional)', exact: true });
   await expect(businessLink).toHaveAttribute('rel', 'noopener noreferrer');
   const href = new URL(await businessLink.getAttribute('href'));
   expect(href.pathname).toBe('/919000000001');

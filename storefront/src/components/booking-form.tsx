@@ -239,10 +239,11 @@ export function BookingForm({ demo = false, advanceRule, refundHours, cutoff, ca
         {result.payment && result.hold_expires_at && <PaymentPanel payment={result.payment} expiresAt={result.hold_expires_at} serverNow={result.server_now} token={result.management_token} business={businessName}
           onClaimed={() => setResult({ ...result, booking_status: "PAYMENT_UNDER_REVIEW", advance_status: "CLAIMED", payment: null, hold_expires_at: null })} />}
         {demo && <DemoPreviews<ManagedBooking> token={result.management_token} version={result.booking_status} onUpdate={showDemoState} />}
-        {confirmed && businessPhone && <a className="mt-5 inline-block rounded-xl bg-[var(--brand)] px-5 py-3 font-bold text-white"
+        {confirmed && <p className="mt-5 font-semibold">You&apos;re all set. Nothing more to do.</p>}
+        {confirmed && businessPhone && <div className="mt-3"><a className="inline-flex min-h-11 items-center rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-semibold"
           href={waLink(businessPhone, message)} target="_blank" rel="noopener noreferrer">
-          Send details to {businessName} on WhatsApp
-        </a>}
+          Message {businessName} on WhatsApp (optional)
+        </a></div>}
         {managePath && <Link className="mt-5 inline-block rounded-xl border border-[var(--border)] px-5 py-3 font-bold"
           href={managePath}>View or change this booking</Link>}
         {confirmed && managePath && <>
