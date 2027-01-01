@@ -115,6 +115,12 @@ async def receive_webhook(
                             record.error_code = str(code)[:32] if code is not None else None
                         elif status in {"delivered", "read"}:
                             record.error_code = None
+                # A number with two messaging accounts sends one copy of a message for each.
+                # Only our account's copy is answered, so only that copy marks it as seen.
+                account = getattr(get_settings(), "whatsapp_business_account_id", None)
+                if value.get("messages") and account and entry.get("id") != account:
+                    logger.info("Meta inbound copy for another messaging account skipped")
+                    continue
                 # Store metadata only; never persist inbound text or sender phone numbers.
                 for message in value.get("messages", []):
                     if not isinstance(message, dict) or not isinstance(message.get("id"), str):
