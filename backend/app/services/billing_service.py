@@ -86,19 +86,21 @@ def subscription_summary(merchant: Merchant, now: datetime) -> dict[str, Any]:
         if merchant.billing_delinquent_at
         else None
     )
+    grace_end = None
     if status == "trialing" and now >= trial_end:
         status = "expired"
+        # Razorpay starts the first charge itself and can be hours late. An approved
+        # subscription stays open for the same days as a failed payment.
+        if merchant.razorpay_subscription_id and merchant.subscription_authenticated_at:
+            grace_end = trial_end + timedelta(days=get_settings().billing_grace_days)
+            if now < grace_end:
+                status = "payment_pending"
     elif status == "active" and (period_end is None or now >= period_end):
         status = "past_due"
         delinquent_at = delinquent_at or period_end
-    grace_end = (
-        delinquent_at + timedelta(days=get_settings().billing_grace_days)
-        if status == "past_due" and delinquent_at
-        else None
-    )
-    if status == "trialing":
-        locked = False
-    elif status == "active":
+    if status == "past_due" and delinquent_at:
+        grace_end = delinquent_at + timedelta(days=get_settings().billing_grace_days)
+    if status in ("trialing", "payment_pending", "active"):
         locked = False
     elif status == "cancelled":
         locked = now >= (period_end or trial_end)

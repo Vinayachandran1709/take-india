@@ -84,7 +84,7 @@ def subscription_locked_since(merchant, now):
     if status == "cancelled":
         return billing["current_period_end"] or billing["trial_ends_at"]
     if status == "expired":
-        return billing["trial_ends_at"]
+        return billing["grace_ends_at"] or billing["trial_ends_at"]
     return None
 
 

@@ -30,6 +30,11 @@ said the amount allowed for the current cycle was exceeded. The subscription was
 On 1 January 2027 a first charge of Rs 1,999 succeeded in Test Mode for a business whose trial had
 already ended. A first charge that Razorpay starts by itself when a trial ends is not proven yet.
 
+On 2 January 2027 at 10:34 AM, almost 10 hours after the trial of staging business Razorpay Test B
+ended, Razorpay had not started its first charge: no order, no payment and no event. Razorpay's pages
+give no time for the first charge. They say that a card charge can follow 36 hours after the notice, and
+that a Test Mode card can be charged again only within 3 days of the approval.
+
 **What Razorpay must answer.**
 
 1. Did the charge fail only because it was started before the first cycle date?
@@ -38,7 +43,7 @@ already ended. A first charge that Razorpay starts by itself when a trial ends i
 
 **Are live charges at risk?** Yes, until one charge at the end of a trial succeeds by itself. typein never starts a charge
 itself; Razorpay does this on the start date. If it fails, the business keeps access for 3 days and
-is then locked. No customer booking money is involved.
+is then locked. If it is late, an approved business also keeps access for 3 days after its trial. No customer booking money is involved.
 
 ## Open: the confirmation after payment
 

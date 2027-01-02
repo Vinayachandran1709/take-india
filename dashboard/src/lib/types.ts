@@ -49,7 +49,7 @@ export type Merchant = {
 export type BillingSummary = {
   subscription_amount_paise?: number | null
   new_plan_amount_paise?: number
-  effective_status: 'trialing' | 'active' | 'past_due' | 'expired' | 'cancelled'
+  effective_status: 'trialing' | 'payment_pending' | 'active' | 'past_due' | 'expired' | 'cancelled'
   trial_ends_at: string
   days_left: number
   current_period_end: string | null

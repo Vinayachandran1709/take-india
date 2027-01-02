@@ -120,6 +120,17 @@ test('Billing explains access that typein keeps open', async ({ page, request })
   await expect(page.getByRole('button', { name: 'Subscribe', exact: true })).toBeVisible();
 });
 
+test('Billing says that the first payment is on its way after the trial', async ({ page, request }) => {
+  await signIn(page, request);
+  await answer(page, API + '/billing', { payments: [], summary: billing({ effective_status: 'payment_pending', days_left: 0,
+    has_subscription: true, authorization_confirmed: true, grace_ends_at: '2030-01-18T00:00:00Z' }) });
+  await page.goto(DASH + '/dashboard/billing');
+  await expect(page.getByText('Your free trial has ended. Razorpay will take your first payment. You do not need to pay again. You can use typein until 18 Jan 2030 while we wait for it.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Subscribe', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel subscription', exact: true }).click();
+  await expect(page.getByText('Cancel now? Your free trial has ended, so your account will be locked.')).toBeVisible();
+});
+
 test('Billing hides Subscribe when hand-given access does not need it', async ({ page, request }) => {
   await signIn(page, request);
   await answer(page, API + '/billing', { payments: [], summary: billing({ has_subscription: true,

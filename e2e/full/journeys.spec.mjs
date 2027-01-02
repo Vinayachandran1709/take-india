@@ -393,6 +393,23 @@ test('trial Checkout is transitional cancellation preserves trial and resubscrip
   } finally { await outsiderContext.close(); }
 });
 
+test('approved subscription stays open after the trial until the first charge or three days', async ({ page }) => {
+  const owner = await createOwner(page.request);
+  const end = new Date(owner.merchant.billing.trial_ends_at).getTime(), day = 86400000;
+  const at = async time => { await clock(owner.request, new Date(time).toISOString()); await owner.login(); };
+  const summary = async () => (await result(await owner.call('GET', '/billing'))).summary;
+  const sub = await result(await owner.call('POST', '/billing/subscribe', {}));
+  expect((await billingEvent(owner, sub.subscription_id, 'subscription.authenticated')).result.status).toBe('applied');
+  await at(end + day);
+  expect(await summary()).toMatchObject({ effective_status: 'payment_pending', locked: false });
+  expect((await owner.call('GET', '/services')).status()).toBe(200);
+  await at(end + 3 * day);
+  expect(await summary()).toMatchObject({ effective_status: 'expired', locked: true });
+  expect((await owner.call('GET', '/services')).status()).toBe(403);
+  expect((await billingEvent(owner, sub.subscription_id, 'subscription.charged')).result.status).toBe('applied');
+  expect(await summary()).toMatchObject({ effective_status: 'active', locked: false });
+});
+
 test('expired trial signed paid cycle duplicate history grace lock recovery and paid cancellation', async ({ page }) => {
   const owner = await createOwner(page.request);
   const existing = await book(owner, { booking_date: '2030-03-07' });

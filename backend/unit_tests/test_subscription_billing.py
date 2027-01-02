@@ -24,6 +24,7 @@ from app.api.dependencies import get_clock, get_current_merchant, require_billin
 from app.api.v1 import billing, billing_webhooks, confirmed_bookings
 from app.core.database import get_db
 from app.core.exceptions import AppError
+from app.jobs.data_deletion import subscription_locked_since
 from app.services.billing_service import (
     billing_summary,
     subscription_payload,
@@ -72,6 +73,36 @@ def test_trial_expiry_and_lock_rules():
     )
     assert not billing_summary(cancelled, NOW)["locked"]
     assert billing_summary(cancelled, NOW + timedelta(days=1))["locked"]
+
+
+def test_approved_subscription_waits_three_days_for_its_first_charge():
+    end = NOW + timedelta(days=10)
+    approved = merchant(razorpay_subscription_id="sub_example", subscription_authenticated_at=NOW)
+    assert billing_summary(approved, end - timedelta(seconds=1))["effective_status"] == "trialing"
+    for moment in (end, end + timedelta(days=3) - timedelta(seconds=1)):
+        waiting = billing_summary(approved, moment)
+        assert (waiting["effective_status"], waiting["locked"]) == ("payment_pending", False)
+        assert waiting["grace_ends_at"] == end + timedelta(days=3)
+        assert (waiting["days_left"], waiting["processing"]) == (0, False)
+    late = billing_summary(approved, end + timedelta(days=3))
+    assert (late["effective_status"], late["locked"]) == ("expired", True)
+    assert subscription_locked_since(approved, end + timedelta(days=4)) == end + timedelta(days=3)
+
+
+@pytest.mark.parametrize("changes", [
+    {"razorpay_subscription_id": "sub_example"},
+    {"razorpay_subscription_id": "sub_example", "checkout_confirmed_at": NOW},
+    {"razorpay_subscription_id": "sub_example", "subscription_authenticated_at": NOW,
+     "subscription_status": "expired"},
+    {"razorpay_subscription_id": "sub_example", "subscription_authenticated_at": NOW,
+     "subscription_status": "cancelled"},
+    {"subscription_authenticated_at": NOW},
+])
+def test_only_an_approved_trial_subscription_gets_the_waiting_time(changes):
+    end = NOW + timedelta(days=10)
+    summary = billing_summary(merchant(**changes), end)
+    assert summary["locked"] and summary["grace_ends_at"] is None
+    assert subscription_locked_since(merchant(**changes), end) == end
 
 
 def test_start_at_only_for_safely_future_trial():
