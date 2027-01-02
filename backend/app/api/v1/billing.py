@@ -1,5 +1,7 @@
 """Authenticated merchant subscription billing API."""
 
+import logging
+
 from fastapi import APIRouter, Response
 from sqlalchemy import select
 
@@ -18,14 +20,29 @@ from app.schemas.billing import (
 from app.services.billing_service import (
     billing_summary,
     bound_subscription_price,
+    confirmation_problem,
     razorpay_request,
     require_billing_config,
     subscription_payload,
     validate_plan,
-    verify_checkout_signature,
 )
 
 router = APIRouter(prefix="/billing", tags=["billing"])
+logger = logging.getLogger(__name__)
+
+
+async def approved_at_razorpay(settings, merchant, subscription_id) -> bool:
+    try:
+        current = await razorpay_request(settings, "GET", f"/subscriptions/{subscription_id}")
+    except AppError:
+        return False
+    plan_id = bound_subscription_price(merchant, settings)[0]
+    return bool(
+        plan_id
+        and current.get("id") == subscription_id
+        and current.get("plan_id") == plan_id
+        and current.get("status") in ("authenticated", "active")
+    )
 
 
 async def lock_owner(db, merchant):
@@ -153,20 +170,31 @@ async def confirm(
         raise AppError("SETUP_REQUIRED", "Finish setup before subscribing.", 409)
     settings = get_settings()
     require_billing_config(settings)
+    invalid = AppError("BILLING_CONFIRMATION_INVALID", "Subscription confirmation is invalid", 400)
+    subscription_id = merchant.razorpay_subscription_id
+    if not subscription_id:
+        raise invalid
+    problem = confirmation_problem(
+        settings.razorpay_key_secret.get_secret_value(),
+        payload.razorpay_payment_id,
+        payload.razorpay_subscription_id,
+        subscription_id,
+        payload.razorpay_signature,
+    )
+    if problem:
+        # Ask before taking the lock: Razorpay's webhook needs the same row.
+        approved = await approved_at_razorpay(settings, merchant, subscription_id)
+        logger.warning(
+            "Razorpay confirmation did not match: %s; approved at Razorpay: %s",
+            problem, "yes" if approved else "no",
+        )
+        if not approved:
+            raise invalid
     merchant = await lock_owner(db, merchant)
     if merchant is None:
         raise AppError("AUTHENTICATION_REQUIRED", "Merchant account is unavailable", 401)
-    if not merchant.razorpay_subscription_id or (
-        payload.razorpay_subscription_id != merchant.razorpay_subscription_id
-    ):
-        raise AppError("BILLING_CONFIRMATION_INVALID", "Subscription confirmation is invalid", 400)
-    if not verify_checkout_signature(
-        settings.razorpay_key_secret.get_secret_value(),
-        payload.razorpay_payment_id,
-        merchant.razorpay_subscription_id,
-        payload.razorpay_signature,
-    ):
-        raise AppError("BILLING_CONFIRMATION_INVALID", "Subscription confirmation is invalid", 400)
+    if merchant.razorpay_subscription_id != subscription_id:
+        raise invalid
     if merchant.subscription_authenticated_at is None:
         merchant.checkout_confirmed_at = clock()
     await db.commit()

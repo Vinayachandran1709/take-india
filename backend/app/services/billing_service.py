@@ -166,6 +166,21 @@ def verify_checkout_signature(
     return hmac.compare_digest(expected, signature)
 
 
+def confirmation_problem(
+    secret: str, payment_id: str, returned_id: str, saved_id: str, signature: str
+) -> str | None:
+    """Say why a Checkout confirmation does not match. The answer is safe to log."""
+    if returned_id != saved_id:
+        return "subscription_id_differs"
+    if verify_checkout_signature(secret, payment_id, saved_id, signature):
+        return None
+    if verify_checkout_signature(secret.strip(), payment_id, saved_id, signature):
+        return "saved_secret_has_spaces"
+    if verify_checkout_signature(secret, saved_id, payment_id, signature):
+        return "other_order"
+    return "signature_differs"
+
+
 def verify_webhook_signature(secret: str, body: bytes, signature: str) -> bool:
     expected = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature)

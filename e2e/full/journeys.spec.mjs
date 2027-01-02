@@ -399,7 +399,11 @@ test('approved subscription stays open after the trial until the first charge or
   const at = async time => { await clock(owner.request, new Date(time).toISOString()); await owner.login(); };
   const summary = async () => (await result(await owner.call('GET', '/billing'))).summary;
   const sub = await result(await owner.call('POST', '/billing/subscribe', {}));
+  // A confirmation that typein cannot check counts only when Razorpay itself says it is approved.
+  const unknown = { ...await control(owner.request, 'checkout', { subscription_id: sub.subscription_id }), razorpay_signature: '0'.repeat(64) };
+  expect((await owner.call('POST', '/billing/confirm', unknown)).status()).toBe(400);
   expect((await billingEvent(owner, sub.subscription_id, 'subscription.authenticated')).result.status).toBe('applied');
+  expect((await result(await owner.call('POST', '/billing/confirm', unknown))).status).toBe('authorized');
   await at(end + day);
   expect(await summary()).toMatchObject({ effective_status: 'payment_pending', locked: false });
   expect((await owner.call('GET', '/services')).status()).toBe(200);

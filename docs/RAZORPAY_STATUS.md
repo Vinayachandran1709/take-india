@@ -49,7 +49,13 @@ is then locked. If it is late, an approved business also keeps access for 3 days
 
 On 1 January 2027 Razorpay's window returned a signature that the saved test secret does not explain,
 for both test payments. The same secret works for requests, and the formula is the documented one. The
-test key had been replaced shortly before. The reason is not known, and the live key was not tested.
+test key had been replaced shortly before. On 2 January 2027 the same thing happened on production with
+the live key, for the first live approval. The webhook of that approval arrived and was accepted.
+Razorpay support confirmed that the formula is right. The reason is not known.
+
+When the confirmation does not match, typein now asks Razorpay whether the saved subscription is
+approved, and accepts the confirmation only then. The log names a safe reason: `signature_differs`,
+`subscription_id_differs`, `saved_secret_has_spaces` or `other_order`.
 
 The webhook, not this confirmation, gives access. When the confirmation is refused, the Billing page
 now reads the real state for a few seconds and warns only if the payment did not arrive.

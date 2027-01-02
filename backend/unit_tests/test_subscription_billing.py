@@ -556,6 +556,11 @@ async def test_checkout_cannot_activate_or_confirm_another_subscription(monkeypa
         ),
     )
     monkeypatch.setattr(billing, "require_billing_config", lambda _settings: None)
+
+    async def not_approved(*_args):
+        return {"id": "sub_example", "plan_id": "plan_example", "status": "created"}
+
+    monkeypatch.setattr(billing, "razorpay_request", not_approved)
     from app.schemas.billing import ConfirmRequest
 
     signature = hmac.new(
@@ -579,6 +584,74 @@ async def test_checkout_cannot_activate_or_confirm_another_subscription(monkeypa
     assert owner.subscription_status == "trialing" and owner.current_period_end is None
     assert owner.checkout_confirmed_at == NOW
     assert billing_summary(owner, NOW)["locked"]
+
+
+CONFIRM_SECRET = "dummy-checkout-secret"
+
+
+def confirmation(secret=CONFIRM_SECRET, message="pay_example|sub_example", **changes):
+    from app.schemas.billing import ConfirmRequest
+
+    return ConfirmRequest(**{
+        "razorpay_payment_id": "pay_example", "razorpay_subscription_id": "sub_example",
+        "razorpay_signature": hmac.new(secret.encode(), message.encode(), hashlib.sha256)
+        .hexdigest(), **changes})
+
+
+@pytest.mark.parametrize("payload,saved_secret,reason", [
+    (confirmation("another-secret"), CONFIRM_SECRET, "signature_differs"),
+    (confirmation(razorpay_subscription_id="sub_other"), CONFIRM_SECRET, "subscription_id_differs"),
+    (confirmation(), CONFIRM_SECRET + "\n", "saved_secret_has_spaces"),
+    (confirmation(message="sub_example|pay_example"), CONFIRM_SECRET, "other_order"),
+])
+@pytest.mark.parametrize("provider,accepted", [
+    ({"status": "authenticated"}, True), ({"status": "active"}, True),
+    ({"status": "created"}, False), ({"status": "cancelled"}, False),
+    ({"status": "active", "id": "sub_other"}, False),
+    ({"status": "active", "plan_id": "plan_other"}, False), (None, False),
+])
+async def test_refused_confirmation_asks_razorpay_and_logs_a_safe_reason(
+    monkeypatch, caplog, payload, saved_secret, reason, provider, accepted
+):
+    owner = merchant(razorpay_subscription_id="sub_example")
+    steps = []
+
+    class Database:
+        async def scalar(self, statement):
+            assert statement._for_update_arg is not None
+            steps.append("lock")
+            return owner
+
+        async def commit(self):
+            steps.append("commit")
+
+    async def ask(_settings, method, path, payload=None):
+        assert (method, path) == ("GET", "/subscriptions/sub_example")
+        steps.append("ask")
+        if provider is None:
+            raise AppError("BILLING_UNAVAILABLE", "Billing provider is unavailable", 503)
+        return {"id": "sub_example", "plan_id": "plan_example", **provider}
+
+    monkeypatch.setattr(billing, "razorpay_request", ask)
+    monkeypatch.setattr(billing, "require_billing_config", lambda _settings: None)
+    monkeypatch.setattr(billing, "get_settings", lambda: SimpleNamespace(
+        razorpay_key_secret=SecretStr(saved_secret), razorpay_plan_id="plan_example"))
+    call = billing.confirm(payload, owner, Database(), lambda: NOW, Response())
+    if accepted:
+        assert (await call).status == "authorized"
+        assert owner.checkout_confirmed_at == NOW
+        # Razorpay's webhook must never wait for a lock while typein asks Razorpay.
+        assert steps == ["ask", "lock", "commit"]
+    else:
+        with pytest.raises(AppError) as refused:
+            await call
+        assert refused.value.code == "BILLING_CONFIRMATION_INVALID"
+        assert owner.checkout_confirmed_at is None and "commit" not in steps
+    # Only Razorpay's webhook gives access.
+    assert owner.subscription_authenticated_at is None and owner.current_period_end is None
+    assert reason in caplog.text
+    for private in ("sub_", "pay_", CONFIRM_SECRET, payload.razorpay_signature):
+        assert private not in caplog.text
 
 
 async def test_repeated_failures_days_apart_keep_original_grace_deadline(monkeypatch):
